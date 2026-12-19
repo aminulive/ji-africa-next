@@ -28,7 +28,7 @@ function resolvePrimaryImage(rawImg: any): string {
 async function fetchSingleAd(id: string) {
   try {
     const singleRes = await fetch(`${API_URL}/ads/${id}`, {
-      next: { revalidate: 60 },
+      next: { revalidate: 1800 },
     }).catch(() => null);
 
     if (singleRes && singleRes.ok) {
@@ -39,7 +39,7 @@ async function fetchSingleAd(id: string) {
     }
 
     const listRes = await fetch(`${API_URL}/ads?page=1&limit=50`, {
-      next: { revalidate: 60 },
+      next: { revalidate: 1800 },
     }).catch(() => null);
     if (listRes && listRes.ok) {
       const listData = await listRes.json();
@@ -59,7 +59,7 @@ async function fetchSingleAd(id: string) {
 export async function generateStaticParams() {
   try {
     const res = await fetch(`${API_URL}/ads?page=1&limit=30`, {
-      next: { revalidate: 300 },
+      next: { revalidate: 3600 },
     });
     if (!res.ok) return [{ id: "1" }];
     const data = await res.json();
@@ -136,7 +136,7 @@ async function getAdAndSimilar(id: string) {
 
     const catQuery = ad.category_id ? `&category=${ad.category_id}` : "";
     const similarRes = await fetch(`${API_URL}/ads?page=1&limit=20${catQuery}`, {
-      next: { revalidate: 60 },
+      next: { revalidate: 1800 },
     }).catch(() => null);
 
     const similarJson = similarRes && similarRes.ok ? await similarRes.json() : { ads: [] };

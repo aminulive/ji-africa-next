@@ -145,14 +145,53 @@ function MessagesWorkspace() {
     if (user) loadThreads();
   }, [user, loadThreads]);
 
+  // Low-cost polling: every 20s only while tab is visible & user was active in last 3 minutes
   useEffect(() => {
-    if (user && activeThreadId) {
-      loadThreadDetails(activeThreadId, false);
-      const interval = setInterval(() => {
+    if (!user || !activeThreadId) return;
+
+    let lastInteraction = Date.now();
+    let isPausedForIdle = false;
+
+    const markActive = () => {
+      const wasIdle = isPausedForIdle;
+      lastInteraction = Date.now();
+      isPausedForIdle = false;
+      if (wasIdle && !document.hidden) {
         loadThreadDetails(activeThreadId, true);
-      }, 8000);
-      return () => clearInterval(interval);
-    }
+      }
+    };
+
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        lastInteraction = Date.now();
+        isPausedForIdle = false;
+        loadThreadDetails(activeThreadId, true);
+      }
+    };
+
+    loadThreadDetails(activeThreadId, false);
+
+    const interval = setInterval(() => {
+      if (document.hidden) return;
+      if (Date.now() - lastInteraction > 3 * 60 * 1000) {
+        isPausedForIdle = true;
+        return;
+      }
+      loadThreadDetails(activeThreadId, true);
+    }, 20000);
+
+    window.addEventListener("pointerdown", markActive, { passive: true });
+    window.addEventListener("keydown", markActive, { passive: true });
+    window.addEventListener("scroll", markActive, { passive: true });
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("pointerdown", markActive);
+      window.removeEventListener("keydown", markActive);
+      window.removeEventListener("scroll", markActive);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
   }, [user, activeThreadId, loadThreadDetails]);
 
   useEffect(() => {

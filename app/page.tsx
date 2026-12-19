@@ -6,7 +6,7 @@ import LatestGuidesStrip from './components/LatestGuidesStrip';
 async function getCategories() {
   try {
     const res = await fetch('https://ji-africa-backend.onrender.com/api/categories', {
-      next: { revalidate: 60 },
+      next: { revalidate: 3600 },
     });
     if (!res.ok) return [];
     return res.json();
@@ -18,7 +18,7 @@ async function getCategories() {
 async function getAds() {
   try {
     const res = await fetch('https://ji-africa-backend.onrender.com/api/ads?page=1&limit=20', {
-      next: { revalidate: 60 },
+      next: { revalidate: 1800 },
     });
     if (!res.ok) return [];
     const data = await res.json();
@@ -31,7 +31,7 @@ async function getAds() {
 async function getLatestBlogPosts() {
   try {
     const res = await fetch('https://ji-africa-backend.onrender.com/api/blog', {
-      next: { revalidate: 120 },
+      next: { revalidate: 3600 },
     });
     if (!res.ok) return [];
     const data = await res.json();

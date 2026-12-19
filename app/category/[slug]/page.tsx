@@ -18,7 +18,7 @@ type Props = {
 
 async function fetchCategories() {
   try {
-    const res = await fetch(API_URL + "/categories", { next: { revalidate: 120 } });
+    const res = await fetch(API_URL + "/categories", { next: { revalidate: 3600 } });
     if (!res.ok) return [];
     return res.json();
   } catch {
@@ -69,7 +69,7 @@ async function CategoryContent({ params }: Props) {
   try {
     const res = await fetch(
       API_URL + "/ads?category=" + encodeURIComponent(String(category.id)) + "&page=1&limit=24",
-      { next: { revalidate: 60 } }
+      { next: { revalidate: 1800 } }
     );
     if (res.ok) {
       const data = await res.json();
