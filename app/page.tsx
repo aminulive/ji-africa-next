@@ -31,11 +31,18 @@ async function getAds() {
 async function getLatestBlogPosts() {
   try {
     const res = await fetch('https://ji-africa-backend.onrender.com/api/blog', {
-      next: { revalidate: 3600 },
+      next: { revalidate: 3600, tags: ['blog'] },
     });
     if (!res.ok) return [];
     const data = await res.json();
-    return Array.isArray(data) ? data.slice(0, 4) : [];
+    if (!Array.isArray(data)) return [];
+    return [...data]
+      .filter((p) => p && p.slug)
+      .sort(
+        (a, b) =>
+          new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()
+      )
+      .slice(0, 4);
   } catch {
     return [];
   }

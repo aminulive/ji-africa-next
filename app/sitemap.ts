@@ -5,6 +5,11 @@ import type { MetadataRoute } from 'next';
 const SITE_URL = 'https://www.ji.africa';
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
 
+function toValidDate(value: any): Date {
+  const d = new Date(value || Date.now());
+  return Number.isNaN(d.getTime()) ? new Date() : d;
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: `${SITE_URL}/`, lastModified: new Date(), changeFrequency: 'daily', priority: 1.0 },
@@ -17,16 +22,25 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   let blogRoutes: MetadataRoute.Sitemap = [];
   try {
-    const res = await fetch(`${API_URL}/blog`, { next: { revalidate: 3600 } });
+    const res = await fetch(`${API_URL}/blog`, {
+      next: { revalidate: 3600, tags: ['blog'] },
+    });
     if (res.ok) {
       const posts = await res.json();
       if (Array.isArray(posts)) {
-        blogRoutes = posts.map((post: any) => ({
-          url: `${SITE_URL}/blog/${post.slug}`,
-          lastModified: new Date(post.updated_at || post.created_at || Date.now()),
-          changeFrequency: 'weekly',
-          priority: 0.8,
-        }));
+        blogRoutes = [...posts]
+          .filter((post: any) => post && String(post.slug || '').trim())
+          .sort(
+            (a: any, b: any) =>
+              new Date(b.updated_at || b.created_at || 0).getTime() -
+              new Date(a.updated_at || a.created_at || 0).getTime()
+          )
+          .map((post: any) => ({
+            url: `${SITE_URL}/blog/${String(post.slug).trim()}`,
+            lastModified: toValidDate(post.updated_at || post.created_at),
+            changeFrequency: 'weekly' as const,
+            priority: 0.8,
+          }));
       }
     }
   } catch {}
@@ -41,8 +55,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         .filter((ad: any) => ad.status === 'Available')
         .map((ad: any) => ({
           url: getAdUrl(ad),
-          lastModified: new Date(ad.created_at || Date.now()),
-          changeFrequency: 'daily',
+          lastModified: toValidDate(ad.created_at),
+          changeFrequency: 'daily' as const,
           priority: 0.85,
         }));
     }

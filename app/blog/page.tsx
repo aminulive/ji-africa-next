@@ -17,10 +17,17 @@ export const metadata: Metadata = {
 async function BlogIndexServer() {
   let posts: any[] = [];
   try {
-    const res = await fetch(`${API_URL}/blog`, { next: { revalidate: 120 } });
+    const res = await fetch(`${API_URL}/blog`, {
+      next: { revalidate: 3600, tags: ["blog"] },
+    });
     if (res.ok) {
       const data = await res.json();
-      posts = Array.isArray(data) ? data : [];
+      if (Array.isArray(data)) {
+        posts = [...data].sort(
+          (a, b) =>
+            new Date(b?.created_at || 0).getTime() - new Date(a?.created_at || 0).getTime()
+        );
+      }
     }
   } catch {}
 

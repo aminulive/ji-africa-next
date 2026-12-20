@@ -13,7 +13,7 @@ type Props = {
 async function fetchPostBySlug(slug: string) {
   try {
     const res = await fetch(`${API_URL}/blog/${encodeURIComponent(slug)}`, {
-      next: { revalidate: 300 },
+      next: { revalidate: 3600, tags: ["blog", `blog:${slug}`] },
     });
     if (!res.ok) return null;
     return await res.json();
@@ -25,7 +25,7 @@ async function fetchPostBySlug(slug: string) {
 async function fetchAllPosts() {
   try {
     const res = await fetch(`${API_URL}/blog`, {
-      next: { revalidate: 300 },
+      next: { revalidate: 3600, tags: ["blog"] },
     });
     if (!res.ok) return [];
     const data = await res.json();
@@ -94,6 +94,10 @@ async function BlogArticleServer({ params }: Props) {
 
   const relatedPosts = allPosts
     .filter((p: any) => p && p.slug && p.slug !== slug)
+    .sort(
+      (a: any, b: any) =>
+        new Date(b?.created_at || 0).getTime() - new Date(a?.created_at || 0).getTime()
+    )
     .slice(0, 3);
 
   const canonical = `${SITE_URL}/blog/${slug}`;
