@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState, useRef, useCallback, Suspense } from 'react';
 import LocationModal from './LocationModal';
+import BrandLogo from './BrandLogo';
 import { getCategoryPath } from '../lib/categoryUrl';
 import { getCategoryVisualMeta } from '../lib/categoryThumbs';
 
@@ -369,12 +370,8 @@ function NavbarContent() {
           <div className="flex flex-wrap items-center justify-between py-3">
             {/* Logo */}
             <div className="flex items-center">
-              <Link href="/" className="text-xl font-black tracking-tight flex items-center gap-1">
-                <span className="bg-brand-orange text-white px-2 py-0.5 rounded text-lg">ji</span>
-                <span className="text-gray-900">.africa</span>
-                <span className="bg-amber-400 text-gray-900 text-[8px] uppercase px-1.5 py-0.5 rounded ml-1 font-bold">
-                  Pro
-                </span>
+              <Link href="/" className="flex items-center shrink-0" aria-label="Home">
+                <BrandLogo placement="navbar" surface="auto" priority />
               </Link>
             </div>
 
@@ -711,11 +708,11 @@ function NavbarContent() {
                   </div>
                 ) : (
                   <Link
-              href="/login"
-              className="inline-flex items-center justify-center px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg border border-orange-200 bg-orange-50 hover:bg-orange-100 text-brand-orange text-[10px] sm:text-xs font-extrabold whitespace-nowrap tracking-tight transition ml-1"
-            >
-              Sign In / Sign Up
-            </Link>
+                    href="/login"
+                    className="inline-flex items-center justify-center px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg border border-orange-200 bg-orange-50 hover:bg-orange-100 text-brand-orange text-[10px] sm:text-xs font-extrabold whitespace-nowrap tracking-tight transition ml-1"
+                  >
+                    Sign In / Sign Up
+                  </Link>
                 )}
               </div>
 

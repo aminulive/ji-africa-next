@@ -19,6 +19,7 @@ import {
   EyeOff,
 } from 'lucide-react';
 import { GoogleLogin } from '@react-oauth/google';
+import BrandLogo from '../components/BrandLogo';
 
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
 
@@ -125,9 +126,9 @@ export default function LoginPage() {
   const completeSession = (data: any) => {
     localStorage.setItem('ji_user', JSON.stringify(data.user));
     localStorage.setItem('ji_token', data.token);
-          if (typeof window !== 'undefined') {
-            sessionStorage.setItem('ji_pending_verify_email', email.trim().toLowerCase());
-          }
+    if (typeof window !== 'undefined') {
+      sessionStorage.setItem('ji_pending_verify_email', email.trim().toLowerCase());
+    }
     window.dispatchEvent(new Event('ji_user_updated'));
     const dest = getPostAuthDestination();
     router.push(dest);
@@ -494,6 +495,12 @@ export default function LoginPage() {
       </Link>
 
       <div className="bg-white rounded-2xl p-6 shadow-xl border border-gray-100">
+        <div className="flex justify-center mb-5 pb-4 border-b border-gray-100">
+          <Link href="/" aria-label="Home" className="inline-flex items-center hover:opacity-90 transition">
+            <BrandLogo placement="login" surface="auto" priority />
+          </Link>
+        </div>
+
         {(mode === 'login' || mode === 'register') && (
           <div className="flex border-b border-gray-200 mb-6">
             <button
@@ -828,50 +835,50 @@ export default function LoginPage() {
             {/* Dual Password Confirmation Fields (Shown for Both Regular Users & Sellers) */}
             <div className="space-y-2.5">
               <div className="relative">
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    placeholder="Create Password (min 6 characters) *"
-                    required
-                    minLength={6}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full pl-4 pr-11 py-3 border border-gray-200 rounded-lg text-sm bg-gray-50 focus:bg-white focus:outline-none focus:border-brand-orange transition"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 p-1 transition"
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder="Create Password (min 6 characters) *"
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full pl-4 pr-11 py-3 border border-gray-200 rounded-lg text-sm bg-gray-50 focus:bg-white focus:outline-none focus:border-brand-orange transition"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 p-1 transition"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
 
               <div className="relative">
-                  <input
-                    type={showConfirmPassword ? 'text' : 'password'}
-                    placeholder="Confirm Password *"
-                    required
-                    minLength={6}
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    className={`w-full pl-4 pr-11 py-3 border rounded-lg text-sm bg-gray-50 focus:bg-white focus:outline-none transition ${
-                      confirmPassword.length > 0
-                        ? passwordsMatch
-                          ? 'border-emerald-400 focus:border-emerald-500'
-                          : 'border-red-300 focus:border-red-500'
-                        : 'border-gray-200 focus:border-brand-orange'
-                    }`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowConfirmPassword((prev) => !prev)}
-                    aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 p-1 transition"
-                  >
-                    {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
+                <input
+                  type={showConfirmPassword ? 'text' : 'password'}
+                  placeholder="Confirm Password *"
+                  required
+                  minLength={6}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className={`w-full pl-4 pr-11 py-3 border rounded-lg text-sm bg-gray-50 focus:bg-white focus:outline-none transition ${
+                    confirmPassword.length > 0
+                      ? passwordsMatch
+                        ? 'border-emerald-400 focus:border-emerald-500'
+                        : 'border-red-300 focus:border-red-500'
+                      : 'border-gray-200 focus:border-brand-orange'
+                  }`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPassword((prev) => !prev)}
+                  aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 p-1 transition"
+                >
+                  {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
 
               {passwordsEntered && confirmPassword.length > 0 && (
                 <p
@@ -1217,24 +1224,24 @@ export default function LoginPage() {
                   className="w-full px-4 py-3 border border-gray-200 rounded-lg text-center text-lg font-bold tracking-widest bg-gray-50 focus:bg-white focus:border-brand-orange outline-none"
                 />
                 <div className="relative">
-                <input
-                  type={showNewPassword ? 'text' : 'password'}
-                  required
-                  minLength={6}
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="New Password (min 6 characters)"
-                  className="w-full pl-4 pr-11 py-3 border border-gray-200 rounded-lg text-sm bg-gray-50 focus:bg-white focus:outline-none focus:border-brand-orange outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowNewPassword((prev) => !prev)}
-                  aria-label={showNewPassword ? "Hide new password" : "Show new password"}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 p-1 transition"
-                >
-                  {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
+                  <input
+                    type={showNewPassword ? 'text' : 'password'}
+                    required
+                    minLength={6}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="New Password (min 6 characters)"
+                    className="w-full pl-4 pr-11 py-3 border border-gray-200 rounded-lg text-sm bg-gray-50 focus:bg-white focus:outline-none focus:border-brand-orange outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPassword((prev) => !prev)}
+                    aria-label={showNewPassword ? "Hide new password" : "Show new password"}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 p-1 transition"
+                  >
+                    {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
                 <button
                   type="submit"
                   disabled={loading}
@@ -1281,7 +1288,7 @@ export default function LoginPage() {
 
             <div className="p-5 max-h-80 overflow-y-auto text-xs text-gray-700 space-y-3 leading-relaxed">
               <p>
-                <strong>1. Escrow Holding:</strong> When a buyer pays via JI Trust, ji.africa holds 100% of the item price in escrow until delivery is completed. Never release goods before seeing "Funded" in your Seller Dashboard.
+                <strong>1. Escrow Holding:</strong> When a buyer pays via JI Trust, ji.africa holds 100% of the item price in escrow until delivery is completed. Never release goods before seeing &quot;Funded&quot; in your Seller Dashboard.
               </p>
               <p>
                 <strong>2. Dispatch &amp; 72-Hour Inspection Window:</strong> Once funded, dispatch the item promptly and click <em>Mark Dispatched</em> with waybill/courier details. The buyer has 72 hours after dispatch to inspect and confirm receipt.

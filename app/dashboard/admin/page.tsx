@@ -1,6 +1,7 @@
 "use client";
 
 import RichBlogEditor from '../../components/RichBlogEditor';
+import BrandingSettingsPanel from '../../components/admin/BrandingSettingsPanel';
 import { getAdPath } from '../../lib/adUrl';
 import {
   useState,
@@ -36,6 +37,7 @@ import {
   X,
   ArrowLeft as ArrowLeftIcon,
   ArrowRight,
+  Palette,
 } from 'lucide-react';
 
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
@@ -59,7 +61,7 @@ function getAdThumb(ad: any) {
 export default function AdminDashboardPage() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<
-    'moderation' | 'users' | 'trust' | 'chat-quotes' | 'intelligence' | 'reviews' | 'categories' | 'blog' | 'messages' | 'requests' | 'newsletter'
+    'moderation' | 'users' | 'trust' | 'chat-quotes' | 'intelligence' | 'reviews' | 'categories' | 'blog' | 'messages' | 'requests' | 'newsletter' | 'branding'
   >('moderation');
   const [adminBuyerRequests, setAdminBuyerRequests] = useState<any[]>([]);
   const [adminChatQuotes, setAdminChatQuotes] = useState<any[]>([]);
@@ -276,7 +278,7 @@ export default function AdminDashboardPage() {
       const tabParam = sp.get('tab');
       if (
         tabParam &&
-        ['moderation', 'users', 'trust', 'chat-quotes', 'intelligence', 'reviews', 'categories', 'blog', 'messages', 'requests', 'newsletter'].includes(tabParam)
+        ['moderation', 'users', 'trust', 'chat-quotes', 'intelligence', 'reviews', 'categories', 'blog', 'messages', 'requests', 'newsletter', 'branding'].includes(tabParam)
       ) {
         setActiveTab(tabParam as any);
       }
@@ -716,7 +718,7 @@ export default function AdminDashboardPage() {
           <p className="text-[11px] font-black uppercase tracking-wider text-gray-500">
             Command Overview — Tap any card to view items
           </p>
-          <span className="text-[11px] font-bold text-gray-400">11 Sections</span>
+          <span className="text-[11px] font-bold text-gray-400">12 Sections</span>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
@@ -834,6 +836,16 @@ export default function AdminDashboardPage() {
               activeBg: 'bg-brand-orange text-white border-brand-orange',
               icon: <Sparkles className="w-4 h-4" />,
             },
+            {
+              key: 'branding' as const,
+              label: 'Site Branding',
+              value: 'Logos',
+              sub: 'Light, dark & favicon',
+              subAlert: false,
+              valueColor: 'text-brand-orange',
+              activeBg: 'bg-brand-orange text-white border-brand-orange',
+              icon: <Palette className="w-4 h-4" />,
+            },
           ].map((tile) => {
             const isActive = activeTab === tile.key;
             return (
@@ -891,6 +903,14 @@ export default function AdminDashboardPage() {
       </div>
 
       <div id="admin-section-panel" className="scroll-mt-4" />
+
+      {activeTab === 'branding' && (
+        <BrandingSettingsPanel
+          apiUrl={API_URL}
+          getAuthHeaders={getAuthHeaders}
+          onNotify={notify}
+        />
+      )}
 
       {activeTab === 'moderation' && (
         <div className="space-y-6">

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { Globe, Share2, MessageCircle, Mail, CheckCircle2, Loader2 } from 'lucide-react';
+import BrandLogo from './BrandLogo';
 
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
 
@@ -44,10 +45,8 @@ export default function Footer() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-14">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-6 lg:gap-12">
           <div className="col-span-2 md:col-span-2">
-            <Link href="/" className="flex items-center gap-1.5 mb-3">
-              <span className="text-2xl font-black tracking-tight text-brand-orange">
-                ji<span className="text-white">.africa</span>
-              </span>
+            <Link href="/" className="inline-flex items-center gap-1.5 mb-3" aria-label="Home">
+              <BrandLogo placement="footer" surface="dark" />
             </Link>
             <p className="text-xs sm:text-sm text-gray-300 mb-4 leading-relaxed max-w-md">
               Nigeria&apos;s simplest, fastest, and most direct classified ads platform. Buy &amp; sell directly via WhatsApp with zero hassle.
