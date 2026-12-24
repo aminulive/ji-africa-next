@@ -362,9 +362,13 @@ function NavbarContent() {
       <header className="bg-white border-b border-gray-200 sticky top-0 z-50 text-gray-900 shadow-sm">
         <div className="max-w-7xl mx-auto px-3 sm:px-6">
           <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-y-2.5 lg:gap-x-4 py-2.5 lg:py-3">
-            {/* Logo */}
+            {/* Logo (slightly scaled down on mobile for visual balance) */}
             <div className="order-1 flex items-center shrink-0 min-w-0">
-              <Link href="/" className="flex items-center shrink-0" aria-label="Home">
+              <Link
+                href="/"
+                className="flex items-center shrink-0 origin-left scale-[0.78] sm:scale-100"
+                aria-label="Home"
+              >
                 <BrandLogo placement="navbar" surface="auto" priority />
               </Link>
             </div>

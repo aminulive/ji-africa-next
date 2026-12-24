@@ -202,17 +202,27 @@ export default function ProfilePage() {
     }
   };
 
-  const baseScale =
-    imgNatural.w > 0 && imgNatural.h > 0 && frameSize.w > 0 && frameSize.h > 0
-      ? Math.max(frameSize.w / imgNatural.w, frameSize.h / imgNatural.h)
-      : 1;
-  const baseW = imgNatural.w > 0 ? imgNatural.w * baseScale : frameSize.w;
-  const baseH = imgNatural.h > 0 ? imgNatural.h * baseScale : frameSize.h;
+  // Use contain (Math.min) as 1x baseline so BOTH profile and shop banner import the whole image
+  const ready =
+    imgNatural.w > 0 && imgNatural.h > 0 && frameSize.w > 0 && frameSize.h > 0;
+  const containScale = ready
+    ? Math.min(frameSize.w / imgNatural.w, frameSize.h / imgNatural.h)
+    : 1;
+  const coverScale = ready
+    ? Math.max(frameSize.w / imgNatural.w, frameSize.h / imgNatural.h)
+    : 1;
+  const coverRatio = ready ? Math.max(1, coverScale / containScale) : 1;
+  const minZoom = 0.6;
+  const maxZoom = Math.min(12, Math.max(4, Math.ceil(coverRatio * 2.5 * 10) / 10));
 
+  const baseW = ready ? imgNatural.w * containScale : frameSize.w;
+  const baseH = ready ? imgNatural.h * containScale : frameSize.h;
+
+  // Math.abs allows dragging cleanly both when zoomed out (< frame) and zoomed in (> frame)
   const clampOffset = (nextX: number, nextY: number, z: number) => {
-    if (imgNatural.w <= 0 || imgNatural.h <= 0) return { x: 0, y: 0 };
-    const maxX = Math.max(0, (baseW * z - frameSize.w) / 2);
-    const maxY = Math.max(0, (baseH * z - frameSize.h) / 2);
+    if (!ready) return { x: 0, y: 0 };
+    const maxX = Math.abs(baseW * z - frameSize.w) / 2;
+    const maxY = Math.abs(baseH * z - frameSize.h) / 2;
     return {
       x: Math.min(maxX, Math.max(-maxX, nextX)),
       y: Math.min(maxY, Math.max(-maxY, nextY)),
@@ -222,13 +232,23 @@ export default function ProfilePage() {
   const safeOffset = clampOffset(offset.x, offset.y, zoom);
 
   const handleZoomChange = (nextZoom: number) => {
-    const clampedZoom = Math.min(4, Math.max(1, nextZoom));
+    const clampedZoom = Math.min(maxZoom, Math.max(minZoom, nextZoom));
     setZoom(clampedZoom);
     setOffset((prev) => clampOffset(prev.x, prev.y, clampedZoom));
   };
 
+  const handleFitWhole = () => {
+    setZoom(1);
+    setOffset({ x: 0, y: 0 });
+  };
+
+  const handleFillFrame = () => {
+    setZoom(Math.min(maxZoom, coverRatio));
+    setOffset({ x: 0, y: 0 });
+  };
+
   const handleCropPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (activePointerIdRef.current !== null || imgNatural.w <= 0) return;
+    if (activePointerIdRef.current !== null || !ready) return;
     activePointerIdRef.current = e.pointerId;
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -373,13 +393,13 @@ export default function ProfilePage() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const scaleBase = Math.max(actualFrameW / img.naturalWidth, actualFrameH / img.naturalHeight);
+    const scaleBase = Math.min(actualFrameW / img.naturalWidth, actualFrameH / img.naturalHeight);
     const totalScale = scaleBase * zoom;
     const drawnW = img.naturalWidth * totalScale;
     const drawnH = img.naturalHeight * totalScale;
 
-    const maxX = Math.max(0, (drawnW - actualFrameW) / 2);
-    const maxY = Math.max(0, (drawnH - actualFrameH) / 2);
+    const maxX = Math.abs(drawnW - actualFrameW) / 2;
+    const maxY = Math.abs(drawnH - actualFrameH) / 2;
     const clampedX = Math.min(maxX, Math.max(-maxX, offset.x));
     const clampedY = Math.min(maxY, Math.max(-maxY, offset.y));
 
@@ -731,7 +751,7 @@ export default function ProfilePage() {
             <img
               src={profilePreview}
               alt="Profile Preview"
-              className="w-16 h-16 rounded-full object-cover mb-2 border border-gray-200"
+              className="w-16 h-16 rounded-full object-cover mb-2 border border-gray-200 bg-gray-900"
             />
             <input
               type="file"
@@ -748,7 +768,7 @@ export default function ProfilePage() {
             <img
               src={bannerPreview}
               alt="Banner Preview"
-              className="w-full h-16 rounded-lg object-cover mb-2 border border-gray-200"
+              className="w-full aspect-[4/1] rounded-lg object-cover mb-2 border border-gray-200 bg-gray-900"
             />
             <input
               type="file"
@@ -992,8 +1012,8 @@ export default function ProfilePage() {
             </div>
 
             <div className="p-4 sm:p-6 bg-black flex flex-col items-center justify-center gap-4 select-none">
-              <p className="text-[11px] text-gray-400">
-                Drag image to reposition • Slide or tap icons to zoom
+              <p className="text-[11px] text-gray-400 text-center">
+                Drag image to reposition • Zoom in or out to fit the frame
               </p>
 
               <div
@@ -1022,7 +1042,7 @@ export default function ProfilePage() {
                   style={{
                     width: `${baseW}px`,
                     height: `${baseH}px`,
-                    opacity: imgNatural.w > 0 ? 1 : 0,
+                    opacity: ready ? 1 : 0,
                     transform: `translate(calc(-50% + ${safeOffset.x}px), calc(-50% + ${safeOffset.y}px)) scale(${zoom})`,
                     transformOrigin: 'center center',
                   }}
@@ -1033,10 +1053,35 @@ export default function ProfilePage() {
                 )}
               </div>
 
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleFitWhole}
+                  className={`px-3 py-1 rounded-full text-[11px] font-bold border transition ${
+                    Math.abs(zoom - 1) < 0.05
+                      ? 'bg-brand-orange border-brand-orange text-white'
+                      : 'bg-gray-900 border-gray-700 text-gray-300 hover:border-gray-500'
+                  }`}
+                >
+                  Fit Whole
+                </button>
+                <button
+                  type="button"
+                  onClick={handleFillFrame}
+                  className={`px-3 py-1 rounded-full text-[11px] font-bold border transition ${
+                    Math.abs(zoom - Math.min(maxZoom, coverRatio)) < 0.05 && coverRatio > 1.02
+                      ? 'bg-brand-orange border-brand-orange text-white'
+                      : 'bg-gray-900 border-gray-700 text-gray-300 hover:border-gray-500'
+                  }`}
+                >
+                  Fill Frame
+                </button>
+              </div>
+
               <div className="flex items-center gap-3 w-full max-w-xs text-white">
                 <button
                   type="button"
-                  onClick={() => handleZoomChange(zoom - 0.15)}
+                  onClick={() => handleZoomChange(zoom - 0.2)}
                   aria-label="Zoom out"
                   className="p-1 text-gray-400 hover:text-white transition"
                 >
@@ -1044,16 +1089,16 @@ export default function ProfilePage() {
                 </button>
                 <input
                   type="range"
-                  min={1}
-                  max={4}
-                  step={0.05}
+                  min={minZoom}
+                  max={maxZoom}
+                  step={0.02}
                   value={zoom}
                   onChange={(e) => handleZoomChange(parseFloat(e.target.value))}
                   className="flex-1 accent-brand-orange"
                 />
                 <button
                   type="button"
-                  onClick={() => handleZoomChange(zoom + 0.15)}
+                  onClick={() => handleZoomChange(zoom + 0.2)}
                   aria-label="Zoom in"
                   className="p-1 text-gray-400 hover:text-white transition"
                 >

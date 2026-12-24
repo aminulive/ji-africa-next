@@ -1267,9 +1267,9 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
           </div>
         )}
 
-        {/* Feed Header */}
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5">
-          <h2 className="text-base font-bold text-gray-900 shrink-0">
+        {/* Feed Header (single clean row on portrait phones down to 360px) */}
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2.5">
+          <h2 className="text-sm sm:text-base font-bold text-gray-900 min-w-0 truncate">
             {searchQuery
               ? `Results for "${searchQuery}"`
               : hasLocationFilter
@@ -1303,11 +1303,11 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
             </div>
           )}
 
-          <div className="order-2 sm:order-3 flex items-center gap-2 shrink-0">
+          <div className="order-2 sm:order-3 flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setShowFilters((f) => !f)}
-              className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-md border shadow-sm transition ${
+              className={`flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs font-semibold px-2 sm:px-3 py-1.5 rounded-md border shadow-sm transition whitespace-nowrap ${
                 showFilters ||
                 jiTrustOnly ||
                 minPrice ||
@@ -1320,26 +1320,31 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
                   : 'bg-white border-gray-200 text-gray-700 hover:border-brand-orange'
               }`}
             >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>Filter &amp; Sort</span>
+              <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+              <span className="sm:hidden">Filter</span>
+              <span className="hidden sm:inline">Filter &amp; Sort</span>
             </button>
 
             <button
               type="button"
               onClick={() => setViewMode((m) => (m === 'grid' ? 'list' : 'grid'))}
-              className="w-8 h-8 flex items-center justify-center bg-white border border-gray-200 text-gray-600 hover:text-brand-orange rounded-md shadow-sm transition"
+              className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center bg-white border border-gray-200 text-gray-600 hover:text-brand-orange rounded-md shadow-sm transition shrink-0"
               title="Toggle View"
             >
-              {viewMode === 'grid' ? <List className="w-4 h-4" /> : <LayoutGrid className="w-4 h-4" />}
+              {viewMode === 'grid' ? (
+                <List className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              ) : (
+                <LayoutGrid className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              )}
             </button>
 
             <button
               type="button"
               onClick={() => setShowLocationModal(true)}
-              className="flex items-center gap-1.5 text-xs text-gray-600 bg-white border border-gray-200 px-3 py-1.5 rounded-md shadow-sm hover:border-brand-orange transition"
+              className="flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs text-gray-600 bg-white border border-gray-200 px-2 sm:px-3 py-1.5 rounded-md shadow-sm hover:border-brand-orange transition whitespace-nowrap"
             >
-              <MapPin className="w-3.5 h-3.5 text-brand-orange" />
-              <span className="font-medium max-w-[130px] truncate">{locationLabel}</span>
+              <MapPin className="w-3.5 h-3.5 text-brand-orange shrink-0" />
+              <span className="font-medium max-w-[82px] sm:max-w-[130px] truncate">{locationLabel}</span>
             </button>
           </div>
         </div>
