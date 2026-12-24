@@ -753,7 +753,7 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
         <HeroBanner />
         <RecentlyViewedStrip />
 
-        {/* Visual Popular Categories Strip (Photo Cards) */}
+        {/* Visual Popular Categories Strip (Edge-to-Edge Photo Cards) */}
         {selectedCategory === 'all' && !searchQuery && sortedCategories.length > 0 && (
           <div className="mb-4">
             <div className="flex items-center justify-between mb-2">
@@ -772,9 +772,9 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
                     key={c.id}
                     type="button"
                     onClick={() => router.push(getCategoryPath(c))}
-                    className="group bg-white dark:bg-neutral-900 hover:bg-orange-50/70 dark:hover:bg-neutral-800 border border-gray-200 dark:border-neutral-800 hover:border-brand-orange rounded-xl p-2 flex flex-col items-center text-center shadow-2xs transition"
+                    className="group bg-white dark:bg-neutral-900 hover:bg-orange-50/70 dark:hover:bg-neutral-800 border border-gray-200 dark:border-neutral-800 hover:border-brand-orange rounded-xl p-0 overflow-hidden flex flex-col items-stretch text-center shadow-2xs transition"
                   >
-                    <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-lg overflow-hidden bg-gray-100 mb-1.5 border border-gray-100 dark:border-neutral-800">
+                    <div className="w-full aspect-square overflow-hidden bg-gray-100">
                       <img
                         src={visual.image}
                         alt={c.name}
@@ -782,7 +782,7 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
                         className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
                       />
                     </div>
-                    <span className="text-[10px] font-extrabold text-gray-800 dark:text-neutral-200 group-hover:text-brand-orange line-clamp-1 leading-tight">
+                    <span className="px-1 py-1.5 text-[10px] font-extrabold text-gray-800 dark:text-neutral-200 group-hover:text-brand-orange line-clamp-1 leading-tight">
                       {c.name.split(',')[0].split('&')[0].trim()}
                     </span>
                   </button>
@@ -1649,30 +1649,30 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
         )}
 
         {/* Buyer Request Discovery CTA */}
-      <div className="mt-8 bg-gradient-to-r from-orange-50 via-amber-50/70 to-orange-50 border border-orange-200 rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-2xs">
-        <div className="space-y-1">
-          <span className="inline-block text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-brand-orange text-white">
-            Verified Merchant Sourcing
-          </span>
-          <h3 className="text-base sm:text-lg font-black text-gray-900">
-            Didn&apos;t find what you&apos;re looking for?
-          </h3>
-          <p className="text-xs text-gray-600 max-w-xl leading-relaxed">
-            Submit a specific <strong>Buyer Request</strong> for All of Nigeria, your State, or your exact LGA — verified merchants with stock will reach out to you directly.
-          </p>
+        <div className="mt-8 bg-gradient-to-r from-orange-50 via-amber-50/70 to-orange-50 border border-orange-200 rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-2xs">
+          <div className="space-y-1">
+            <span className="inline-block text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-brand-orange text-white">
+              Verified Merchant Sourcing
+            </span>
+            <h3 className="text-base sm:text-lg font-black text-gray-900">
+              Didn&apos;t find what you&apos;re looking for?
+            </h3>
+            <p className="text-xs text-gray-600 max-w-xl leading-relaxed">
+              Submit a specific <strong>Buyer Request</strong> for All of Nigeria, your State, or your exact LGA — verified merchants with stock will reach out to you directly.
+            </p>
+          </div>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <Link
+              href={searchQuery ? `/request?q=${encodeURIComponent(searchQuery)}` : "/request"}
+              className="px-5 py-3 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black transition shadow-sm whitespace-nowrap"
+            >
+              Submit a Buyer Request
+            </Link>
+          </div>
         </div>
-        <div className="flex items-center gap-2.5 shrink-0">
-          <Link
-            href={searchQuery ? `/request?q=${encodeURIComponent(searchQuery)}` : "/request"}
-            className="px-5 py-3 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black transition shadow-sm whitespace-nowrap"
-          >
-            Submit a Buyer Request
-          </Link>
-        </div>
-      </div>
       </div>
 
-            <LocationModal
+      <LocationModal
         isOpen={showLocationModal}
         onClose={() => setShowLocationModal(false)}
         onSelectLocation={({ regionId: rId, subRegionId: srId, label }) => {

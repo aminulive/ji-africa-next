@@ -82,7 +82,11 @@ export default function ProfilePage() {
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
+  const [imgNatural, setImgNatural] = useState({ w: 0, h: 0 });
+  const [frameSize, setFrameSize] = useState({ w: 280, h: 280 });
   const dragStartRef = useRef({ x: 0, y: 0 });
+  const activePointerIdRef = useRef<number | null>(null);
+  const cropFrameRef = useRef<HTMLDivElement | null>(null);
   const cropImgRef = useRef<HTMLImageElement | null>(null);
 
   const notify = (message: string, type: 'success' | 'error' = 'success') => {
@@ -162,6 +166,94 @@ export default function ProfilePage() {
       router.push('/login');
     }
   }, [router]);
+
+  // Measure actual inner crop frame on open & resize (keeps preview and canvas identical)
+  useEffect(() => {
+    if (!cropModalOpen) return;
+    const el = cropFrameRef.current;
+    if (!el) return;
+    const measure = () => {
+      if (el.clientWidth > 0 && el.clientHeight > 0) {
+        setFrameSize({ w: el.clientWidth, h: el.clientHeight });
+      }
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [cropModalOpen, cropTarget]);
+
+  // Catch already-decoded blob images if onLoad fires before ref attaches
+  useEffect(() => {
+    if (!cropModalOpen || !rawCropUrl) return;
+    const img = cropImgRef.current;
+    if (img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
+      setImgNatural({ w: img.naturalWidth, h: img.naturalHeight });
+    }
+  }, [cropModalOpen, rawCropUrl]);
+
+  const closeCropModal = () => {
+    setCropModalOpen(false);
+    setDragging(false);
+    activePointerIdRef.current = null;
+    if (rawCropUrl) {
+      URL.revokeObjectURL(rawCropUrl);
+      setRawCropUrl('');
+    }
+  };
+
+  const baseScale =
+    imgNatural.w > 0 && imgNatural.h > 0 && frameSize.w > 0 && frameSize.h > 0
+      ? Math.max(frameSize.w / imgNatural.w, frameSize.h / imgNatural.h)
+      : 1;
+  const baseW = imgNatural.w > 0 ? imgNatural.w * baseScale : frameSize.w;
+  const baseH = imgNatural.h > 0 ? imgNatural.h * baseScale : frameSize.h;
+
+  const clampOffset = (nextX: number, nextY: number, z: number) => {
+    if (imgNatural.w <= 0 || imgNatural.h <= 0) return { x: 0, y: 0 };
+    const maxX = Math.max(0, (baseW * z - frameSize.w) / 2);
+    const maxY = Math.max(0, (baseH * z - frameSize.h) / 2);
+    return {
+      x: Math.min(maxX, Math.max(-maxX, nextX)),
+      y: Math.min(maxY, Math.max(-maxY, nextY)),
+    };
+  };
+
+  const safeOffset = clampOffset(offset.x, offset.y, zoom);
+
+  const handleZoomChange = (nextZoom: number) => {
+    const clampedZoom = Math.min(4, Math.max(1, nextZoom));
+    setZoom(clampedZoom);
+    setOffset((prev) => clampOffset(prev.x, prev.y, clampedZoom));
+  };
+
+  const handleCropPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activePointerIdRef.current !== null || imgNatural.w <= 0) return;
+    activePointerIdRef.current = e.pointerId;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
+    setDragging(true);
+    dragStartRef.current = { x: e.clientX - safeOffset.x, y: e.clientY - safeOffset.y };
+  };
+
+  const handleCropPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragging || activePointerIdRef.current !== e.pointerId) return;
+    const rawX = e.clientX - dragStartRef.current.x;
+    const rawY = e.clientY - dragStartRef.current.y;
+    setOffset(clampOffset(rawX, rawY, zoom));
+  };
+
+  const handleCropPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activePointerIdRef.current !== e.pointerId) return;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {}
+    activePointerIdRef.current = null;
+    setDragging(false);
+  };
 
   const handleKycSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -253,8 +345,11 @@ export default function ProfilePage() {
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>, target: 'profile' | 'banner') => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (rawCropUrl) URL.revokeObjectURL(rawCropUrl);
     setCropTarget(target);
     setRawCropUrl(URL.createObjectURL(file));
+    setImgNatural({ w: 0, h: 0 });
+    setFrameSize(target === 'profile' ? { w: 280, h: 280 } : { w: 560, h: 140 });
     setZoom(1);
     setOffset({ x: 0, y: 0 });
     setCropModalOpen(true);
@@ -263,12 +358,14 @@ export default function ProfilePage() {
 
   const confirmCrop = () => {
     const img = cropImgRef.current;
-    if (!img) return;
+    if (!img || !img.naturalWidth || !img.naturalHeight) return;
+
+    const el = cropFrameRef.current;
+    const actualFrameW = el && el.clientWidth > 0 ? el.clientWidth : frameSize.w;
+    const actualFrameH = el && el.clientHeight > 0 ? el.clientHeight : frameSize.h;
 
     const outW = cropTarget === 'profile' ? 400 : 1200;
     const outH = cropTarget === 'profile' ? 400 : 300;
-    const frameW = cropTarget === 'profile' ? 280 : 560;
-    const frameH = cropTarget === 'profile' ? 280 : 140;
 
     const canvas = document.createElement('canvas');
     canvas.width = outW;
@@ -276,23 +373,29 @@ export default function ProfilePage() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const baseScale = Math.max(frameW / img.naturalWidth, frameH / img.naturalHeight);
-    const totalScale = baseScale * zoom;
+    const scaleBase = Math.max(actualFrameW / img.naturalWidth, actualFrameH / img.naturalHeight);
+    const totalScale = scaleBase * zoom;
     const drawnW = img.naturalWidth * totalScale;
     const drawnH = img.naturalHeight * totalScale;
 
-    const imgLeftInFrame = (frameW - drawnW) / 2 + offset.x;
-    const imgTopInFrame = (frameH - drawnH) / 2 + offset.y;
+    const maxX = Math.max(0, (drawnW - actualFrameW) / 2);
+    const maxY = Math.max(0, (drawnH - actualFrameH) / 2);
+    const clampedX = Math.min(maxX, Math.max(-maxX, offset.x));
+    const clampedY = Math.min(maxY, Math.max(-maxY, offset.y));
 
-    const ratio = outW / frameW;
+    const imgLeftInFrame = (actualFrameW - drawnW) / 2 + clampedX;
+    const imgTopInFrame = (actualFrameH - drawnH) / 2 + clampedY;
+
+    const ratioX = outW / actualFrameW;
+    const ratioY = outH / actualFrameH;
     ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, outW, outH);
     ctx.drawImage(
       img,
-      imgLeftInFrame * ratio,
-      imgTopInFrame * ratio,
-      drawnW * ratio,
-      drawnH * ratio
+      imgLeftInFrame * ratioX,
+      imgTopInFrame * ratioY,
+      drawnW * ratioX,
+      drawnH * ratioY
     );
 
     canvas.toBlob(
@@ -306,7 +409,7 @@ export default function ProfilePage() {
           setBannerBlob(blob);
           setBannerPreview(previewUrl);
         }
-        setCropModalOpen(false);
+        closeCropModal();
       },
       'image/jpeg',
       0.9
@@ -504,7 +607,6 @@ export default function ProfilePage() {
         </div>
       </div>
 
-      
       {/* Seller KYC Verification Card */}
       <div className="bg-white rounded-2xl p-6 sm:p-8 border border-gray-200 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
@@ -882,70 +984,88 @@ export default function ProfilePage() {
               </h3>
               <button
                 type="button"
-                onClick={() => setCropModalOpen(false)}
+                onClick={closeCropModal}
                 className="text-gray-400 hover:text-white"
               >
                 <X className="w-6 h-6" />
               </button>
             </div>
 
-            <div className="p-6 bg-black flex flex-col items-center justify-center gap-4 select-none">
+            <div className="p-4 sm:p-6 bg-black flex flex-col items-center justify-center gap-4 select-none">
               <p className="text-[11px] text-gray-400">
-                Drag image to reposition • Use slider to zoom
+                Drag image to reposition • Slide or tap icons to zoom
               </p>
 
               <div
-                onMouseDown={(e) => {
-                  setDragging(true);
-                  dragStartRef.current = { x: e.clientX - offset.x, y: e.clientY - offset.y };
-                }}
-                onMouseMove={(e) => {
-                  if (!dragging) return;
-                  setOffset({
-                    x: e.clientX - dragStartRef.current.x,
-                    y: e.clientY - dragStartRef.current.y,
-                  });
-                }}
-                onMouseUp={() => setDragging(false)}
-                onMouseLeave={() => setDragging(false)}
-                style={{
-                  width: cropTarget === 'profile' ? 280 : '100%',
-                  maxWidth: cropTarget === 'profile' ? 280 : 560,
-                  height: cropTarget === 'profile' ? 280 : 140,
-                }}
-                className="relative overflow-hidden border-2 border-brand-orange bg-gray-900 cursor-move flex items-center justify-center rounded-lg"
+                ref={cropFrameRef}
+                onPointerDown={handleCropPointerDown}
+                onPointerMove={handleCropPointerMove}
+                onPointerUp={handleCropPointerEnd}
+                onPointerCancel={handleCropPointerEnd}
+                className={`relative overflow-hidden border-2 border-brand-orange bg-gray-900 cursor-grab active:cursor-grabbing rounded-lg touch-none select-none ${
+                  cropTarget === 'profile'
+                    ? 'w-[280px] h-[280px]'
+                    : 'w-full max-w-[560px] aspect-[4/1]'
+                }`}
               >
                 <img
                   ref={cropImgRef}
                   src={rawCropUrl}
                   alt="Crop target"
                   draggable={false}
-                  style={{
-                    transform: `translate(${offset.x}px, ${offset.y}px) scale(${zoom})`,
+                  onLoad={(e) => {
+                    const el = e.currentTarget;
+                    if (el.naturalWidth > 0 && el.naturalHeight > 0) {
+                      setImgNatural({ w: el.naturalWidth, h: el.naturalHeight });
+                    }
                   }}
-                  className="max-w-none max-h-none object-cover pointer-events-none"
+                  style={{
+                    width: `${baseW}px`,
+                    height: `${baseH}px`,
+                    opacity: imgNatural.w > 0 ? 1 : 0,
+                    transform: `translate(calc(-50% + ${safeOffset.x}px), calc(-50% + ${safeOffset.y}px)) scale(${zoom})`,
+                    transformOrigin: 'center center',
+                  }}
+                  className="absolute left-1/2 top-1/2 max-w-none max-h-none pointer-events-none select-none"
                 />
+                {cropTarget === 'profile' && (
+                  <div className="absolute inset-0 rounded-full border border-white/40 pointer-events-none" />
+                )}
               </div>
 
               <div className="flex items-center gap-3 w-full max-w-xs text-white">
-                <ZoomOut className="w-4 h-4 text-gray-400" />
+                <button
+                  type="button"
+                  onClick={() => handleZoomChange(zoom - 0.15)}
+                  aria-label="Zoom out"
+                  className="p-1 text-gray-400 hover:text-white transition"
+                >
+                  <ZoomOut className="w-4 h-4" />
+                </button>
                 <input
                   type="range"
-                  min={0.5}
-                  max={3}
+                  min={1}
+                  max={4}
                   step={0.05}
                   value={zoom}
-                  onChange={(e) => setZoom(parseFloat(e.target.value))}
+                  onChange={(e) => handleZoomChange(parseFloat(e.target.value))}
                   className="flex-1 accent-brand-orange"
                 />
-                <ZoomIn className="w-4 h-4 text-gray-400" />
+                <button
+                  type="button"
+                  onClick={() => handleZoomChange(zoom + 0.15)}
+                  aria-label="Zoom in"
+                  className="p-1 text-gray-400 hover:text-white transition"
+                >
+                  <ZoomIn className="w-4 h-4" />
+                </button>
               </div>
             </div>
 
             <div className="p-4 border-t border-gray-800 bg-gray-900 flex justify-end gap-3">
               <button
                 type="button"
-                onClick={() => setCropModalOpen(false)}
+                onClick={closeCropModal}
                 className="px-5 py-2.5 rounded-lg text-sm font-bold text-gray-300 hover:bg-gray-800 transition"
               >
                 Cancel

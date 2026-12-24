@@ -44,17 +44,14 @@ function NavbarContent() {
   const searchBoxRef = useRef<HTMLDivElement>(null);
   const suggestAbortRef = useRef<AbortController | null>(null);
 
-  // Saved Wishlist Badge State
   const [wishlistCount, setWishlistCount] = useState(0);
 
-  // Notifications & Chat Unread State
   const [notifications, setNotifications] = useState<any[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [chatUnreadCount, setChatUnreadCount] = useState(0);
   const [notifOpen, setNotifOpen] = useState(false);
   const notifMenuRef = useRef<HTMLDivElement>(null);
 
-  // Profile Dropdown State
   const [menuOpen, setMenuOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
 
@@ -174,7 +171,6 @@ function NavbarContent() {
         setUnreadCount(Number(data.unreadCount) || 0);
       }
     } catch {
-      // Silent fallback if backend is cold-starting
     }
   }, []);
 
@@ -235,7 +231,6 @@ function NavbarContent() {
         setUnreadCount(0);
       }
     } catch {
-      // Ignore transient network errors
     }
   };
 
@@ -291,7 +286,6 @@ function NavbarContent() {
     [router, searchParams]
   );
 
-  // Predictive Jiji-Style Search Dropdown (fetches '<term> in <Category>' options as you type)
   useEffect(() => {
     const q = searchQuery.trim();
     if (!q) {
@@ -366,27 +360,27 @@ function NavbarContent() {
   return (
     <>
       <header className="bg-white border-b border-gray-200 sticky top-0 z-50 text-gray-900 shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6">
-          <div className="flex flex-wrap items-center justify-between py-3">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6">
+          <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-y-2.5 lg:gap-x-4 py-2.5 lg:py-3">
             {/* Logo */}
-            <div className="flex items-center">
+            <div className="order-1 flex items-center shrink-0 min-w-0">
               <Link href="/" className="flex items-center shrink-0" aria-label="Home">
                 <BrandLogo placement="navbar" surface="auto" priority />
               </Link>
             </div>
 
-            {/* Live Search & Location Filter Box */}
-            <div className="order-3 md:order-2 w-full md:w-auto flex-1 md:max-w-2xl mt-3 md:mt-0 flex items-center gap-2">
+            {/* Live Search & Location Filter Box (full row under navbar on portrait & landscape phones; inline at lg+) */}
+            <div className="order-3 lg:order-2 w-full lg:w-auto lg:flex-1 lg:max-w-2xl flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setShowLocationModal(true)}
-                className="flex items-center gap-1 text-xs font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 px-3 py-2.5 rounded-lg transition whitespace-nowrap max-w-[155px]"
+                className="flex items-center gap-1 text-xs font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 px-2.5 sm:px-3 py-2.5 rounded-lg transition whitespace-nowrap max-w-[130px] sm:max-w-[155px] shrink-0"
               >
                 <MapPin className="w-4 h-4 text-brand-orange shrink-0" />
                 <span className="truncate">{locationLabel}</span>
               </button>
 
-              <div ref={searchBoxRef} className="flex-1 relative">
+              <div ref={searchBoxRef} className="flex-1 min-w-0 relative">
                 <form onSubmit={handleSearchSubmit} className="relative">
                   <input
                     type="text"
@@ -399,7 +393,9 @@ function NavbarContent() {
                       setShowSuggestions(true);
                     }}
                     placeholder="What are you looking for? (e.g. Honda Accord, iPhone 15...)"
-                    className="w-full pl-10 pr-28 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-brand-orange transition"
+                    className={`w-full pl-9 sm:pl-10 ${
+                      searchQuery ? 'pr-24 sm:pr-28' : 'pr-[4.75rem] sm:pr-20'
+                    } py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-brand-orange transition`}
                   />
                   <Search className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
                   {searchQuery && (
@@ -412,14 +408,14 @@ function NavbarContent() {
                         if (pathname === '/') applyFilterNavigation({ search: '' }, true);
                       }}
                       aria-label="Clear search"
-                      className="absolute right-20 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 p-1"
+                      className="absolute right-[4.4rem] sm:right-[4.9rem] top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 p-1"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
                   )}
                   <button
                     type="submit"
-                    className="absolute right-1 top-1 bottom-1 bg-brand-orange hover:bg-orange-700 text-white px-4 rounded text-xs font-bold transition"
+                    className="absolute right-1 top-1 bottom-1 bg-brand-orange hover:bg-orange-700 text-white px-3 sm:px-4 rounded text-xs font-bold transition"
                   >
                     Search
                   </button>
@@ -483,18 +479,18 @@ function NavbarContent() {
               </div>
             </div>
 
-            {/* Icons & Actions */}
-            <div className="order-2 md:order-3 flex items-center gap-3.5 md:gap-4 relative">
+            {/* Icons & Actions (stays aligned right beside logo on Row 1 on mobile) */}
+            <div className="order-2 lg:order-3 flex items-center gap-1.5 sm:gap-3 lg:gap-3.5 shrink-0 relative">
               <button
                 type="button"
                 onClick={toggleDarkMode}
-                className="text-gray-500 hover:text-brand-orange transition"
+                className="text-gray-500 hover:text-brand-orange transition flex items-center"
                 title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
               >
                 {isDark ? (
-                  <Sun className="w-[1.15rem] h-[1.15rem] text-amber-400" />
+                  <Sun className="w-[1.05rem] h-[1.05rem] sm:w-[1.15rem] sm:h-[1.15rem] text-amber-400" />
                 ) : (
-                  <Moon className="w-[1.15rem] h-[1.15rem]" />
+                  <Moon className="w-[1.05rem] h-[1.05rem] sm:w-[1.15rem] sm:h-[1.15rem]" />
                 )}
               </button>
 
@@ -503,8 +499,8 @@ function NavbarContent() {
                 className="text-gray-500 hover:text-brand-orange transition flex items-center gap-1 text-xs font-bold"
                 title="ji.africa Blog"
               >
-                <BookOpen className="w-[1.15rem] h-[1.15rem]" />
-                <span className="hidden lg:inline">Blog</span>
+                <BookOpen className="w-[1.05rem] h-[1.05rem] sm:w-[1.15rem] sm:h-[1.15rem]" />
+                <span className="hidden xl:inline">Blog</span>
               </Link>
 
               <Link
@@ -512,7 +508,7 @@ function NavbarContent() {
                 className="text-gray-500 hover:text-brand-orange transition relative flex items-center"
                 title="Saved Ads"
               >
-                <Heart className="w-[1.15rem] h-[1.15rem]" />
+                <Heart className="w-[1.05rem] h-[1.05rem] sm:w-[1.15rem] sm:h-[1.15rem]" />
                 {wishlistCount > 0 && (
                   <span className="absolute -top-1.5 -right-1.5 bg-brand-orange text-white text-[8px] font-bold min-w-[14px] h-3.5 px-1 rounded-full flex items-center justify-center border border-white">
                     {wishlistCount > 9 ? "9+" : wishlistCount}
@@ -525,7 +521,7 @@ function NavbarContent() {
                 className="text-gray-500 hover:text-brand-orange transition relative flex items-center"
                 title="Messages & Custom Order Quotes"
               >
-                <MessageSquare className="w-[1.15rem] h-[1.15rem]" />
+                <MessageSquare className="w-[1.05rem] h-[1.05rem] sm:w-[1.15rem] sm:h-[1.15rem]" />
                 {chatUnreadCount > 0 && (
                   <span className="absolute -top-1.5 -right-1.5 bg-brand-orange text-white text-[8px] font-bold min-w-[14px] h-3.5 px-1 rounded-full flex items-center justify-center border border-white">
                     {chatUnreadCount > 9 ? "9+" : chatUnreadCount}
@@ -534,7 +530,7 @@ function NavbarContent() {
               </Link>
 
               {/* Live Notifications Bell & Popover */}
-              <div ref={notifMenuRef} className="relative">
+              <div ref={notifMenuRef} className="relative flex items-center">
                 <button
                   type="button"
                   onClick={() => {
@@ -552,7 +548,7 @@ function NavbarContent() {
                   className="text-gray-500 hover:text-brand-orange transition relative flex items-center"
                   title="Notifications"
                 >
-                  <Bell className="w-[1.15rem] h-[1.15rem]" />
+                  <Bell className="w-[1.05rem] h-[1.05rem] sm:w-[1.15rem] sm:h-[1.15rem]" />
                   {unreadCount > 0 && (
                     <span className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[8px] font-bold min-w-[14px] h-3.5 px-1 rounded-full flex items-center justify-center border border-white">
                       {unreadCount > 9 ? '9+' : unreadCount}
@@ -609,9 +605,9 @@ function NavbarContent() {
               </div>
 
               {/* Tap & Click Profile Dropdown */}
-              <div ref={profileMenuRef} className="relative pl-1 border-l border-gray-200">
+              <div ref={profileMenuRef} className="relative pl-1.5 sm:pl-2 border-l border-gray-200 flex items-center">
                 {user ? (
-                  <div className="ml-1">
+                  <div>
                     <button
                       type="button"
                       onClick={() => {
@@ -619,9 +615,9 @@ function NavbarContent() {
                         setNotifOpen(false);
                       }}
                       aria-expanded={menuOpen}
-                      className="flex items-center gap-2 transition cursor-pointer py-1 focus:outline-none"
+                      className="flex items-center gap-2 transition cursor-pointer py-0.5 focus:outline-none"
                     >
-                      <div className="w-7 h-7 rounded-full bg-orange-100 text-orange-700 font-bold flex items-center justify-center text-xs overflow-hidden border border-orange-200">
+                      <div className="w-7 h-7 rounded-full bg-orange-100 text-orange-700 font-bold flex items-center justify-center text-xs overflow-hidden border border-orange-200 shrink-0">
                         {avatarSrc ? (
                           <img
                             src={avatarSrc}
@@ -632,7 +628,7 @@ function NavbarContent() {
                           user.full_name.charAt(0).toUpperCase()
                         )}
                       </div>
-                      <span className="text-xs font-bold hidden md:block text-gray-700 hover:text-brand-orange transition-colors">
+                      <span className="text-xs font-bold hidden lg:block text-gray-700 hover:text-brand-orange transition-colors">
                         {user.full_name.split(' ')[0]}
                       </span>
                     </button>
@@ -709,16 +705,17 @@ function NavbarContent() {
                 ) : (
                   <Link
                     href="/login"
-                    className="inline-flex items-center justify-center px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg border border-orange-200 bg-orange-50 hover:bg-orange-100 text-brand-orange text-[10px] sm:text-xs font-extrabold whitespace-nowrap tracking-tight transition ml-1"
+                    className="inline-flex items-center justify-center px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg border border-orange-200 bg-orange-50 hover:bg-orange-100 text-brand-orange text-[10px] sm:text-xs font-extrabold whitespace-nowrap tracking-tight transition"
                   >
-                    Sign In / Sign Up
+                    <span className="sm:hidden">Sign In</span>
+                    <span className="hidden sm:inline">Sign In / Sign Up</span>
                   </Link>
                 )}
               </div>
 
               <Link
                 href="/sell"
-                className="bg-amber-400 hover:bg-amber-500 text-gray-900 px-4 py-2 rounded-lg text-xs font-black tracking-wide shadow-sm transition ml-1"
+                className="bg-amber-400 hover:bg-amber-500 text-gray-900 px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-lg text-[11px] sm:text-xs font-black tracking-wide shadow-sm transition shrink-0"
               >
                 SELL
               </Link>

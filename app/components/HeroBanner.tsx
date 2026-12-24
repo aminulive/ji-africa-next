@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import {
-  MessageCircle,
   ShieldAlert,
   ShieldCheck,
   CheckCircle2,
@@ -26,16 +25,20 @@ export default function HeroBanner() {
       <div className="bg-gradient-to-r from-brand-orange to-amber-500 rounded-xl px-4 py-3.5 md:px-6 md:py-4 text-white mb-3.5 shadow-sm relative overflow-hidden flex flex-col md:flex-row items-center justify-between gap-3">
         <div className="z-10 max-w-2xl text-center md:text-left">
           <div className="flex flex-wrap items-center justify-center md:justify-start gap-1.5 mb-1.5">
-            <span className="inline-flex items-center gap-1 bg-emerald-950/80 border border-emerald-300/40 text-emerald-200 text-[10px] uppercase font-black px-2.5 py-0.5 rounded-full tracking-wider">
+            <button
+              type="button"
+              onClick={() => setShowTrustExplainer(true)}
+              className="inline-flex items-center gap-1 bg-emerald-950/80 hover:bg-emerald-950 border border-emerald-300/40 text-emerald-200 text-[10px] uppercase font-black px-2.5 py-0.5 rounded-full tracking-wider transition cursor-pointer"
+            >
               <ShieldCheck className="w-3 h-3 text-emerald-300" /> JI Trust Escrow Protected
-            </span>
+            </button>
             <span className="inline-block bg-white/20 text-white text-[9px] uppercase font-bold px-2 py-0.5 rounded-full tracking-wider">
               72h Inspection Guarantee
             </span>
           </div>
 
           <h1 className="text-lg md:text-xl font-extrabold tracking-tight leading-snug">
-            Buy &amp; Sell New &amp; Used Items Anywhere in Nigeria
+            The Market Awaits; Post Your Product Here.
           </h1>
 
           <p className="text-[11px] md:text-xs text-white/95 leading-relaxed mt-0.5 max-w-xl">
@@ -44,6 +47,12 @@ export default function HeroBanner() {
         </div>
 
         <div className="z-10 flex flex-wrap items-center justify-center gap-2 shrink-0">
+          <Link
+            href="/sell"
+            className="inline-flex items-center gap-1.5 bg-white hover:bg-orange-50 text-brand-orange px-4 py-2 rounded-full text-xs font-black shadow-sm transition"
+          >
+            <PlusCircle className="w-3.5 h-3.5" /> Post
+          </Link>
           <button
             type="button"
             onClick={() => setShowSafetyModal(true)}
@@ -54,8 +63,8 @@ export default function HeroBanner() {
         </div>
       </div>
 
-      {/* 4 Visual Quick-Action Shortcut Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-4">
+      {/* 4 Visual Quick-Action Shortcut Cards (Hidden on Mobile) */}
+      <div className="hidden md:grid md:grid-cols-4 gap-2.5 mb-4">
         <Link
           href="/sell"
           className="group bg-white dark:bg-neutral-900 hover:bg-orange-50/70 dark:hover:bg-neutral-800 border border-gray-200 dark:border-neutral-800 hover:border-brand-orange rounded-xl p-2.5 flex items-center gap-2.5 shadow-2xs transition"
