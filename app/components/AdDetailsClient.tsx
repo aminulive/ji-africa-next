@@ -1,7 +1,7 @@
 "use client";
 
 import { getAdPath, getAdUrl } from '../lib/adUrl';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -35,6 +35,8 @@ import ProductCard from './ProductCard';
 
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
 
+type PendingAdActionType = 'chat' | 'save' | 'review' | 'trust';
+
 function formatPhoneNG(phone: string) {
   if (!phone) return '';
   const cleaned = phone.toString().trim();
@@ -58,6 +60,9 @@ export default function AdDetailsClient({
   similarAds: any[];
 }) {
   const router = useRouter();
+  const resumedActionRef = useRef(false);
+  const reviewTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [showPhone, setShowPhone] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
@@ -114,6 +119,67 @@ export default function AdDetailsClient({
     setTimeout(() => setToast(''), 3200);
   };
 
+  const persistPendingAuthIntent = (
+    action: PendingAdActionType,
+    extra?: Record<string, any>
+  ) => {
+    const adPath = getAdPath(ad);
+    try {
+      localStorage.setItem('ji_redirect_after_login', adPath);
+      localStorage.setItem(
+        'ji_pending_ad_action',
+        JSON.stringify({
+          adId: Number(ad.id),
+          action,
+          ...(extra || {}),
+        })
+      );
+    } catch {}
+    return adPath;
+  };
+
+  const redirectToLoginWithAction = (
+    action: PendingAdActionType,
+    extra?: Record<string, any>
+  ) => {
+    const adPath = persistPendingAuthIntent(action, extra);
+    router.push(`/login?redirect=${encodeURIComponent(adPath)}`);
+  };
+
+  const openTrustCheckout = () => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('ji_token') : null;
+    if (!token || !currentUser) {
+      redirectToLoginWithAction('trust');
+      return;
+    }
+    setTrustCheckoutStep('details');
+    setShowTrustModal(true);
+  };
+
+  const startInAppChatWithToken = async (token: string) => {
+    setStartingChat(true);
+    try {
+      const res = await fetch(`${API_URL}/chat/threads/start`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ ad_id: Number(ad.id) }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.thread?.id) {
+        router.push(`/messages?thread=${data.thread.id}`);
+      } else {
+        notify(data.error || 'Could not open chat with seller');
+      }
+    } catch {
+      notify('Network error opening chat');
+    } finally {
+      setStartingChat(false);
+    }
+  };
+
   let images = ['https://placehold.co/800x600/f8fafc/94a3b8?text=No+Image'];
   try {
     const parsed = JSON.parse(ad.image);
@@ -146,23 +212,26 @@ export default function AdDetailsClient({
   }, [ad?.id]);
 
   useEffect(() => {
-    const storedUser = localStorage.getItem('ji_user');
-    if (storedUser) {
-      try {
-        const parsed = JSON.parse(storedUser);
-        setCurrentUser(parsed);
-        if (parsed.full_name) {
-          setCbName(parsed.full_name);
-          setOfferName(parsed.full_name);
-          setTrustBuyerName(parsed.full_name);
+    let parsedUser: any = null;
+    let token: string | null = null;
+    try {
+      const storedUser = localStorage.getItem('ji_user');
+      token = localStorage.getItem('ji_token');
+      if (storedUser) {
+        parsedUser = JSON.parse(storedUser);
+        setCurrentUser(parsedUser);
+        if (parsedUser.full_name) {
+          setCbName(parsedUser.full_name);
+          setOfferName(parsedUser.full_name);
+          setTrustBuyerName(parsedUser.full_name);
         }
-        if (parsed.phone) {
-          setCbPhone(parsed.phone);
-          setOfferPhone(parsed.phone);
-          setTrustBuyerPhone(parsed.phone);
+        if (parsedUser.phone) {
+          setCbPhone(parsedUser.phone);
+          setOfferPhone(parsedUser.phone);
+          setTrustBuyerPhone(parsedUser.phone);
         }
-      } catch {}
-    }
+      }
+    } catch {}
 
     const syncSaved = () => {
       try {
@@ -191,42 +260,118 @@ export default function AdDetailsClient({
         } catch {}
       });
 
+    // Resume any pending guest action once redirected back after login
+    if (token && parsedUser && !resumedActionRef.current) {
+      let rawPending: string | null = null;
+      try {
+        rawPending = localStorage.getItem('ji_pending_ad_action');
+      } catch {}
+
+      if (rawPending) {
+        let pending: { adId?: number; action?: string; delivery_address?: string } | null = null;
+        try {
+          const parsedPending = JSON.parse(rawPending);
+          if (parsedPending && typeof parsedPending === 'object') {
+            pending = parsedPending;
+          }
+        } catch {
+          pending = { action: rawPending };
+        }
+
+        const matchesAd =
+          !pending?.adId || Number(pending.adId) === Number(ad.id);
+
+        if (pending?.action && matchesAd) {
+          resumedActionRef.current = true;
+          try {
+            localStorage.removeItem('ji_pending_ad_action');
+            localStorage.removeItem('ji_redirect_after_login');
+          } catch {}
+
+          const adOwnerId = Number(
+            ad.user_id || ad.seller_id || ad.user?.id || ad.seller?.id || 0
+          );
+          const signedInId = Number(parsedUser.id || parsedUser.userId || 0);
+          const isSameOwner = signedInId > 0 && adOwnerId > 0 && signedInId === adOwnerId;
+          const adUnavailable =
+            ad.status === 'Unavailable' ||
+            ad.status === 'unavailable' ||
+            ad.status === 'Sold';
+
+          if (pending.action === 'chat') {
+            if (isSameOwner) {
+              notify('You are signed in as the owner of this listing.');
+            } else if (!adUnavailable) {
+              startInAppChatWithToken(token);
+            }
+          } else if (pending.action === 'save') {
+            try {
+              const list: string[] = JSON.parse(
+                localStorage.getItem('ji_wishlist') || '[]'
+              ).map(String);
+              const strId = String(ad.id);
+              if (!list.includes(strId)) {
+                list.push(strId);
+                localStorage.setItem('ji_wishlist', JSON.stringify(list));
+                setIsSaved(true);
+                window.dispatchEvent(new Event('ji_wishlist_updated'));
+                fetch(`${API_URL}/users/wishlist/toggle`, {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`,
+                  },
+                  body: JSON.stringify({ ad_id: Number(ad.id) }),
+                }).catch(() => {});
+                notify('Added to saved ads!');
+              } else {
+                setIsSaved(true);
+              }
+            } catch {}
+          } else if (pending.action === 'trust') {
+            if (isSameOwner) {
+              notify('You are signed in as the owner of this listing.');
+            } else if (!adUnavailable && ad.ji_trust_enabled) {
+              if (pending.delivery_address) {
+                setTrustAddress(String(pending.delivery_address));
+              }
+              setTrustCheckoutStep('details');
+              setShowTrustModal(true);
+              notify('Welcome back! Complete your JI Trust checkout.');
+            }
+          } else if (pending.action === 'review') {
+            if (isSameOwner) {
+              notify('Self-reviews are disabled on your own listing.');
+            } else {
+              setTimeout(() => {
+                document
+                  .getElementById('buyer-reviews')
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                reviewTextareaRef.current?.focus();
+              }, 250);
+              notify('Welcome back! You can now leave your review.');
+            }
+          }
+        }
+      }
+    }
+
     return () => window.removeEventListener('ji_wishlist_updated', syncSaved);
   }, [ad.id]);
 
   const handleStartInAppChat = async () => {
     const token = localStorage.getItem('ji_token');
     if (!token || !currentUser) {
-      localStorage.setItem('ji_redirect_after_login', getAdPath(ad));
-      router.push('/login');
+      redirectToLoginWithAction('chat');
       return;
     }
-    setStartingChat(true);
-    try {
-      const res = await fetch(`${API_URL}/chat/threads/start`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ ad_id: Number(ad.id) }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.thread?.id) {
-        router.push(`/messages?thread=${data.thread.id}`);
-      } else {
-        notify(data.error || 'Could not open chat with seller');
-      }
-    } catch {
-      notify('Network error opening chat');
-    } finally {
-      setStartingChat(false);
-    }
+    await startInAppChatWithToken(token);
   };
 
   const handleToggleSave = () => {
-    if (!currentUser) {
-      router.push('/login');
+    const token = localStorage.getItem('ji_token');
+    if (!token || !currentUser) {
+      redirectToLoginWithAction('save');
       return;
     }
     try {
@@ -244,17 +389,14 @@ export default function AdDetailsClient({
       setIsSaved(idx === -1);
       window.dispatchEvent(new Event('ji_wishlist_updated'));
 
-      const token = localStorage.getItem('ji_token');
-      if (token) {
-        fetch(`${API_URL}/users/wishlist/toggle`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ ad_id: Number(ad.id) }),
-        }).catch(() => {});
-      }
+      fetch(`${API_URL}/users/wishlist/toggle`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ ad_id: Number(ad.id) }),
+      }).catch(() => {});
     } catch {}
   };
 
@@ -462,7 +604,9 @@ export default function AdDetailsClient({
     const token = localStorage.getItem('ji_token');
     if (!token || !currentUser) {
       notify('Please log in to use JI Trust Escrow Protection');
-      router.push('/login');
+      redirectToLoginWithAction('trust', {
+        delivery_address: trustAddress.trim() || undefined,
+      });
       return;
     }
     if (!trustBuyerName.trim() || !trustBuyerPhone.trim()) {
@@ -574,6 +718,8 @@ export default function AdDetailsClient({
     ad.delivery_option ? { label: 'Delivery', value: ad.delivery_option } : null,
     { label: 'Negotiable', value: ad.is_negotiable ? 'Yes (Open to offers)' : 'Fixed price' },
   ].filter(Boolean) as { label: string; value: string }[];
+
+  const adPath = getAdPath(ad);
 
   return (
     <div className="max-w-6xl mx-auto pb-12">
@@ -766,10 +912,7 @@ export default function AdDetailsClient({
                 {ad.ji_trust_enabled ? (
                   <button
                     type="button"
-                    onClick={() => {
-                      setTrustCheckoutStep('details');
-                      setShowTrustModal(true);
-                    }}
+                    onClick={openTrustCheckout}
                     className="py-2 px-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-black flex items-center justify-center gap-1"
                   >
                     <ShieldCheck className="w-3.5 h-3.5 shrink-0" /> JI Trust Escrow
@@ -875,7 +1018,10 @@ export default function AdDetailsClient({
           </div>
 
           {/* Buyer Reviews Section */}
-          <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-xs">
+          <div
+            id="buyer-reviews"
+            className="bg-white rounded-xl border border-gray-200 p-6 shadow-xs scroll-mt-24"
+          >
             <h3 className="text-base font-black text-gray-900 mb-4">
               Buyer Reviews ({reviews.length})
             </h3>
@@ -915,6 +1061,7 @@ export default function AdDetailsClient({
                   </div>
                 </div>
                 <textarea
+                  ref={reviewTextareaRef}
                   required
                   rows={3}
                   value={comment}
@@ -935,7 +1082,11 @@ export default function AdDetailsClient({
               <div className="mb-5 pb-5 border-b border-gray-100">
                 <p className="text-xs text-gray-500">
                   Please{' '}
-                  <Link href="/login" className="text-brand-orange font-bold hover:underline">
+                  <Link
+                    href={`/login?redirect=${encodeURIComponent(adPath)}`}
+                    onClick={() => persistPendingAuthIntent('review')}
+                    className="text-brand-orange font-bold hover:underline"
+                  >
                     log in
                   </Link>{' '}
                   to leave a review for this ad.
@@ -1114,10 +1265,7 @@ export default function AdDetailsClient({
                   ) : (
                     <button
                       type="button"
-                      onClick={() => {
-                        setTrustCheckoutStep('details');
-                        setShowTrustModal(true);
-                      }}
+                      onClick={openTrustCheckout}
                       className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black shadow-xs transition flex items-center justify-center gap-1.5"
                     >
                       <ShieldCheck className="w-4 h-4" /> Buy Safely with JI Trust
@@ -1889,8 +2037,7 @@ export default function AdDetailsClient({
                     type="button"
                     onClick={() => {
                       setShowTrustInfoModal(false);
-                      setTrustCheckoutStep('details');
-                      setShowTrustModal(true);
+                      openTrustCheckout();
                     }}
                     className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-black text-xs"
                   >

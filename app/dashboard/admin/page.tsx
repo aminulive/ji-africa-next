@@ -6,7 +6,9 @@ import { getAdPath } from '../../lib/adUrl';
 import {
   useState,
   useEffect,
-  useCallback } from 'react';
+  useCallback,
+  useRef,
+} from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -97,6 +99,7 @@ export default function AdminDashboardPage() {
     "Hello from ji.africa!\n\nHere are the top trending and verified deals across Nigeria this week. Tap any item below to message the seller directly on WhatsApp or pay safely with JI Trust Escrow:"
   );
   const [campaignSegment, setCampaignSegment] = useState<'all' | 'verified_sellers' | 'buyers'>('all');
+  const campaignSegmentRef = useRef<'all' | 'verified_sellers' | 'buyers'>('all');
   const [includeHotDeals, setIncludeHotDeals] = useState(true);
   const [testRecipientEmail, setTestRecipientEmail] = useState('');
   const [sendingCampaign, setSendingCampaign] = useState(false);
@@ -187,6 +190,10 @@ export default function AdminDashboardPage() {
     Authorization: `Bearer ${localStorage.getItem('ji_token') || ''}`,
   });
 
+  useEffect(() => {
+    campaignSegmentRef.current = campaignSegment;
+  }, [campaignSegment]);
+
   const loadAdminData = useCallback(async () => {
     const token = localStorage.getItem('ji_token');
     const rawUser = localStorage.getItem('ji_user');
@@ -263,14 +270,14 @@ export default function AdminDashboardPage() {
           availableAds: nJson.availableAds || deals,
         });
         setSelectedCampaignDeals((prev) => (prev.length > 0 ? prev : deals));
-        setEditableRecipients(computeSegmentEmails(subs, campaignSegment));
+        setEditableRecipients(computeSegmentEmails(subs, campaignSegmentRef.current));
       }
     } catch (err) {
       console.error('Admin load error:', err);
     } finally {
       setLoading(false);
     }
-  }, [router, adFilter, userSearch]);
+  }, [router, adFilter, userSearch, computeSegmentEmails]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -922,34 +929,75 @@ export default function AdminDashboardPage() {
               <div className="space-y-2">
                 {reports
                   .filter((r) => r.status === 'open')
-                  .map((rep) => (
-                    <div
-                      key={rep.id}
-                      className="bg-white p-3.5 rounded-xl border border-red-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
-                    >
-                      <div>
-                        <p className="text-xs font-bold text-gray-900">
-                          Ad #{rep.ad_id} — Reason: <span className="text-red-600">{rep.reason}</span>
-                        </p>
-                        {rep.details && <p className="text-xs text-gray-500 mt-0.5">{rep.details}</p>}
+                  .map((rep) => {
+                    const isOutOfStock = /out of stock|unavailable/i.test(String(rep.reason || ''));
+                    return (
+                      <div
+                        key={rep.id}
+                        className={`bg-white p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${
+                          isOutOfStock ? 'border-amber-300' : 'border-red-100'
+                        }`}
+                      >
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-xs font-bold text-gray-900">
+                              Ad #{rep.ad_id} — Reason:{' '}
+                              <span className={isOutOfStock ? 'text-amber-700' : 'text-red-600'}>
+                                {rep.reason}
+                              </span>
+                            </p>
+                            {isOutOfStock && (
+                              <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                                Out of Stock
+                              </span>
+                            )}
+                          </div>
+                          {rep.details && <p className="text-xs text-gray-500 mt-0.5">{rep.details}</p>}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <Link
+                            href={getAdPath({ id: rep.ad_id, slug: rep.ad_slug })}
+                            className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg text-xs font-bold"
+                          >
+                            Inspect Ad
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => handleResolveReport(rep.id)}
+                            className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold"
+                          >
+                            Mark Resolved
+                          </button>
+                          {rep.ad_id && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleEnforceOosPenalty(rep.ad_id, 'delete_ad', 'Delete Advert')
+                                }
+                                className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold flex items-center gap-1"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" /> Delete Ad
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleEnforceOosPenalty(
+                                    rep.ad_id,
+                                    'delete_seller',
+                                    'Delete Seller Account'
+                                  )
+                                }
+                                className="px-3 py-1.5 bg-gray-900 hover:bg-red-900 text-white rounded-lg text-xs font-bold"
+                              >
+                                Delete Seller
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <Link
-                          href={`/ad/${rep.ad_slug || rep.ad_id}`}
-                          className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg text-xs font-bold"
-                        >
-                          Inspect Ad
-                        </Link>
-                        <button
-                          type="button"
-                          onClick={() => handleResolveReport(rep.id)}
-                          className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold"
-                        >
-                          Mark Resolved
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
               </div>
             </div>
           )}
@@ -1890,6 +1938,34 @@ export default function AdminDashboardPage() {
                     className="w-full px-3.5 py-2.5 border border-gray-200 rounded-lg text-xs outline-none focus:border-brand-orange"
                   />
                 </div>
+
+                <div className="md:col-span-2">
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-[11px] font-bold text-gray-500 uppercase">
+                      SEO Meta Description (Google Search Preview)
+                    </label>
+                    <span
+                      className={`text-[11px] font-bold ${
+                        blogForm.seo_description.length > 160
+                          ? 'text-amber-600'
+                          : blogForm.seo_description.length >= 140
+                          ? 'text-emerald-600'
+                          : 'text-gray-400'
+                      }`}
+                    >
+                      {blogForm.seo_description.length} / 160 chars
+                    </span>
+                  </div>
+                  <textarea
+                    rows={2}
+                    value={blogForm.seo_description}
+                    onChange={(e) =>
+                      setBlogForm({ ...blogForm, seo_description: e.target.value })
+                    }
+                    placeholder="140–160 characters summarizing what readers get (prices, specs, Abuja/Lagos tips)..."
+                    className="w-full px-3.5 py-2.5 border border-gray-200 rounded-lg text-xs outline-none focus:border-brand-orange"
+                  />
+                </div>
               </div>
 
               <div className="flex justify-end pt-2">
@@ -2451,6 +2527,7 @@ export default function AdminDashboardPage() {
                   value={campaignSegment}
                   onChange={(e) => {
                     const nextSeg = e.target.value as 'all' | 'verified_sellers' | 'buyers';
+                    campaignSegmentRef.current = nextSeg;
                     setCampaignSegment(nextSeg);
                     setEditableRecipients(computeSegmentEmails(newsletterData.subscribers, nextSeg));
                   }}

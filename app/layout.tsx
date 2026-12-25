@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import "./globals.css";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import PwaInstallBanner from "./components/PwaInstallBanner";
+import FeedbackWidget from "./components/FeedbackWidget";
 import GoogleAuthWrapper from "./components/GoogleAuthWrapper";
 import { SiteBrandingProvider } from "./components/SiteBrandingProvider";
 import { getResolvedFaviconHref } from "./lib/branding";
@@ -67,6 +69,9 @@ export default async function RootLayout({
             </main>
             <Footer />
             <PwaInstallBanner />
+            <Suspense fallback={null}>
+              <FeedbackWidget />
+            </Suspense>
           </GoogleAuthWrapper>
         </SiteBrandingProvider>
       </body>

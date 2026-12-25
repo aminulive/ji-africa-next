@@ -23,6 +23,15 @@ import BrandLogo from '../components/BrandLogo';
 
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
 
+function isSafeInternalPath(path: string | null | undefined): path is string {
+  return Boolean(
+    path &&
+      path.startsWith('/') &&
+      !path.startsWith('//') &&
+      !path.startsWith('/login')
+  );
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [mode, setMode] = useState<'login' | 'register' | 'forgot' | 'verify'>('login');
@@ -33,6 +42,7 @@ export default function LoginPage() {
   const [resendCooldown, setResendCooldown] = useState(0);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [pendingReturnPath, setPendingReturnPath] = useState('');
 
   // Login / Shared States
   const [identifier, setIdentifier] = useState('');
@@ -79,12 +89,20 @@ export default function LoginPage() {
 
   const hasGoogleClient = Boolean(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID);
 
-  const getPostAuthDestination = () => {
+  const getPostAuthDestination = (consume = false) => {
     if (typeof window === 'undefined') return '/';
     fetch(`${API_URL}/auth/ping`, { cache: 'no-store' }).catch(() => {});
+
     const params = new URLSearchParams(window.location.search);
-    const redir = params.get('redirect');
-    if (redir && redir.startsWith('/')) return redir;
+    const paramRedirect = params.get('redirect');
+    const savedRedirect = localStorage.getItem('ji_redirect_after_login');
+
+    if (consume) {
+      localStorage.removeItem('ji_redirect_after_login');
+    }
+
+    if (isSafeInternalPath(paramRedirect)) return paramRedirect;
+    if (isSafeInternalPath(savedRedirect)) return savedRedirect;
     if (localStorage.getItem('ji_flyer_draft')) return '/sell';
     return '/';
   };
@@ -92,10 +110,22 @@ export default function LoginPage() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
+    const paramRedirect = params.get('redirect');
+    const savedRedirect = localStorage.getItem('ji_redirect_after_login');
+    const resolvedReturn = isSafeInternalPath(paramRedirect)
+      ? paramRedirect
+      : isSafeInternalPath(savedRedirect)
+      ? savedRedirect
+      : '';
+    if (resolvedReturn) {
+      setPendingReturnPath(resolvedReturn);
+      localStorage.setItem('ji_redirect_after_login', resolvedReturn);
+    }
+
     if (params.get('mode') === 'register') {
       setMode('register');
     }
-    if (params.get('role') === 'seller' || params.get('redirect') === '/sell') {
+    if (params.get('role') === 'seller' || resolvedReturn === '/sell') {
       setAccountType('seller');
     }
     const urlRef = (params.get('ref') || '').trim();
@@ -127,12 +157,20 @@ export default function LoginPage() {
     localStorage.setItem('ji_user', JSON.stringify(data.user));
     localStorage.setItem('ji_token', data.token);
     if (typeof window !== 'undefined') {
-      sessionStorage.setItem('ji_pending_verify_email', email.trim().toLowerCase());
+      const pendingEmail = String(data?.user?.email || email || '').trim().toLowerCase();
+      if (pendingEmail) {
+        sessionStorage.setItem('ji_pending_verify_email', pendingEmail);
+      }
     }
     window.dispatchEvent(new Event('ji_user_updated'));
-    const dest = getPostAuthDestination();
+    const dest = getPostAuthDestination(true);
     router.push(dest);
     router.refresh();
+    setTimeout(() => {
+      if (typeof window !== 'undefined' && window.location.pathname === '/login') {
+        window.location.href = dest;
+      }
+    }, 600);
   };
 
   const handleGoogleSuccess = async (credentialResponse: any) => {
@@ -143,7 +181,10 @@ export default function LoginPage() {
       const res = await fetch(`${API_URL}/auth/google`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ credential: credentialResponse.credential, referral_code: referralCode || undefined }),
+        body: JSON.stringify({
+          credential: credentialResponse.credential,
+          referral_code: referralCode || undefined,
+        }),
       });
       const data = await res.json();
       if (res.ok) {
@@ -207,7 +248,7 @@ export default function LoginPage() {
   const fetchWithWakeRetry = async (url: string, init: RequestInit): Promise<Response> => {
     try {
       return await fetch(url, init);
-    } catch (firstErr) {
+    } catch {
       await new Promise((resolve) => setTimeout(resolve, 2500));
       return await fetch(url, init);
     }
@@ -257,7 +298,7 @@ export default function LoginPage() {
           window.dispatchEvent(new Event('ji_user_updated'));
         }
         setSuccessMsg('Email verified! Redirecting...');
-        const dest = getPostAuthDestination();
+        const dest = getPostAuthDestination(true);
         router.push(dest);
         router.refresh();
         setTimeout(() => {
@@ -489,6 +530,12 @@ export default function LoginPage() {
     <div className="max-w-md mx-auto py-8 px-4">
       <Link
         href="/"
+        onClick={() => {
+          if (typeof window !== 'undefined') {
+            localStorage.removeItem('ji_redirect_after_login');
+            localStorage.removeItem('ji_pending_ad_action');
+          }
+        }}
         className="inline-flex items-center gap-2 text-sm font-semibold text-gray-500 hover:text-brand-orange mb-6 transition"
       >
         <ChevronLeft className="w-4 h-4" /> Back to Home
@@ -500,6 +547,15 @@ export default function LoginPage() {
             <BrandLogo placement="login" surface="auto" priority />
           </Link>
         </div>
+
+        {pendingReturnPath && pendingReturnPath.startsWith('/ad/') && (mode === 'login' || mode === 'register') && (
+          <div className="mb-4 p-3 rounded-xl bg-orange-50 border border-orange-200/80 text-orange-950 text-xs font-semibold flex items-start gap-2">
+            <ShieldCheck className="w-4 h-4 text-brand-orange shrink-0 mt-0.5" />
+            <span>
+              Sign in or create a free account and we&apos;ll bring you straight back to your listing to continue.
+            </span>
+          </div>
+        )}
 
         {(mode === 'login' || mode === 'register') && (
           <div className="flex border-b border-gray-200 mb-6">
@@ -1166,7 +1222,7 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={() => {
-                  const dest = getPostAuthDestination();
+                  const dest = getPostAuthDestination(true);
                   router.push(dest);
                   router.refresh();
                   setTimeout(() => {

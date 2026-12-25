@@ -12,6 +12,12 @@ export default function Footer() {
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [feedback, setFeedback] = useState('');
 
+  const openFeedbackSurvey = () => {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('ji_open_feedback'));
+    }
+  };
+
   const handleSubscribe = async (e: React.FormEvent) => {
     e.preventDefault();
     const clean = email.trim();
@@ -53,7 +59,7 @@ export default function Footer() {
             </p>
 
             {/* Weekly Hot Deals Email Capture */}
-            <div className="mb-5 max-w-md bg-gray-800/80 border border-gray-700/80 rounded-2xl p-3.5">
+            <div className="mb-3 max-w-md bg-gray-800/80 border border-gray-700/80 rounded-2xl p-3.5">
               <p className="text-xs font-black text-white flex items-center gap-1.5 mb-1">
                 <Mail className="w-3.5 h-3.5 text-brand-orange" /> Get Weekly Hot Deals &amp; Price Drops
               </p>
@@ -73,7 +79,7 @@ export default function Footer() {
                 <button
                   type="submit"
                   disabled={status === 'loading'}
-                  className="px-4 py-2 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black transition shrink-0 flex items-center gap-1.5 disabled:opacity-60"
+                  className="px-4 py-2 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black transition shrink-0 flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
                 >
                   {status === 'loading' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Join Free'}
                 </button>
@@ -88,6 +94,25 @@ export default function Footer() {
                   <span>{feedback}</span>
                 </p>
               )}
+            </div>
+
+            {/* Calm, Non-Intrusive Feedback Invitation */}
+            <div className="mb-5 max-w-md bg-gray-800/45 border border-gray-700/60 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold text-gray-200 truncate">
+                  How did you find ji.africa?
+                </p>
+                <p className="text-[10px] text-gray-400 truncate">
+                  Optional 20-second feedback — helps us improve.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={openFeedbackSurvey}
+                className="px-3 py-1.5 rounded-lg border border-gray-600 hover:border-brand-orange hover:text-brand-orange text-gray-200 text-[11px] font-bold transition shrink-0 cursor-pointer"
+              >
+                Share Feedback
+              </button>
             </div>
 
             <div className="flex gap-3">
@@ -162,6 +187,15 @@ export default function Footer() {
                 <Link href="/contact" className="hover:text-brand-orange transition">
                   Help &amp; Support
                 </Link>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={openFeedbackSurvey}
+                  className="hover:text-brand-orange transition text-left cursor-pointer"
+                >
+                  Quick Feedback Survey
+                </button>
               </li>
               <li>
                 <Link href="/privacy" className="hover:text-brand-orange transition">
