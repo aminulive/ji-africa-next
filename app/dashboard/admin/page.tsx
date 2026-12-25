@@ -2,6 +2,7 @@
 
 import RichBlogEditor from '../../components/RichBlogEditor';
 import BrandingSettingsPanel from '../../components/admin/BrandingSettingsPanel';
+import FeedbackSurveysPanel from '../../components/admin/FeedbackSurveysPanel';
 import { getAdPath } from '../../lib/adUrl';
 import {
   useState,
@@ -40,6 +41,7 @@ import {
   ArrowLeft as ArrowLeftIcon,
   ArrowRight,
   Palette,
+  MessageCircle,
 } from 'lucide-react';
 
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
@@ -63,7 +65,7 @@ function getAdThumb(ad: any) {
 export default function AdminDashboardPage() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<
-    'moderation' | 'users' | 'trust' | 'chat-quotes' | 'intelligence' | 'reviews' | 'categories' | 'blog' | 'messages' | 'requests' | 'newsletter' | 'branding'
+    'moderation' | 'users' | 'trust' | 'chat-quotes' | 'intelligence' | 'reviews' | 'categories' | 'blog' | 'messages' | 'requests' | 'newsletter' | 'branding' | 'feedback'
   >('moderation');
   const [adminBuyerRequests, setAdminBuyerRequests] = useState<any[]>([]);
   const [adminChatQuotes, setAdminChatQuotes] = useState<any[]>([]);
@@ -120,6 +122,7 @@ export default function AdminDashboardPage() {
   const [trustOrders, setTrustOrders] = useState<any[]>([]);
   const [trustSellers, setTrustSellers] = useState<any[]>([]);
   const [adminReviews, setAdminReviews] = useState<any[]>([]);
+  const [feedbackSummary, setFeedbackSummary] = useState({ total: 0, newCount: 0 });
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState('');
 
@@ -181,14 +184,14 @@ export default function AdminDashboardPage() {
   // Contact Messages State
   const [messages, setMessages] = useState<any[]>([]);
 
-  const notify = (msg: string) => {
+  const notify = useCallback((msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(''), 3200);
-  };
+  }, []);
 
-  const getAuthHeaders = () => ({
+  const getAuthHeaders = useCallback(() => ({
     Authorization: `Bearer ${localStorage.getItem('ji_token') || ''}`,
-  });
+  }), []);
 
   useEffect(() => {
     campaignSegmentRef.current = campaignSegment;
@@ -215,7 +218,7 @@ export default function AdminDashboardPage() {
 
     try {
       const headers = getAuthHeaders();
-      const [statsRes, adsRes, usersRes, catsRes, blogRes, msgRes, revRes, trustRes, reqRes, newsRes, chatQuotesRes, intelRes] = await Promise.all([
+      const [statsRes, adsRes, usersRes, catsRes, blogRes, msgRes, revRes, trustRes, reqRes, newsRes, chatQuotesRes, intelRes, feedbackRes] = await Promise.all([
         fetch(`${API_URL}/admin/stats`, { headers }),
         fetch(`${API_URL}/admin/ads?status=${adFilter}`, { headers }),
         fetch(`${API_URL}/admin/users?search=${encodeURIComponent(userSearch)}`, { headers }),
@@ -228,6 +231,7 @@ export default function AdminDashboardPage() {
         fetch(`${API_URL}/newsletter/admin/overview`, { headers }),
         fetch(`${API_URL}/chat/admin/quotes`, { headers }),
         fetch(`${API_URL}/admin/intelligence`, { headers }),
+        fetch(`${API_URL}/feedback/admin`, { headers }).catch(() => null),
       ]);
 
       if (statsRes.ok) setStats(await statsRes.json());
@@ -258,6 +262,14 @@ export default function AdminDashboardPage() {
         const cqJson = await chatQuotesRes.json();
         setAdminChatQuotes(cqJson.quotes || []);
       }
+      if (feedbackRes?.ok) {
+        const fbJson = await feedbackRes.json().catch(() => ({}));
+        const s = fbJson.summary || {};
+        setFeedbackSummary({
+          total: Number(s.total || 0),
+          newCount: Number(s.newCount || 0),
+        });
+      }
       if (newsRes?.ok) {
         const nJson = await newsRes.json();
         const subs = nJson.subscribers || [];
@@ -277,7 +289,7 @@ export default function AdminDashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, [router, adFilter, userSearch, computeSegmentEmails]);
+  }, [router, adFilter, userSearch, computeSegmentEmails, getAuthHeaders]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -285,7 +297,7 @@ export default function AdminDashboardPage() {
       const tabParam = sp.get('tab');
       if (
         tabParam &&
-        ['moderation', 'users', 'trust', 'chat-quotes', 'intelligence', 'reviews', 'categories', 'blog', 'messages', 'requests', 'newsletter', 'branding'].includes(tabParam)
+        ['moderation', 'users', 'trust', 'chat-quotes', 'intelligence', 'reviews', 'categories', 'blog', 'messages', 'requests', 'newsletter', 'branding', 'feedback'].includes(tabParam)
       ) {
         setActiveTab(tabParam as any);
       }
@@ -725,7 +737,7 @@ export default function AdminDashboardPage() {
           <p className="text-[11px] font-black uppercase tracking-wider text-gray-500">
             Command Overview — Tap any card to view items
           </p>
-          <span className="text-[11px] font-bold text-gray-400">12 Sections</span>
+          <span className="text-[11px] font-bold text-gray-400">13 Sections</span>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
@@ -792,6 +804,19 @@ export default function AdminDashboardPage() {
               valueColor: 'text-emerald-600',
               activeBg: 'bg-brand-orange text-white border-brand-orange',
               icon: <Mail className="w-4 h-4" />,
+            },
+            {
+              key: 'feedback' as const,
+              label: 'Feedback Surveys',
+              value: feedbackSummary.total,
+              sub:
+                feedbackSummary.newCount > 0
+                  ? `${feedbackSummary.newCount} new unread`
+                  : 'Discovery & ratings',
+              subAlert: feedbackSummary.newCount > 0,
+              valueColor: 'text-brand-orange',
+              activeBg: 'bg-brand-orange text-white border-brand-orange',
+              icon: <MessageCircle className="w-4 h-4" />,
             },
             {
               key: 'categories' as const,
@@ -913,6 +938,14 @@ export default function AdminDashboardPage() {
 
       {activeTab === 'branding' && (
         <BrandingSettingsPanel
+          apiUrl={API_URL}
+          getAuthHeaders={getAuthHeaders}
+          onNotify={notify}
+        />
+      )}
+
+      {activeTab === 'feedback' && (
+        <FeedbackSurveysPanel
           apiUrl={API_URL}
           getAuthHeaders={getAuthHeaders}
           onNotify={notify}
