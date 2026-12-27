@@ -92,6 +92,14 @@ function SellFormContent() {
   const [isAdminUser, setIsAdminUser] = useState(false);
   const [missingPhone, setMissingPhone] = useState(false);
   const [customSlug, setCustomSlug] = useState('');
+  const [postingQuota, setPostingQuota] = useState<{
+    unlimited: boolean;
+    dailyLimit: number | null;
+    usedToday: number;
+    remainingToday: number | null;
+    nextResetAt: string | null;
+    role?: string;
+  } | null>(null);
 
   const handleSmartCaptionAutoFill = (overrideText?: string) => {
     const raw = (overrideText !== undefined ? overrideText : smartCaption).trim();
@@ -247,16 +255,30 @@ function SellFormContent() {
     }
     try {
       const u = JSON.parse(localStorage.getItem('ji_user') || '{}');
-      setIsAdminUser(['admin', 'super_admin'].includes(String(u?.role || '').toLowerCase()));
+      setIsAdminUser(
+        ['admin', 'super_admin', 'moderator', 'country_manager'].includes(
+          String(u?.role || '').toLowerCase()
+        )
+      );
       setMissingPhone(!String(u?.phone || '').trim());
     } catch {}
 
     async function initData() {
       try {
-        const [catRes, regRes] = await Promise.all([
+        const [catRes, regRes, quotaRes] = await Promise.all([
           fetch(`${API_URL}/categories`),
           fetch(`${API_URL}/locations/countries/1/regions`),
+          fetch(`${API_URL}/ads/posting-quota`, {
+            headers: { Authorization: `Bearer ${token}` },
+          }).catch(() => null),
         ]);
+
+        if (quotaRes && quotaRes.ok) {
+          const qData = await quotaRes.json().catch(() => null);
+          if (qData && typeof qData.unlimited === 'boolean') {
+            setPostingQuota(qData);
+          }
+        }
 
         const catData = catRes.ok ? await catRes.json() : [];
         const regData = regRes.ok ? await regRes.json() : [];
@@ -713,6 +735,16 @@ function SellFormContent() {
           setPublishedShareAd(snapshot);
           setAutoRedirectPaused(Boolean(snapshot.flagged));
           setRedirectCountdown(snapshot.flagged ? null : 5);
+          if (token) {
+            fetch(`${API_URL}/ads/posting-quota`, {
+              headers: { Authorization: `Bearer ${token}` },
+            })
+              .then((r) => (r.ok ? r.json() : null))
+              .then((qData) => {
+                if (qData && typeof qData.unlimited === 'boolean') setPostingQuota(qData);
+              })
+              .catch(() => {});
+          }
           if (typeof window !== 'undefined') {
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }
@@ -903,6 +935,39 @@ function SellFormContent() {
       <h1 className="text-center font-black text-2xl text-gray-900">
         {isEdit ? 'Edit Listing' : 'Post ad'}
       </h1>
+
+      {!isEdit && postingQuota && (
+        <div
+          className={`p-3.5 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
+            postingQuota.unlimited
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              : postingQuota.remainingToday === 0
+              ? 'bg-red-50 border-red-200 text-red-800'
+              : 'bg-gray-50 border-gray-200 text-gray-700'
+          }`}
+        >
+          {postingQuota.unlimited ? (
+            <span className="font-bold">
+              Staff Account ({postingQuota.role?.replace('_', ' ')}): Unlimited daily advert posting enabled.
+            </span>
+          ) : postingQuota.remainingToday === 0 ? (
+            <span className="font-bold">
+              Daily limit reached ({postingQuota.usedToday}/{postingQuota.dailyLimit} adverts posted in the last 24 hours).
+              {postingQuota.nextResetAt
+                ? ` Next slot opens at ${new Date(postingQuota.nextResetAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`
+                : ' Please try again tomorrow.'}
+            </span>
+          ) : (
+            <span className="font-semibold">
+              Daily Posting Allowance:{' '}
+              <strong className="font-black text-brand-orange">
+                {postingQuota.remainingToday} of {postingQuota.dailyLimit}
+              </strong>{' '}
+              adverts remaining today (24-hour window).
+            </span>
+          )}
+        </div>
+      )}
 
       {error && (
         <div className="p-3.5 bg-red-50 border border-red-200 text-red-600 text-xs font-bold rounded-xl flex items-center gap-2">
@@ -1462,10 +1527,16 @@ function SellFormContent() {
 
         <button
           type="submit"
-          disabled={loading}
-          className="w-full py-4 bg-[#00b53f] hover:bg-[#009b36] text-white font-bold rounded-xl text-lg shadow-lg shadow-green-500/20 transition flex items-center justify-center disabled:opacity-70"
+          disabled={loading || (!isEdit && Boolean(postingQuota && !postingQuota.unlimited && postingQuota.remainingToday === 0))}
+          className="w-full py-4 bg-[#00b53f] hover:bg-[#009b36] text-white font-bold rounded-xl text-lg shadow-lg shadow-green-500/20 transition flex items-center justify-center disabled:opacity-60 disabled:cursor-not-allowed"
         >
-          {loading ? <Loader2 className="w-6 h-6 animate-spin" /> : 'Save Ad'}
+          {loading ? (
+            <Loader2 className="w-6 h-6 animate-spin" />
+          ) : !isEdit && postingQuota && !postingQuota.unlimited && postingQuota.remainingToday === 0 ? (
+            'Daily Limit Reached (5/5 Today)'
+          ) : (
+            'Save Ad'
+          )}
         </button>
       </form>
 

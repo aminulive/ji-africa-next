@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowDown,
@@ -99,6 +99,19 @@ export default function FeaturedAdsPanel({
   const [busyId, setBusyId] = useState<number | null>(null);
   const [reordering, setReordering] = useState(false);
 
+  const hasLoadedOnceRef = useRef(false);
+  const lastReportedCountRef = useRef<number | null>(null);
+  const fetchAbortRef = useRef<AbortController | null>(null);
+  const getAuthHeadersRef = useRef(getAuthHeaders);
+  const notifyRef = useRef(notify);
+  const onCountChangeRef = useRef(onCountChange);
+
+  useEffect(() => {
+    getAuthHeadersRef.current = getAuthHeaders;
+    notifyRef.current = notify;
+    onCountChangeRef.current = onCountChange;
+  }, [getAuthHeaders, notify, onCountChange]);
+
   // Per-row local draft edits for featured priority rank & label
   const [drafts, setDrafts] = useState<
     Record<number, { priority_rank: string; priority_label: string }>
@@ -121,16 +134,27 @@ export default function FeaturedAdsPanel({
 
   const fetchData = useCallback(
     async (queryText: string, silent = false) => {
-      if (!silent) setLoading(true);
+      if (fetchAbortRef.current) {
+        fetchAbortRef.current.abort();
+      }
+      const controller = new AbortController();
+      fetchAbortRef.current = controller;
+
+      const showInitialSpinner = !silent && !hasLoadedOnceRef.current;
+      if (showInitialSpinner) setLoading(true);
       else setSearchingPool(true);
+
       try {
         const url = new URL(`${apiUrl}/admin/featured-ads`);
         if (queryText.trim()) url.searchParams.set("search", queryText.trim());
         url.searchParams.set("limit", "60");
-        const res = await fetch(url.toString(), { headers: getAuthHeaders() });
+        const res = await fetch(url.toString(), {
+          headers: getAuthHeadersRef.current(),
+          signal: controller.signal,
+        });
         if (!res.ok) {
           const errData = (await res.json().catch(() => ({}))) as { error?: string };
-          notify(errData.error || "Could not load featured ads");
+          notifyRef.current(errData.error || "Could not load featured ads");
           return;
         }
         const data = (await res.json()) as {
@@ -138,35 +162,46 @@ export default function FeaturedAdsPanel({
           pool?: PoolAdRow[];
           totalFeatured?: number;
         };
+        if (controller.signal.aborted) return;
+
         const featList = Array.isArray(data.featured) ? data.featured : [];
         const poolList = Array.isArray(data.pool) ? data.pool : [];
+        hasLoadedOnceRef.current = true;
         setFeatured(featList);
         setPool(poolList);
         syncDraftsFromList(featList);
-        if (onCountChange) onCountChange(featList.length);
-      } catch {
-        notify("Network error loading featured ads");
+
+        if (lastReportedCountRef.current !== featList.length) {
+          lastReportedCountRef.current = featList.length;
+          onCountChangeRef.current?.(featList.length);
+        }
+      } catch (err) {
+        if ((err as { name?: string })?.name !== "AbortError") {
+          notifyRef.current("Network error loading featured ads");
+        }
       } finally {
-        setLoading(false);
-        setSearchingPool(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+          setSearchingPool(false);
+        }
       }
     },
-    [apiUrl, getAuthHeaders, notify, onCountChange]
+    [apiUrl]
   );
 
   useEffect(() => {
+    const delayMs = hasLoadedOnceRef.current ? 280 : 0;
     const t = setTimeout(() => {
-      void fetchData("", false);
-    }, 0);
-    return () => clearTimeout(t);
-  }, [fetchData]);
-
-  useEffect(() => {
-    const t = setTimeout(() => {
-      void fetchData(search, true);
-    }, 280);
+      void fetchData(search, hasLoadedOnceRef.current);
+    }, delayMs);
     return () => clearTimeout(t);
   }, [search, fetchData]);
+
+  useEffect(() => {
+    return () => {
+      fetchAbortRef.current?.abort();
+    };
+  }, []);
 
   const handleAddFeatured = async (ad: PoolAdRow) => {
     setBusyId(ad.id);

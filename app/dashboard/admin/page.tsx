@@ -209,6 +209,12 @@ export default function AdminDashboardPage() {
     setTimeout(() => setToast(''), 3200);
   }, []);
 
+  const handleFeaturedCountChange = useCallback((count: number) => {
+    setStats((prev) =>
+      prev.featuredAdsCount === count ? prev : { ...prev, featuredAdsCount: count }
+    );
+  }, []);
+
   const getAuthHeaders = useCallback(() => ({
     Authorization: `Bearer ${localStorage.getItem('ji_token') || ''}`,
   }), []);
@@ -3524,9 +3530,7 @@ export default function AdminDashboardPage() {
           apiUrl={API_URL}
           getAuthHeaders={getAuthHeaders}
           notify={notify}
-          onCountChange={(count) =>
-            setStats((prev) => ({ ...prev, featuredAdsCount: count }))
-          }
+          onCountChange={handleFeaturedCountChange}
         />
       )}
 
