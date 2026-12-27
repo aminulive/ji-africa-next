@@ -104,6 +104,7 @@ function SellerDashboardContent() {
   const [whatsappShareAd, setWhatsappShareAd] = useState<any>(null);
   const [copiedCatalogLink, setCopiedCatalogLink] = useState(false);
   const [newPriceInput, setNewPriceInput] = useState("");
+  const [savingPrice, setSavingPrice] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'all' | 'Available' | 'Sold' | 'VIP'>('all');
   const [referralStats, setReferralStats] = useState<any>(null);
   const [redeemingAdId, setRedeemingAdId] = useState<number | null>(null);
@@ -189,7 +190,7 @@ function SellerDashboardContent() {
 
     try {
       const [res, offersRes, trustRes, leadsRes, myReqRes] = await Promise.all([
-        fetch(`${API_URL}/dashboard/seller`, { headers: getAuthHeaders() }),
+        fetch(`${API_URL}/dashboard/seller`, { headers: getAuthHeaders(), cache: 'no-store' }),
         fetch(`${API_URL}/dashboard/offers`, { headers: getAuthHeaders() }),
         fetch(`${API_URL}/payments/trust/orders`, { headers: getAuthHeaders() }),
         fetch(`${API_URL}/buyer-requests/feed`, { headers: getAuthHeaders() }),
@@ -310,9 +311,10 @@ function SellerDashboardContent() {
 
   const handleSaveNewPrice = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!priceEditAd) return;
+    if (!priceEditAd || savingPrice) return;
     const numericPrice = Number(newPriceInput);
     if (!numericPrice || numericPrice <= 0) return;
+    setSavingPrice(true);
     try {
       const res = await fetch(`${API_URL}/dashboard/ads/${priceEditAd.id}/price`, {
         method: "PUT",
@@ -321,13 +323,25 @@ function SellerDashboardContent() {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
+        setAds((prev) =>
+          prev.map((item) =>
+            Number(item.id) === Number(priceEditAd.id)
+              ? { ...item, price: numericPrice }
+              : item
+          )
+        );
+        await loadDashboard();
+        router.refresh();
         notify(data.message || "Price updated!");
         setPriceEditAd(null);
-        loadDashboard();
       } else {
         notify(data.error || "Could not update price");
       }
-    } catch {}
+    } catch {
+      notify("Network error updating price. Please try again.");
+    } finally {
+      setSavingPrice(false);
+    }
   };
 
   const handleRespondOffer = async (offer: any, status: "accepted" | "declined") => {
@@ -1200,36 +1214,62 @@ function SellerDashboardContent() {
       {/* QUICK PRICE EDIT MODAL */}
       {priceEditAd && (
         <div className="fixed inset-0 bg-gray-900/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-sm rounded-2xl overflow-hidden shadow-2xl border border-gray-200">
-            <div className="p-4 bg-gray-900 text-white flex items-center justify-between">
-              <h3 className="font-black text-sm">Update Listing Price</h3>
-              <button type="button" onClick={() => setPriceEditAd(null)} className="text-gray-400 hover:text-white">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <form onSubmit={handleSaveNewPrice} className="p-5 space-y-4">
-              <p className="text-xs text-gray-600">
-                Lowering your price automatically sends a <span className="font-bold text-brand-orange">Price-Drop Alert</span> to everyone who saved this item!
+          {savingPrice ? (
+            <div className="bg-white rounded-2xl max-w-sm w-full p-6 text-center space-y-3 shadow-2xl border border-gray-200">
+              <Loader2 className="w-10 h-10 animate-spin text-brand-orange mx-auto" />
+              <h3 className="text-base font-black text-gray-900">
+                Updating Listing Price...
+              </h3>
+              <p className="text-xs text-gray-500 leading-relaxed">
+                Saving your new price and refreshing your live advert. Please wait a moment and do not tap back.
               </p>
-              <div>
-                <label className="block text-[11px] font-black uppercase text-gray-600 mb-1">New Price (₦)</label>
-                <input
-                  type="number"
-                  required
-                  min={1}
-                  value={newPriceInput}
-                  onChange={(e) => setNewPriceInput(e.target.value)}
-                  className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm font-black text-brand-orange outline-none focus:border-brand-orange"
-                />
+            </div>
+          ) : (
+            <div className="bg-white w-full max-w-sm rounded-2xl overflow-hidden shadow-2xl border border-gray-200">
+              <div className="p-4 bg-gray-900 text-white flex items-center justify-between">
+                <h3 className="font-black text-sm">Update Listing Price</h3>
+                <button
+                  type="button"
+                  disabled={savingPrice}
+                  onClick={() => setPriceEditAd(null)}
+                  className="text-gray-400 hover:text-white disabled:opacity-50"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <button
-                type="submit"
-                className="w-full py-2.5 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black"
-              >
-                Save Price
-              </button>
-            </form>
-          </div>
+              <form onSubmit={handleSaveNewPrice} className="p-5 space-y-4">
+                <p className="text-xs text-gray-600">
+                  Lowering your price automatically sends a <span className="font-bold text-brand-orange">Price-Drop Alert</span> to everyone who saved this item!
+                </p>
+                <div>
+                  <label className="block text-[11px] font-black uppercase text-gray-600 mb-1">New Price (₦)</label>
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    disabled={savingPrice}
+                    value={newPriceInput}
+                    onChange={(e) => setNewPriceInput(e.target.value)}
+                    className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm font-black text-brand-orange outline-none focus:border-brand-orange disabled:opacity-60"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={savingPrice}
+                  className="w-full py-2.5 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black flex items-center justify-center gap-2 disabled:opacity-60 transition"
+                >
+                  {savingPrice ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Saving Price...</span>
+                    </>
+                  ) : (
+                    "Save Price"
+                  )}
+                </button>
+              </form>
+            </div>
+          )}
         </div>
       )}
 

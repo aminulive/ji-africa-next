@@ -18,7 +18,7 @@ async function getCategories() {
 async function getAds() {
   try {
     const res = await fetch('https://ji-africa-backend.onrender.com/api/ads?page=1&limit=20', {
-      next: { revalidate: 1800 },
+      next: { revalidate: 1800, tags: ['ads'] },
     });
     if (!res.ok) return [];
     const data = await res.json();

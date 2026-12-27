@@ -84,7 +84,7 @@ async function SubcategoryContent({ params }: Props) {
       "&subcategory=" +
       encodeURIComponent(subName) +
       "&page=1&limit=24";
-    const res = await fetch(url, { next: { revalidate: 1800 } });
+    const res = await fetch(url, { next: { revalidate: 1800, tags: ["ads"] } });
     if (res.ok) {
       const data = await res.json();
       initialAds = data.ads || [];

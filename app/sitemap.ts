@@ -47,7 +47,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   let adRoutes: MetadataRoute.Sitemap = [];
   try {
-    const res = await fetch(`${API_URL}/ads?limit=500`, { next: { revalidate: 3600 } });
+    const res = await fetch(`${API_URL}/ads?limit=500`, {
+      next: { revalidate: 3600, tags: ['ads'] },
+    });
     if (res.ok) {
       const data = await res.json();
       const ads = Array.isArray(data) ? data : Array.isArray(data?.ads) ? data.ads : [];

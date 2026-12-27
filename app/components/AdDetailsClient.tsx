@@ -53,7 +53,7 @@ function resolveImg(path: string) {
 }
 
 export default function AdDetailsClient({
-  ad,
+  ad: initialAd,
   similarAds,
 }: {
   ad: any;
@@ -63,13 +63,18 @@ export default function AdDetailsClient({
   const resumedActionRef = useRef(false);
   const reviewTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
+  const [freshAdOverride, setFreshAdOverride] = useState<typeof initialAd | null>(null);
+  const ad =
+    freshAdOverride && String(freshAdOverride.id) === String(initialAd?.id)
+      ? { ...initialAd, ...freshAdOverride }
+      : initialAd;
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [showPhone, setShowPhone] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [toast, setToast] = useState('');
-  const [adPageUrl, setAdPageUrl] = useState(getAdUrl(ad));
-  const [viewsCount, setViewsCount] = useState<number>(Number(ad.views_count) || 0);
+  const [adPageUrl, setAdPageUrl] = useState(getAdUrl(initialAd));
+  const [viewsCount, setViewsCount] = useState<number>(Number(initialAd.views_count) || 0);
 
   // Reviews State
   const [reviews, setReviews] = useState<any[]>([]);
@@ -193,6 +198,35 @@ export default function AdDetailsClient({
       images = [resolveImg(ad.image)];
     }
   }
+
+  const safeImageIndex = currentImageIndex < images.length ? currentImageIndex : 0;
+
+  useEffect(() => {
+    if (!initialAd?.id) return;
+    let cancelled = false;
+    fetch(`${API_URL}/ads/${encodeURIComponent(String(initialAd.id))}`, {
+      cache: 'no-store',
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled) return;
+        const freshAd = data?.ad || (data?.id ? data : null);
+        if (!freshAd) return;
+        setFreshAdOverride(freshAd);
+        if (freshAd.views_count !== undefined && freshAd.views_count !== null) {
+          setViewsCount((prev) => Math.max(prev, Number(freshAd.views_count) || 0));
+        }
+        if (typeof document !== 'undefined' && freshAd.title) {
+          const formattedPrice = `₦${Number(freshAd.price || 0).toLocaleString('en-NG')}`;
+          const location = freshAd.shop_address || 'Nigeria';
+          document.title = `${freshAd.title} — ${formattedPrice} in ${location} | ji.africa`;
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [initialAd?.id]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -767,7 +801,7 @@ export default function AdDetailsClient({
           <div className="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-xs">
             <div className="relative bg-gray-950 aspect-[4/3] flex items-center justify-center group">
               <img
-                src={images[currentImageIndex]}
+                src={images[safeImageIndex]}
                 alt={ad.title}
                 className="w-full h-full object-contain"
               />
@@ -793,7 +827,7 @@ export default function AdDetailsClient({
                     <ChevronRight className="w-5 h-5" />
                   </button>
                   <span className="absolute bottom-3 left-3 bg-black/65 text-white text-[11px] font-bold px-2.5 py-1 rounded-md">
-                    {currentImageIndex + 1} / {images.length}
+                    {safeImageIndex + 1} / {images.length}
                   </span>
                 </>
               )}
@@ -808,7 +842,7 @@ export default function AdDetailsClient({
                     alt={`${ad.title} ${idx + 1}`}
                     onClick={() => setCurrentImageIndex(idx)}
                     className={`w-16 h-16 object-cover rounded-lg cursor-pointer border-2 transition shrink-0 ${
-                      idx === currentImageIndex
+                      idx === safeImageIndex
                         ? 'border-brand-orange'
                         : 'border-transparent opacity-80 hover:opacity-100'
                     }`}

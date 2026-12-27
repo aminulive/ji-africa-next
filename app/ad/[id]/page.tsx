@@ -26,9 +26,16 @@ function resolvePrimaryImage(rawImg: any): string {
 }
 
 async function fetchSingleAd(id: string) {
+  const normalizedId = decodeURIComponent(String(id || "")).trim();
+  const trailingId =
+    normalizedId.match(/-(\d+)$/)?.[1] || (/^\d+$/.test(normalizedId) ? normalizedId : "");
+  const adTags = Array.from(
+    new Set(["ads", `ad:${normalizedId}`, ...(trailingId ? [`ad:${trailingId}`] : [])])
+  );
+
   try {
-    const singleRes = await fetch(`${API_URL}/ads/${id}`, {
-      next: { revalidate: 1800 },
+    const singleRes = await fetch(`${API_URL}/ads/${encodeURIComponent(normalizedId)}`, {
+      next: { revalidate: 1800, tags: adTags },
     }).catch(() => null);
 
     if (singleRes && singleRes.ok) {
@@ -39,14 +46,14 @@ async function fetchSingleAd(id: string) {
     }
 
     const listRes = await fetch(`${API_URL}/ads?page=1&limit=50`, {
-      next: { revalidate: 1800 },
+      next: { revalidate: 1800, tags: ["ads"] },
     }).catch(() => null);
     if (listRes && listRes.ok) {
       const listData = await listRes.json();
-      const trailingId = id.match(/-(\d+)$/)?.[1] || id;
+      const matchId = trailingId || normalizedId;
       return (
         (listData.ads || []).find(
-          (a: any) => String(a.slug) === String(id) || String(a.id) === String(trailingId)
+          (a: any) => String(a.slug) === String(normalizedId) || String(a.id) === String(matchId)
         ) || null
       );
     }
@@ -59,7 +66,7 @@ async function fetchSingleAd(id: string) {
 export async function generateStaticParams() {
   try {
     const res = await fetch(`${API_URL}/ads?page=1&limit=30`, {
-      next: { revalidate: 3600 },
+      next: { revalidate: 3600, tags: ["ads"] },
     });
     if (!res.ok) return [{ id: "1" }];
     const data = await res.json();
@@ -136,7 +143,7 @@ async function getAdAndSimilar(id: string) {
 
     const catQuery = ad.category_id ? `&category=${ad.category_id}` : "";
     const similarRes = await fetch(`${API_URL}/ads?page=1&limit=20${catQuery}`, {
-      next: { revalidate: 1800 },
+      next: { revalidate: 1800, tags: ["ads"] },
     }).catch(() => null);
 
     const similarJson = similarRes && similarRes.ok ? await similarRes.json() : { ads: [] };

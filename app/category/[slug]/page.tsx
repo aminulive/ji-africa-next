@@ -69,7 +69,7 @@ async function CategoryContent({ params }: Props) {
   try {
     const res = await fetch(
       API_URL + "/ads?category=" + encodeURIComponent(String(category.id)) + "&page=1&limit=24",
-      { next: { revalidate: 1800 } }
+      { next: { revalidate: 1800, tags: ["ads"] } }
     );
     if (res.ok) {
       const data = await res.json();

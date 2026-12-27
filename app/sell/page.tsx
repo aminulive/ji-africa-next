@@ -273,7 +273,7 @@ function SellFormContent() {
 
         if (editId) {
           let adData: any = null;
-          const singleRes = await fetch(`${API_URL}/ads/${editId}`);
+          const singleRes = await fetch(`${API_URL}/ads/${editId}`, { cache: 'no-store' });
           if (singleRes.ok) {
             const raw = await singleRes.json();
             adData = raw.ad || raw;
