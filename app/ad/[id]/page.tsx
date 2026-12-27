@@ -139,53 +139,16 @@ export async function generateMetadata({
   };
 }
 
-async function getAdAndSimilar(id: string) {
-  try {
-    const ad = await fetchSingleAd(id);
-    if (!ad) return { ad: null, similarAds: [] };
-
-    const catQuery = ad.category_id ? `&category=${ad.category_id}` : "";
-    const similarRes = await fetch(`${API_URL}/ads?page=1&limit=20${catQuery}`, {
-      next: { revalidate: 1800, tags: ["ads"] },
-      signal: AbortSignal.timeout(8000),
-    }).catch(() => null);
-
-    const similarJson = similarRes && similarRes.ok ? await similarRes.json() : { ads: [] };
-    const candidates: any[] = similarJson.ads || [];
-
-    const similarAds = candidates
-      .filter(
-        (a: any) =>
-          String(a.id) !== String(ad.id) &&
-          a.status !== "Unavailable" &&
-          a.status !== "unavailable"
-      )
-      .map((a: any) => {
-        let score = 1;
-        if (String(a.category_id) === String(ad.category_id)) score += 10;
-        if (a.subcategory && ad.subcategory && a.subcategory === ad.subcategory) score += 5;
-        if (a.brand && ad.brand && a.brand.toLowerCase() === ad.brand.toLowerCase()) score += 4;
-        if (String(a.region_id) === String(ad.region_id)) score += 4;
-        return { ...a, score };
-      })
-      .sort((a: any, b: any) => b.score - a.score)
-      .slice(0, 4);
-
-    return { ad, similarAds };
-  } catch (error) {
-    console.error("Failed to fetch ad details", error);
-    return { ad: null, similarAds: [] };
-  }
-}
-
 async function AdLoader({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const decodedId = decodeURIComponent(id);
-  const { ad, similarAds } = await getAdAndSimilar(decodedId);
+  const ad = await fetchSingleAd(decodedId);
 
   if (!ad) {
     return <AdClientFallback id={decodedId} />;
   }
+
+  const similarAds: any[] = [];
 
   const canonicalPath = getAdPath(ad);
   if (canonicalPath !== `/ad/${decodedId}` && canonicalPath !== "/") {

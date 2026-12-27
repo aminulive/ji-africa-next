@@ -4,6 +4,7 @@ import "./globals.css";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import AnnouncementBar from "./components/AnnouncementBar";
+import NavigationProgress from "./components/NavigationProgress";
 import PwaInstallBanner from "./components/PwaInstallBanner";
 import FeedbackWidget from "./components/FeedbackWidget";
 import GoogleAuthWrapper from "./components/GoogleAuthWrapper";
@@ -85,6 +86,9 @@ export default async function RootLayout({
         <SiteBrandingProvider initialBranding={branding}>
           <SiteCmsProvider initialCms={cms}>
             <GoogleAuthWrapper>
+              <Suspense fallback={null}>
+                <NavigationProgress />
+              </Suspense>
               <AnnouncementBar />
               <Navbar />
               <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-5 lg:px-6 py-4 min-h-[85vh]">

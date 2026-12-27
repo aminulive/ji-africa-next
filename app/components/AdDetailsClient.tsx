@@ -54,7 +54,7 @@ function resolveImg(path: string) {
 
 export default function AdDetailsClient({
   ad: initialAd,
-  similarAds,
+  similarAds: initialSimilarAds,
 }: {
   ad: any;
   similarAds: any[];
@@ -64,10 +64,49 @@ export default function AdDetailsClient({
   const reviewTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const [freshAdOverride, setFreshAdOverride] = useState<typeof initialAd | null>(null);
+  const [similarAds, setSimilarAds] = useState<any[]>(initialSimilarAds || []);
   const ad =
     freshAdOverride && String(freshAdOverride.id) === String(initialAd?.id)
       ? { ...initialAd, ...freshAdOverride }
       : initialAd;
+
+  // Load similar ads non-blockingly in the background so product pages open immediately
+  useEffect(() => {
+    if (Array.isArray(initialSimilarAds) && initialSimilarAds.length > 0) {
+      setSimilarAds(initialSimilarAds);
+      return;
+    }
+    if (!initialAd?.id) return;
+    let cancelled = false;
+    const catQuery = initialAd.category_id ? `&category=${initialAd.category_id}` : '';
+    fetch(`${API_URL}/ads?page=1&limit=16${catQuery}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (cancelled || !Array.isArray(json?.ads)) return;
+        const ranked = json.ads
+          .filter(
+            (a: any) =>
+              String(a.id) !== String(initialAd.id) &&
+              a.status !== 'Unavailable' &&
+              a.status !== 'unavailable'
+          )
+          .map((a: any) => {
+            let score = 1;
+            if (String(a.category_id) === String(initialAd.category_id)) score += 10;
+            if (a.subcategory && initialAd.subcategory && a.subcategory === initialAd.subcategory) score += 5;
+            if (a.brand && initialAd.brand && String(a.brand).toLowerCase() === String(initialAd.brand).toLowerCase()) score += 4;
+            if (String(a.region_id) === String(initialAd.region_id)) score += 4;
+            return { ...a, score };
+          })
+          .sort((a: any, b: any) => b.score - a.score)
+          .slice(0, 4);
+        setSimilarAds(ranked);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [initialAd?.id, initialAd?.category_id, initialAd?.subcategory, initialAd?.brand, initialAd?.region_id, initialSimilarAds]);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [showPhone, setShowPhone] = useState(false);
   const [isSaved, setIsSaved] = useState(false);

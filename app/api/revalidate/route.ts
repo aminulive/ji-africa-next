@@ -80,9 +80,6 @@ export async function POST(req: NextRequest) {
     revalidateTag('categories', { expire: 0 });
     revalidated.push('tag:categories');
 
-    revalidatePath('/', 'layout');
-    revalidated.push('layout:/');
-
     revalidatePagePath('/');
     revalidatePagePath('/about');
     revalidatePagePath('/terms');
@@ -148,8 +145,11 @@ export async function POST(req: NextRequest) {
       revalidatePagePath(`/ad/${slug}`);
     }
 
-    revalidatePath('/ad/[id]', 'page');
-    revalidated.push('/ad/[id]');
+    // Only invalidate the entire /ad/[id] template if no specific adId/slug was provided
+    if (!rawAdId && uniqueAdSlugs.length === 0) {
+      revalidatePath('/ad/[id]', 'page');
+      revalidated.push('/ad/[id]');
+    }
     revalidatePagePath('/');
     revalidatePath('/category/[slug]', 'page');
     revalidated.push('/category/[slug]');
