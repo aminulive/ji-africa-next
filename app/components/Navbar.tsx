@@ -22,6 +22,7 @@ import { useEffect, useState, useRef, useCallback, Suspense } from 'react';
 import LocationModal from './LocationModal';
 import BrandLogo from './BrandLogo';
 import { getCategoryPath } from '../lib/categoryUrl';
+import { recordSearchBehavior } from '../utils/activity';
 import { getCategoryVisualMeta } from '../lib/categoryThumbs';
 
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
@@ -318,7 +319,15 @@ function NavbarContent() {
 
   const handleSelectSuggestion = (item: any) => {
     setShowSuggestions(false);
-    setSearchQuery(item.query || searchQuery);
+    const chosenQuery = (item.query || searchQuery || '').trim();
+    setSearchQuery(chosenQuery);
+    recordSearchBehavior({
+      query: chosenQuery,
+      categoryId: item.categoryId,
+      categoryName: item.categoryName,
+      subcategory: item.subcategory,
+      location: locationLabel,
+    });
     if (item.categoryName) {
       const dest = getCategoryPath(
         { id: item.categoryId, name: item.categoryName },
@@ -331,15 +340,19 @@ function NavbarContent() {
       router.push(dest);
       return;
     }
-    applyFilterNavigation({ search: item.query || searchQuery }, false);
+    applyFilterNavigation({ search: chosenQuery }, false);
   };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setShowSuggestions(false);
+    const trimmed = searchQuery.trim();
+    if (trimmed) {
+      recordSearchBehavior({ query: trimmed, location: locationLabel });
+    }
     if (pathname?.startsWith('/category/')) {
       const params = new URLSearchParams(searchParams.toString());
-      if (searchQuery.trim()) params.set('search', searchQuery.trim());
+      if (trimmed) params.set('search', trimmed);
       else params.delete('search');
       const qs = params.toString();
       router.push(qs ? `${pathname}?${qs}` : pathname);

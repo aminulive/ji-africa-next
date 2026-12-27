@@ -580,8 +580,19 @@ export default function AdminDashboardPage() {
     }
   };
 
-  // Blog CMS Handlers
+  // Blog CMS Handlers (with idempotency key & ref lock to prevent duplicate posts on slow networks)
+  const savingPostRef = useRef(false);
+  const blogIdempotencyKeyRef = useRef<string>('');
+
+  const createBlogIdempotencyKey = () => {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return `blog_${crypto.randomUUID()}`;
+    }
+    return `blog_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  };
+
   const openNewPostEditor = () => {
+    blogIdempotencyKeyRef.current = createBlogIdempotencyKey();
     setEditingPost(null);
     setCoverFile(null);
     setBlogForm({
@@ -598,6 +609,7 @@ export default function AdminDashboardPage() {
   };
 
   const openEditPostEditor = (post: any) => {
+    blogIdempotencyKeyRef.current = createBlogIdempotencyKey();
     setEditingPost(post);
     setCoverFile(null);
     setBlogForm({
@@ -615,11 +627,19 @@ export default function AdminDashboardPage() {
 
   const handleSaveBlogPost = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingPostRef.current || savingPost) return;
     if (!blogForm.content.replace(/<[^>]*>/g, '').trim()) {
       notify('Please write your article content before publishing.');
       return;
     }
+
+    savingPostRef.current = true;
     setSavingPost(true);
+
+    if (!blogIdempotencyKeyRef.current) {
+      blogIdempotencyKeyRef.current = createBlogIdempotencyKey();
+    }
+    const idempotencyKey = blogIdempotencyKeyRef.current;
 
     const formData = new FormData();
     formData.append('title', blogForm.title);
@@ -630,6 +650,7 @@ export default function AdminDashboardPage() {
     formData.append('seo_description', blogForm.seo_description);
     formData.append('seo_keywords', blogForm.seo_keywords);
     formData.append('status', blogForm.status);
+    formData.append('idempotency_key', idempotencyKey);
     if (coverFile) formData.append('cover_image', coverFile);
 
     try {
@@ -640,21 +661,32 @@ export default function AdminDashboardPage() {
 
       const res = await fetch(url, {
         method,
-        headers: getAuthHeaders(),
+        headers: {
+          ...getAuthHeaders(),
+          'X-Idempotency-Key': idempotencyKey,
+        },
         body: formData,
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        notify(editingPost ? 'Article updated!' : 'Article published!');
+        blogIdempotencyKeyRef.current = createBlogIdempotencyKey();
+        notify(
+          data.deduplicated
+            ? 'Article already saved (duplicate prevented).'
+            : editingPost
+            ? 'Article updated!'
+            : 'Article published!'
+        );
         setShowBlogEditor(false);
         loadAdminData();
       } else {
         notify(data.error || 'Failed to save article');
       }
     } catch {
-      notify('Server error saving article');
+      notify('Server error saving article. You can safely retry without creating duplicates.');
     } finally {
+      savingPostRef.current = false;
       setSavingPost(false);
     }
   };
@@ -1849,6 +1881,20 @@ export default function AdminDashboardPage() {
               <Plus className="w-4 h-4" /> Write New Article
             </button>
           </div>
+
+          {savingPost && (
+            <div className="fixed inset-0 bg-gray-900/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl max-w-sm w-full p-6 text-center space-y-3 shadow-2xl border border-gray-200">
+                <Loader2 className="w-10 h-10 animate-spin text-brand-orange mx-auto" />
+                <h3 className="text-base font-black text-gray-900">
+                  {editingPost ? 'Updating Article...' : 'Publishing Article...'}
+                </h3>
+                <p className="text-xs text-gray-500 leading-relaxed">
+                  Saving your article and refreshing the live blog. Please wait a moment and do not click again.
+                </p>
+              </div>
+            </div>
+          )}
 
           {showBlogEditor && (
             <form

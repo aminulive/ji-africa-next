@@ -24,11 +24,13 @@ import {
 } from 'lucide-react';
 import HeroBanner from './HeroBanner';
 import RecentlyViewedStrip from './RecentlyViewedStrip';
+import RecommendedForYouStrip from './RecommendedForYouStrip';
 import ProductCard from './ProductCard';
 import LocationModal from './LocationModal';
 import { CategoryIcon } from '../lib/categoryIcons';
 import { getCategoryVisualMeta } from '../lib/categoryThumbs';
 import { getCategorySpecConfig } from '../lib/categorySpecs';
+import { recordSearchBehavior } from '../utils/activity';
 
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
 
@@ -109,13 +111,21 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
   const [brandFilter, setBrandFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
   const [modelFilter, setModelFilter] = useState('');
-  const [sortBy, setSortBy] = useState<'newest' | 'price_asc' | 'price_desc'>('newest');
+  const [sortBy, setSortBy] = useState<'trending' | 'newest' | 'price_asc' | 'price_desc'>('trending');
   const [showFilters, setShowFilters] = useState(false);
   const [inlineSearch, setInlineSearch] = useState(searchQuery);
 
   useEffect(() => {
     setInlineSearch(searchQuery);
-  }, [searchQuery]);
+    if (searchQuery.trim().length >= 2) {
+      recordSearchBehavior({
+        query: searchQuery.trim(),
+        categoryId: selectedCategory !== 'all' ? selectedCategory : null,
+        subcategory: selectedSubcategory || undefined,
+        location: locationLabel,
+      });
+    }
+  }, [searchQuery, selectedCategory, selectedSubcategory, locationLabel]);
 
   // Reset industry-specific brand/type/model when switching main category
   useEffect(() => {
@@ -399,7 +409,7 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
         if (maxPrice) url.searchParams.append('max_price', maxPrice);
         if (conditionFilter !== 'all') url.searchParams.append('condition', conditionFilter);
         if (jiTrustOnly) url.searchParams.append('ji_trust', '1');
-        if (sortBy !== 'newest') url.searchParams.append('sort', sortBy);
+        url.searchParams.append('sort', sortBy);
 
         const res = await fetch(url.toString(), controller ? { signal: controller.signal } : undefined);
         if (reset && currentSeq !== feedSeqRef.current) return;
@@ -448,7 +458,7 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
   );
 
   useEffect(() => {
-    if (!hasActiveFilters && sortBy === 'newest') {
+    if (!hasActiveFilters && sortBy === 'trending') {
       setAds(initialAds);
       setPage(2);
       setHasMoreAds(initialAds.length >= 20);
@@ -461,7 +471,11 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
     selectedLevel4 ||
     selectedSubSubcategory ||
     selectedSubcategory ||
-    (selectedCategory === 'all' ? 'Trending Ads' : activeCatObj?.name || 'Ads');
+    (selectedCategory === 'all'
+      ? sortBy === 'newest'
+        ? 'Newest Ads'
+        : 'Trending Ads'
+      : activeCatObj?.name || 'Ads');
 
   const visibleAds = useMemo(() => {
     const filtered = ads.filter((a) => {
@@ -1267,15 +1281,46 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
           </div>
         )}
 
+        {/* Personalized Recommended for You Section (shown for users with search/browsing behavior) */}
+        {!hasActiveFilters && <RecommendedForYouStrip />}
+
         {/* Feed Header (single clean row on portrait phones down to 360px) */}
         <div className="mb-3 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2.5">
-          <h2 className="text-sm sm:text-base font-bold text-gray-900 min-w-0 truncate">
-            {searchQuery
-              ? `Results for "${searchQuery}"`
-              : hasLocationFilter
-              ? `${activeCategoryHeading} in ${locationLabel}`
-              : activeCategoryHeading}
-          </h2>
+          <div className="flex items-center gap-2 min-w-0">
+            <h2 className="text-sm sm:text-base font-bold text-gray-900 min-w-0 truncate">
+              {searchQuery
+                ? `Results for "${searchQuery}"`
+                : hasLocationFilter
+                ? `${activeCategoryHeading} in ${locationLabel}`
+                : activeCategoryHeading}
+            </h2>
+            {!searchQuery && selectedCategory === 'all' && (
+              <div className="hidden sm:inline-flex items-center bg-gray-100 dark:bg-neutral-800 p-0.5 rounded-lg border border-gray-200/80 dark:border-neutral-700 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setSortBy('trending')}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition ${
+                    sortBy === 'trending'
+                      ? 'bg-white dark:bg-neutral-900 text-brand-orange shadow-2xs'
+                      : 'text-gray-600 dark:text-neutral-300 hover:text-gray-900'
+                  }`}
+                >
+                  Trending
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSortBy('newest')}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition ${
+                    sortBy === 'newest'
+                      ? 'bg-white dark:bg-neutral-900 text-brand-orange shadow-2xs'
+                      : 'text-gray-600 dark:text-neutral-300 hover:text-gray-900'
+                  }`}
+                >
+                  Newest
+                </button>
+              </div>
+            )}
+          </div>
 
           {showFilters && (
             <div className="order-3 sm:order-2 w-full sm:w-auto sm:flex-1 sm:max-w-md relative">
@@ -1519,6 +1564,7 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
                 onChange={(e) => setSortBy(e.target.value as any)}
                 className="w-full px-2.5 py-2 bg-gray-50 border border-gray-200 rounded-lg text-xs outline-none focus:border-brand-orange"
               >
+                <option value="trending">Trending (Popular)</option>
                 <option value="newest">Newest First</option>
                 <option value="price_asc">Lowest Price</option>
                 <option value="price_desc">Highest Price</option>

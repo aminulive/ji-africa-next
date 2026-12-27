@@ -475,8 +475,20 @@ function SellFormContent() {
 
   // --- SUBMIT AD ---
   const submittingRef = useRef(false);
+  const draftIdempotencyKeyRef = useRef<string>('');
   const [redirectCountdown, setRedirectCountdown] = useState<number | null>(null);
   const [autoRedirectPaused, setAutoRedirectPaused] = useState(false);
+
+  const createDraftKey = () => {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return `ad_${crypto.randomUUID()}`;
+    }
+    return `ad_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  };
+
+  useEffect(() => {
+    draftIdempotencyKeyRef.current = createDraftKey();
+  }, [editId]);
 
   useEffect(() => {
     if (!publishedShareAd || autoRedirectPaused || redirectCountdown === null) return;
@@ -553,17 +565,27 @@ function SellFormContent() {
 
     selectedFiles.forEach((file) => formData.append('images', file));
 
+    if (!draftIdempotencyKeyRef.current) {
+      draftIdempotencyKeyRef.current = createDraftKey();
+    }
+    const idempotencyKey = draftIdempotencyKeyRef.current;
+    formData.append('idempotency_key', idempotencyKey);
+
     const url = isEdit ? `${API_URL}/ads/${editId}` : `${API_URL}/ads`;
     const method = isEdit ? 'PUT' : 'POST';
 
     try {
       const res = await fetch(url, {
         method,
-        headers: { Authorization: `Bearer ${token}` },
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'X-Idempotency-Key': idempotencyKey,
+        },
         body: formData,
       });
 
       if (res.ok) {
+        draftIdempotencyKeyRef.current = createDraftKey();
         const created = await res.json().catch(() => ({}));
         if (isEdit) {
           router.push('/dashboard/seller');

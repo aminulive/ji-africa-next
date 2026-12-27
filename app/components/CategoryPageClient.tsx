@@ -29,6 +29,7 @@ import {
 } from "../lib/categoryUrl";
 import { getCategorySpecConfig } from "../lib/categorySpecs";
 import { getCategoryVisualMeta } from "../lib/categoryThumbs";
+import { recordSearchBehavior } from "../utils/activity";
 
 const API_URL = "https://ji-africa-backend.onrender.com/api";
 
@@ -114,7 +115,16 @@ export default function CategoryPageClient({
 
   useEffect(() => {
     setInlineSearch(searchQuery);
-  }, [searchQuery]);
+    if (searchQuery.trim().length >= 2) {
+      recordSearchBehavior({
+        query: searchQuery.trim(),
+        categoryId: activeCategory?.id,
+        categoryName: activeCategory?.name,
+        subcategory: activeSubcategory || undefined,
+        location: locationLabel,
+      });
+    }
+  }, [searchQuery, activeCategory?.id, activeCategory?.name, activeSubcategory, locationLabel]);
 
   useEffect(() => {
     const syncListWishlist = () => {

@@ -1,6 +1,7 @@
 "use client";
 
 import { getAdPath } from '../lib/adUrl';
+import { recordSearchBehavior } from '../utils/activity';
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Clock, X } from "lucide-react";
@@ -38,6 +39,14 @@ export function recordRecentlyViewedAd(ad: any) {
       ...filtered,
     ].slice(0, 6);
     localStorage.setItem("ji_recently_viewed", JSON.stringify(next));
+    // Enrich personalized recommendations when the user explores specific ads
+    recordSearchBehavior({
+      categoryId: ad.category_id,
+      categoryName: ad.category_name,
+      subcategory: ad.subcategory,
+      brand: ad.brand,
+      location: ad.shop_address,
+    });
   } catch {}
 }
 
