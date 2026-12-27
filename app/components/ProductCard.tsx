@@ -4,7 +4,7 @@ import { recordRecentlyViewedAd } from "./RecentlyViewedStrip";
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Heart, MapPin, BadgeCheck, ShieldCheck } from "lucide-react";
+import { Heart, MapPin, BadgeCheck, ShieldCheck, Loader2 } from "lucide-react";
 import Link from "next/link";
 
 const API_URL = "https://ji-africa-backend.onrender.com/api";
@@ -20,6 +20,13 @@ function optimizeCardImg(url: string): string {
 export default function ProductCard({ ad }: { ad: any }) {
   const router = useRouter();
   const [isSaved, setIsSaved] = useState(false);
+  const [isOpening, setIsOpening] = useState(false);
+
+  useEffect(() => {
+    if (!isOpening) return;
+    const timer = setTimeout(() => setIsOpening(false), 6000);
+    return () => clearTimeout(timer);
+  }, [isOpening]);
 
   useEffect(() => {
     const syncWishlist = () => {
@@ -106,12 +113,25 @@ export default function ProductCard({ ad }: { ad: any }) {
     }
   };
 
+  const handleCardClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    recordRecentlyViewedAd(ad);
+    if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+      setIsOpening(true);
+    }
+  };
+
   return (
-    <div className="bg-white rounded-lg overflow-hidden border border-gray-200 hover:shadow-lg hover:-translate-y-0.5 hover:border-brand-orange transition-all duration-200 flex flex-col group relative">
+    <div
+      className={`bg-white rounded-lg overflow-hidden border transition-all duration-200 flex flex-col group relative ${
+        isOpening
+          ? "border-brand-orange ring-2 ring-brand-orange/30 opacity-90"
+          : "border-gray-200 hover:shadow-lg hover:border-brand-orange"
+      }`}
+    >
       <button
         type="button"
         onClick={handleToggleWishlist}
-        className="absolute top-2 right-2 p-1.5 bg-white/85 backdrop-blur rounded-full shadow-sm hover:text-brand-orange transition z-10"
+        className="absolute top-2 right-2 p-1.5 bg-white/85 backdrop-blur rounded-full shadow-sm hover:text-brand-orange transition z-10 cursor-pointer"
         title={isSaved ? "Remove from Saved Ads" : "Save Ad"}
       >
         <Heart
@@ -121,7 +141,11 @@ export default function ProductCard({ ad }: { ad: any }) {
         />
       </button>
 
-      <Link href={getAdPath(ad)} prefetch={false} onClick={() => recordRecentlyViewedAd(ad)} className="flex flex-col h-full">
+      <Link
+        href={getAdPath(ad)}
+        onClick={handleCardClick}
+        className="flex flex-col h-full cursor-pointer"
+      >
         <div className="relative aspect-[4/3] bg-gray-100 overflow-hidden">
           <img
             src={optimizeCardImg(imageUrl)}
@@ -130,6 +154,11 @@ export default function ProductCard({ ad }: { ad: any }) {
             decoding="async"
             className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
           />
+          {isOpening && (
+            <span className="absolute inset-0 bg-white/35 backdrop-blur-[1px] flex items-center justify-center z-20">
+              <Loader2 className="w-5 h-5 animate-spin text-brand-orange" />
+            </span>
+          )}
           {ad.is_vip && (
             <span className="absolute top-1.5 left-1.5 bg-amber-400 text-gray-950 font-black text-[9px] uppercase px-1.5 py-0.5 rounded shadow-sm z-10">
               {ad.vip_type}

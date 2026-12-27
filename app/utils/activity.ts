@@ -95,14 +95,17 @@ function upsertTerm(
   ].slice(0, maxItems);
 }
 
-export function recordSearchBehavior(signal: {
-  query?: string;
-  categoryId?: number | string | null;
-  categoryName?: string;
-  subcategory?: string;
-  brand?: string;
-  location?: string;
-}) {
+export function recordSearchBehavior(
+  signal: {
+    query?: string;
+    categoryId?: number | string | null;
+    categoryName?: string;
+    subcategory?: string;
+    brand?: string;
+    location?: string;
+  },
+  options?: { silent?: boolean }
+) {
   if (typeof window === "undefined") return;
   try {
     const current = getUserSearchBehavior();
@@ -152,7 +155,9 @@ export function recordSearchBehavior(signal: {
 
     if (changed) {
       localStorage.setItem(BEHAVIOR_STORAGE_KEY, JSON.stringify(current));
-      window.dispatchEvent(new Event("ji_behavior_updated"));
+      if (!options?.silent) {
+        window.dispatchEvent(new Event("ji_behavior_updated"));
+      }
     }
   } catch {}
 }

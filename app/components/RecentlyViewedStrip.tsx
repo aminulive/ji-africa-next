@@ -39,14 +39,17 @@ export function recordRecentlyViewedAd(ad: any) {
       ...filtered,
     ].slice(0, 6);
     localStorage.setItem("ji_recently_viewed", JSON.stringify(next));
-    // Enrich personalized recommendations when the user explores specific ads
-    recordSearchBehavior({
-      categoryId: ad.category_id,
-      categoryName: ad.category_name,
-      subcategory: ad.subcategory,
-      brand: ad.brand,
-      location: ad.shop_address,
-    });
+    // Write silently during card click so we never trigger a mid-click homepage re-render/layout shift
+    recordSearchBehavior(
+      {
+        categoryId: ad.category_id,
+        categoryName: ad.category_name,
+        subcategory: ad.subcategory,
+        brand: ad.brand,
+        location: ad.shop_address,
+      },
+      { silent: true }
+    );
   } catch {}
 }
 

@@ -508,7 +508,7 @@ function ShopContent() {
                         }`}
                       />
                     </button>
-                    <Link href={getAdPath(ad)} className="flex flex-col h-full">
+                    <Link href={getAdPath(ad)} className="flex flex-col h-full cursor-pointer">
                       <div className="relative aspect-[4/3] sm:aspect-square bg-gray-100 overflow-hidden">
                         <img
                           src={getAdPrimaryImage(ad)}

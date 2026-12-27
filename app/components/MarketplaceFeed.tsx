@@ -1659,15 +1659,14 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
             ) : (
               <div className="flex flex-col gap-3 pb-4">
                 {visibleAds.map((ad: any) => (
-                  <Link
+                  <div
                     key={ad.id}
-                    href={getAdPath(ad)}
-                    className="bg-white rounded-xl overflow-hidden border border-gray-200 hover:shadow-lg hover:scale-[1.01] hover:border-brand-orange transition-all duration-300 flex flex-row group relative h-32 md:h-40"
+                    className="bg-white rounded-xl overflow-hidden border border-gray-200 hover:shadow-lg hover:border-brand-orange transition-all duration-200 group relative h-32 md:h-40"
                   >
                     <button
                       type="button"
                       onClick={(e) => handleToggleListWishlist(e, ad.id)}
-                      className="absolute top-3 right-3 p-1.5 bg-white/80 backdrop-blur rounded-full shadow-sm hover:text-brand-orange transition z-10"
+                      className="absolute top-3 right-3 p-1.5 bg-white/85 backdrop-blur rounded-full shadow-sm hover:text-brand-orange transition z-10 cursor-pointer"
                       title={wishlistIds.includes(String(ad.id)) ? "Remove from Saved Ads" : "Save Ad"}
                     >
                       <Heart
@@ -1679,57 +1678,62 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
                       />
                     </button>
 
-                    <div className="relative w-32 md:w-48 bg-gray-100 overflow-hidden shrink-0">
-                      <img
-                        src={getAdImage(ad)}
-                        alt={ad.title}
-                        className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
-                      />
-                      {ad.is_vip && (
-                        <span className="absolute top-2 left-2 bg-amber-400 text-gray-950 font-black text-[9px] uppercase px-2 py-0.5 rounded shadow-sm z-10">
-                          {ad.vip_type}
-                        </span>
-                      )}
-                    </div>
+                    <Link
+                      href={getAdPath(ad)}
+                      className="flex flex-row h-full w-full cursor-pointer"
+                    >
+                      <div className="relative w-32 md:w-48 bg-gray-100 overflow-hidden shrink-0">
+                        <img
+                          src={getAdImage(ad)}
+                          alt={ad.title}
+                          className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
+                        />
+                        {ad.is_vip && (
+                          <span className="absolute top-2 left-2 bg-amber-400 text-gray-950 font-black text-[9px] uppercase px-2 py-0.5 rounded shadow-sm z-10">
+                            {ad.vip_type}
+                          </span>
+                        )}
+                      </div>
 
-                    <div className="p-3 md:p-5 flex flex-col flex-1 min-w-0 pr-12">
-                      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-1">
-                        <h3 className="font-bold text-gray-800 text-sm md:text-base line-clamp-1 mb-1 pr-2 flex items-center gap-1.5">
-                          {ad.title}
-                          {ad.seller_verified && (
-                            <BadgeCheck className="w-4 h-4 text-blue-500 shrink-0" />
-                          )}
-                          {ad.ji_trust_enabled && (
-                            <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-black uppercase px-1.5 py-0.5 rounded shrink-0">
-                              JI TRUST
-                            </span>
-                          )}
-                        </h3>
-                        <div className="text-right shrink-0">
-                          <p className="text-brand-orange font-black text-base md:text-lg">
-                            ₦{Number(ad.price).toLocaleString('en-NG')}
-                          </p>
-                          {Number(ad.previous_price || 0) > Number(ad.price || 0) && (
-                            <p className="text-[10px] text-gray-400 line-through">
-                              ₦{Number(ad.previous_price).toLocaleString('en-NG')}
+                      <div className="p-3 md:p-5 flex flex-col flex-1 min-w-0 pr-12">
+                        <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-1">
+                          <h3 className="font-bold text-gray-800 text-sm md:text-base line-clamp-1 mb-1 pr-2 flex items-center gap-1.5">
+                            {ad.title}
+                            {ad.seller_verified && (
+                              <BadgeCheck className="w-4 h-4 text-blue-500 shrink-0" />
+                            )}
+                            {ad.ji_trust_enabled && (
+                              <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-black uppercase px-1.5 py-0.5 rounded shrink-0">
+                                JI TRUST
+                              </span>
+                            )}
+                          </h3>
+                          <div className="text-right shrink-0">
+                            <p className="text-brand-orange font-black text-base md:text-lg">
+                              ₦{Number(ad.price).toLocaleString('en-NG')}
                             </p>
-                          )}
+                            {Number(ad.previous_price || 0) > Number(ad.price || 0) && (
+                              <p className="text-[10px] text-gray-400 line-through">
+                                ₦{Number(ad.previous_price).toLocaleString('en-NG')}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        <p className="text-xs text-gray-500 line-clamp-2 mt-1 hidden md:block mb-auto">
+                          {ad.description}
+                        </p>
+                        <div className="flex items-center justify-between text-[11px] text-gray-500 mt-2 pt-2 border-t border-gray-100">
+                          <span className="flex items-center gap-1 font-semibold">
+                            <MapPin className="w-3.5 h-3.5 text-brand-orange" />{' '}
+                            {ad.shop_address || 'Nigeria'}
+                          </span>
+                          <span className="bg-gray-100 px-2 py-0.5 rounded">
+                            {ad.condition || 'Used'}
+                          </span>
                         </div>
                       </div>
-                      <p className="text-xs text-gray-500 line-clamp-2 mt-1 hidden md:block mb-auto">
-                        {ad.description}
-                      </p>
-                      <div className="flex items-center justify-between text-[11px] text-gray-500 mt-2 pt-2 border-t border-gray-100">
-                        <span className="flex items-center gap-1 font-semibold">
-                          <MapPin className="w-3.5 h-3.5 text-brand-orange" />{' '}
-                          {ad.shop_address || 'Nigeria'}
-                        </span>
-                        <span className="bg-gray-100 px-2 py-0.5 rounded">
-                          {ad.condition || 'Used'}
-                        </span>
-                      </div>
-                    </div>
-                  </Link>
+                    </Link>
+                  </div>
                 ))}
               </div>
             )}

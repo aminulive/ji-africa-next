@@ -1,6 +1,6 @@
 import { permanentRedirect } from "next/navigation";
 import { getAdPath, getAdUrl } from "../../lib/adUrl";
-import { Suspense } from "react";
+import { Suspense, cache } from "react";
 import type { Metadata } from "next";
 import { Loader2 } from "lucide-react";
 import AdDetailsClient from "../../components/AdDetailsClient";
@@ -25,7 +25,7 @@ function resolvePrimaryImage(rawImg: any): string {
   }
 }
 
-async function fetchSingleAd(id: string) {
+const fetchSingleAd = cache(async (id: string) => {
   const normalizedId = decodeURIComponent(String(id || "")).trim();
   const trailingId =
     normalizedId.match(/-(\d+)$/)?.[1] || (/^\d+$/.test(normalizedId) ? normalizedId : "");
@@ -36,6 +36,7 @@ async function fetchSingleAd(id: string) {
   try {
     const singleRes = await fetch(`${API_URL}/ads/${encodeURIComponent(normalizedId)}`, {
       next: { revalidate: 1800, tags: adTags },
+      signal: AbortSignal.timeout(8000),
     }).catch(() => null);
 
     if (singleRes && singleRes.ok) {
@@ -47,6 +48,7 @@ async function fetchSingleAd(id: string) {
 
     const listRes = await fetch(`${API_URL}/ads?page=1&limit=50`, {
       next: { revalidate: 1800, tags: ["ads"] },
+      signal: AbortSignal.timeout(6000),
     }).catch(() => null);
     if (listRes && listRes.ok) {
       const listData = await listRes.json();
@@ -61,7 +63,7 @@ async function fetchSingleAd(id: string) {
     console.error("fetchSingleAd error:", err);
   }
   return null;
-}
+});
 
 export async function generateStaticParams() {
   try {
@@ -144,6 +146,7 @@ async function getAdAndSimilar(id: string) {
     const catQuery = ad.category_id ? `&category=${ad.category_id}` : "";
     const similarRes = await fetch(`${API_URL}/ads?page=1&limit=20${catQuery}`, {
       next: { revalidate: 1800, tags: ["ads"] },
+      signal: AbortSignal.timeout(5000),
     }).catch(() => null);
 
     const similarJson = similarRes && similarRes.ok ? await similarRes.json() : { ads: [] };
