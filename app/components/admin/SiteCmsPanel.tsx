@@ -16,9 +16,11 @@ import {
   RotateCcw,
   Upload,
   AlertTriangle,
+  Image as ImageIcon,
 } from "lucide-react";
 import RichBlogEditor from "../RichBlogEditor";
 import { useSiteCms } from "../SiteCmsProvider";
+import MediaLibraryModal from "./MediaLibraryModal";
 import {
   CmsPageRecord,
   CmsShortcutCard,
@@ -57,6 +59,7 @@ export default function SiteCmsPanel({
   const [loading, setLoading] = useState(true);
   const [savingSite, setSavingSite] = useState(false);
   const [uploadingImg, setUploadingImg] = useState(false);
+  const [mediaPickerTarget, setMediaPickerTarget] = useState<"hero_bg" | "og_image" | null>(null);
 
   const [siteForm, setSiteForm] = useState<SiteCmsConfig>(DEFAULT_SITE_CMS);
   const [pages, setPages] = useState<CmsPageRecord[]>([]);
@@ -694,6 +697,13 @@ export default function SiteCmsPanel({
                     placeholder="Leave blank to use gradient theme"
                     className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-xs"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setMediaPickerTarget("hero_bg")}
+                    className="px-3 py-2 bg-orange-50 hover:bg-orange-100 text-brand-orange border border-orange-200 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" /> Library
+                  </button>
                   <label className="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0">
                     {uploadingImg ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
                     Upload
@@ -1631,6 +1641,13 @@ export default function SiteCmsPanel({
                     placeholder="https://res.cloudinary.com/..."
                     className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-xs"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setMediaPickerTarget("og_image")}
+                    className="px-3 py-2 bg-orange-50 hover:bg-orange-100 text-brand-orange border border-orange-200 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" /> Library
+                  </button>
                   <label className="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0">
                     <Upload className="w-3.5 h-3.5" /> Upload
                     <input
@@ -1739,6 +1756,33 @@ export default function SiteCmsPanel({
           )}
         </div>
       )}
+
+      <MediaLibraryModal
+        isOpen={Boolean(mediaPickerTarget)}
+        onClose={() => setMediaPickerTarget(null)}
+        initialFolder="cms"
+        title={
+          mediaPickerTarget === "hero_bg"
+            ? "Choose Hero Background Photo"
+            : "Choose Global Social Share (OG) Image"
+        }
+        apiUrl={apiUrl}
+        getAuthHeaders={getAuthHeaders}
+        onSelect={(asset) => {
+          if (mediaPickerTarget === "hero_bg") {
+            setSiteForm((prev) => ({
+              ...prev,
+              hero: { ...prev.hero, backgroundImageUrl: asset.url },
+            }));
+          } else if (mediaPickerTarget === "og_image") {
+            setSiteForm((prev) => ({
+              ...prev,
+              global: { ...prev.global, ogImageUrl: asset.url },
+            }));
+          }
+          notify("Image selected from Media Library — click Save & Publish to apply.");
+        }}
+      />
     </div>
   );
 }

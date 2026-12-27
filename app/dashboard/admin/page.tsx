@@ -5,6 +5,8 @@ import BrandingSettingsPanel from '../../components/admin/BrandingSettingsPanel'
 import FeedbackSurveysPanel from '../../components/admin/FeedbackSurveysPanel';
 import SiteCmsPanel from '../../components/admin/SiteCmsPanel';
 import AuditLogPanel from '../../components/admin/AuditLogPanel';
+import MediaLibraryPanel from '../../components/admin/MediaLibraryPanel';
+import MediaLibraryModal from '../../components/admin/MediaLibraryModal';
 import { AdminAccessInfo, canPerm, getRoleBadgeMeta } from '../../lib/adminRbac';
 import { getAdPath } from '../../lib/adUrl';
 import {
@@ -53,6 +55,7 @@ import {
   ArrowDown,
   Ban,
   UserCheck,
+  Image as ImageIcon,
 } from 'lucide-react';
 
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
@@ -76,8 +79,9 @@ function getAdThumb(ad: any) {
 export default function AdminDashboardPage() {
   const router = useRouter();
   const [adminAccess, setAdminAccess] = useState<AdminAccessInfo | null>(null);
+  const [categoryMediaPickerId, setCategoryMediaPickerId] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<
-    'moderation' | 'cms' | 'users' | 'trust' | 'chat-quotes' | 'intelligence' | 'reviews' | 'categories' | 'blog' | 'messages' | 'requests' | 'newsletter' | 'branding' | 'feedback' | 'audit'
+    'moderation' | 'cms' | 'media' | 'users' | 'trust' | 'chat-quotes' | 'intelligence' | 'reviews' | 'categories' | 'blog' | 'messages' | 'requests' | 'newsletter' | 'branding' | 'feedback' | 'audit'
   >('moderation');
   const [adminBuyerRequests, setAdminBuyerRequests] = useState<any[]>([]);
   const [adminChatQuotes, setAdminChatQuotes] = useState<any[]>([]);
@@ -340,7 +344,7 @@ export default function AdminDashboardPage() {
       const tabParam = sp.get('tab');
       if (
         tabParam &&
-        ['moderation', 'cms', 'users', 'trust', 'chat-quotes', 'intelligence', 'reviews', 'categories', 'blog', 'messages', 'requests', 'newsletter', 'branding', 'feedback', 'audit'].includes(tabParam)
+        ['moderation', 'cms', 'media', 'users', 'trust', 'chat-quotes', 'intelligence', 'reviews', 'categories', 'blog', 'messages', 'requests', 'newsletter', 'branding', 'feedback', 'audit'].includes(tabParam)
       ) {
         setActiveTab(tabParam as any);
       }
@@ -681,6 +685,20 @@ export default function AdminDashboardPage() {
     } catch {}
   };
 
+  const handleSelectCategoryThumbFromLibrary = async (catId: number, url: string) => {
+    try {
+      const res = await fetch(`${API_URL}/admin/categories/${catId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({ thumbnail_url: url }),
+      });
+      if (res.ok) {
+        notify('Category photo updated from Media Library!');
+        loadAdminData('categories');
+      }
+    } catch {}
+  };
+
   // Out-of-Stock Enforcement Penalty Handler
   const handleEnforceOosPenalty = async (adId: number, penalty: string, label: string) => {
     if (penalty === 'delete_seller') {
@@ -937,6 +955,17 @@ export default function AdminDashboardPage() {
               valueColor: 'text-brand-orange',
               activeBg: 'bg-brand-orange text-white border-brand-orange',
               icon: <LayoutTemplate className="w-4 h-4" />,
+            },
+            {
+              key: 'media' as const,
+              perm: 'cms.view',
+              label: 'Media Library',
+              value: 'Assets',
+              sub: 'Logos & saved photos',
+              subAlert: false,
+              valueColor: 'text-brand-orange',
+              activeBg: 'bg-brand-orange text-white border-brand-orange',
+              icon: <ImageIcon className="w-4 h-4" />,
             },
             {
               key: 'users' as const,
@@ -1996,6 +2025,13 @@ export default function AdminDashboardPage() {
                           }}
                         />
                       </label>
+                      <button
+                        type="button"
+                        onClick={() => setCategoryMediaPickerId(cat.id)}
+                        className="px-2 py-1 bg-white hover:bg-orange-50 text-gray-700 hover:text-brand-orange border border-gray-200 hover:border-brand-orange rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <ImageIcon className="w-3 h-3" /> Library
+                      </button>
                       <button
                         type="button"
                         onClick={() => {
@@ -3382,6 +3418,32 @@ export default function AdminDashboardPage() {
           canMaintenance={canPerm(adminAccess, 'cms.maintenance')}
         />
       )}
+
+      {/* TAB: CMS MEDIA LIBRARY */}
+      {activeTab === 'media' && canPerm(adminAccess, 'cms.view') && (
+        <MediaLibraryPanel
+          apiUrl={API_URL}
+          getAuthHeaders={getAuthHeaders}
+          notify={notify}
+          canManageBranding={canPerm(adminAccess, 'branding.manage')}
+          canDelete={canPerm(adminAccess, 'cms.delete')}
+        />
+      )}
+
+      {/* Reusable Category Thumbnail Picker Modal */}
+      <MediaLibraryModal
+        isOpen={Boolean(categoryMediaPickerId)}
+        onClose={() => setCategoryMediaPickerId(null)}
+        initialFolder="categories"
+        title="Choose Category Photo from Media Library"
+        apiUrl={API_URL}
+        getAuthHeaders={getAuthHeaders}
+        onSelect={(asset) => {
+          if (categoryMediaPickerId) {
+            void handleSelectCategoryThumbFromLibrary(categoryMediaPickerId, asset.url);
+          }
+        }}
+      />
 
       {/* TAB: ADMIN ACTIVITY AUDIT LOG (TIER 1 SUPER ADMIN ONLY) */}
       {activeTab === 'audit' && canPerm(adminAccess, 'audit.view') && (

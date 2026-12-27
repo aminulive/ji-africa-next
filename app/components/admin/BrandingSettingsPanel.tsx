@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import BrandLogo from '../BrandLogo';
 import { useSiteBranding } from '../SiteBrandingProvider';
+import MediaLibraryModal, { MediaAssetItem } from './MediaLibraryModal';
 import {
   DEFAULT_BRANDING,
   SiteBranding,
@@ -93,6 +94,7 @@ export default function BrandingSettingsPanel({
   const [confirmReset, setConfirmReset] = useState(false);
   const [busySlot, setBusySlot] = useState<AssetSlot | null>(null);
   const [dragSlot, setDragSlot] = useState<AssetSlot | null>(null);
+  const [pickerSlot, setPickerSlot] = useState<AssetSlot | null>(null);
 
   const [branding, setBranding] = useState<SiteBranding>(DEFAULT_BRANDING);
   const [siteNameInput, setSiteNameInput] = useState(DEFAULT_BRANDING.siteName);
@@ -191,6 +193,40 @@ export default function BrandingSettingsPanel({
       setBusySlot(null);
       const inp = fileInputRefs.current[slot];
       if (inp) inp.value = '';
+    }
+  };
+
+  const handleSelectFromLibrary = async (slot: AssetSlot, asset: MediaAssetItem) => {
+    setBusySlot(slot);
+    setError('');
+    setStatusMsg('');
+    try {
+      const res = await fetch(`${apiUrl}/admin/branding/asset/${slot}/select`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...getAuthHeaders(),
+        },
+        body: JSON.stringify({
+          url: asset.url,
+          publicId: asset.public_id || null,
+          resourceType: asset.resource_type || 'image',
+          mimeType: asset.mime_type || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'Could not apply selected image.');
+        return;
+      }
+      applyServerBranding(data.branding, data.revalidated);
+      const msg = data.message || 'Branding asset switched from Media Library!';
+      setStatusMsg(msg);
+      onNotify?.(msg);
+    } catch {
+      setError('Network error applying library asset.');
+    } finally {
+      setBusySlot(null);
     }
   };
 
@@ -493,12 +529,12 @@ export default function BrandingSettingsPanel({
                 }}
               />
 
-              <div className="flex items-center gap-2 mt-auto">
+              <div className="flex items-center gap-1.5 mt-auto">
                 <button
                   type="button"
                   disabled={isBusy}
                   onClick={() => fileInputRefs.current[slot]?.click()}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 bg-brand-orange hover:bg-orange-700 text-white text-xs font-bold rounded-xl transition disabled:opacity-60 cursor-pointer"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-2.5 bg-brand-orange hover:bg-orange-700 text-white text-xs font-bold rounded-xl transition disabled:opacity-60 cursor-pointer"
                 >
                   {isBusy ? (
                     <>
@@ -508,9 +544,20 @@ export default function BrandingSettingsPanel({
                   ) : (
                     <>
                       <Upload className="w-3.5 h-3.5" />
-                      {currentUrl ? 'Replace File' : 'Upload File'}
+                      {currentUrl ? 'Upload New' : 'Upload File'}
                     </>
                   )}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => setPickerSlot(slot)}
+                  title="Choose from previously uploaded logos & images"
+                  className="inline-flex items-center justify-center gap-1 py-2.5 px-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 bg-gray-50 hover:bg-orange-50 hover:border-brand-orange text-gray-700 hover:text-brand-orange text-xs font-bold transition disabled:opacity-50 cursor-pointer shrink-0"
+                >
+                  <ImageIcon className="w-3.5 h-3.5" />
+                  <span>Library</span>
                 </button>
 
                 {currentUrl && (
@@ -519,7 +566,8 @@ export default function BrandingSettingsPanel({
                     disabled={isBusy}
                     onClick={() => handleDeleteAsset(slot)}
                     aria-label={`Remove ${title}`}
-                    className="p-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 text-gray-500 hover:text-red-600 hover:border-red-300 dark:hover:text-red-400 transition disabled:opacity-50"
+                    title="Clear active logo (stays saved in Media Library)"
+                    className="p-2.5 rounded-xl border border-gray-200 dark:border-neutral-700 text-gray-500 hover:text-red-600 hover:border-red-300 dark:hover:text-red-400 transition disabled:opacity-50 cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -576,6 +624,24 @@ export default function BrandingSettingsPanel({
           Save Settings
         </button>
       </form>
+
+      <MediaLibraryModal
+        isOpen={Boolean(pickerSlot)}
+        onClose={() => setPickerSlot(null)}
+        initialFolder="branding"
+        title={
+          pickerSlot === 'logo_light'
+            ? 'Choose Light Mode Logo from Media Library'
+            : pickerSlot === 'logo_dark'
+            ? 'Choose Dark Mode Logo from Media Library'
+            : 'Choose Site Favicon from Media Library'
+        }
+        apiUrl={apiUrl}
+        getAuthHeaders={getAuthHeaders}
+        onSelect={(asset) => {
+          if (pickerSlot) void handleSelectFromLibrary(pickerSlot, asset);
+        }}
+      />
     </div>
   );
 }
