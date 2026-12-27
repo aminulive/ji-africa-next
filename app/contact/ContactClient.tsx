@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { useSiteCms } from "../components/SiteCmsProvider";
 import { CmsPageRecord, sanitizeCmsHtmlClient } from "../lib/cms";
-import TurnstileWidget, { isTurnstileConfigured } from "../components/TurnstileWidget";
+import TurnstileWidget, { useTurnstileSiteKey } from "../components/TurnstileWidget";
 
 const API_URL = "https://ji-africa-backend.onrender.com/api";
 
@@ -34,12 +34,13 @@ export default function ContactClient({ page }: { page: CmsPageRecord | null }) 
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
+  const { configured: turnstileConfigured } = useTurnstileSiteKey();
   const [turnstileToken, setTurnstileToken] = useState("");
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isTurnstileConfigured && !turnstileToken) {
+    if (turnstileConfigured && !turnstileToken) {
       setError("Please complete the quick security check before sending your message.");
       return;
     }

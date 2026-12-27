@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { GoogleLogin } from '@react-oauth/google';
 import BrandLogo from '../components/BrandLogo';
-import TurnstileWidget, { isTurnstileConfigured } from '../components/TurnstileWidget';
+import TurnstileWidget, { useTurnstileSiteKey } from '../components/TurnstileWidget';
 
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
 
@@ -73,6 +73,7 @@ export default function LoginPage() {
 
   // Compliance & Newsletter States
   const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const { configured: turnstileConfigured } = useTurnstileSiteKey();
   const [turnstileToken, setTurnstileToken] = useState('');
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const [newsletterSubscribed, setNewsletterSubscribed] = useState(true);
@@ -357,7 +358,7 @@ export default function LoginPage() {
           setLoading(false);
           return;
         }
-        if (isTurnstileConfigured && !turnstileToken) {
+        if (turnstileConfigured && !turnstileToken) {
           setError('Please complete the quick security check below before creating your account.');
           window.scrollTo({ top: 0, behavior: 'smooth' });
           setLoading(false);

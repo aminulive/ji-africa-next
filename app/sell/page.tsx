@@ -17,7 +17,7 @@ import {
 import { CategoryIcon } from '../lib/categoryIcons';
 import WhatsAppShareFlyerModal from '../components/WhatsAppShareFlyerModal';
 import { getCategorySpecConfig } from '../lib/categorySpecs';
-import TurnstileWidget, { isTurnstileConfigured } from '../components/TurnstileWidget';
+import TurnstileWidget, { useTurnstileSiteKey } from '../components/TurnstileWidget';
 
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
 
@@ -93,6 +93,7 @@ function SellFormContent() {
   const [isAdminUser, setIsAdminUser] = useState(false);
   const [missingPhone, setMissingPhone] = useState(false);
   const [customSlug, setCustomSlug] = useState('');
+  const { configured: turnstileConfigured } = useTurnstileSiteKey();
   const [turnstileToken, setTurnstileToken] = useState('');
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const [postingQuota, setPostingQuota] = useState<{
@@ -626,7 +627,7 @@ function SellFormContent() {
       return;
     }
 
-    if (!isEdit && !isAdminUser && isTurnstileConfigured && !turnstileToken) {
+    if (!isEdit && !isAdminUser && turnstileConfigured && !turnstileToken) {
       setError('Please complete the quick security check below before publishing your advert.');
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
