@@ -267,16 +267,38 @@ export const DEFAULT_SITE_CMS: SiteCmsConfig = {
   version: "0",
 };
 
+export function normalizeCmsHref(raw: string | null | undefined, fallback = ""): string {
+  const clean = String(raw || "").trim();
+  if (!clean) return fallback;
+  if (/^(https?:\/\/|mailto:|tel:|#)/i.test(clean)) return clean;
+  if (/^www\./i.test(clean)) return `https://${clean}`;
+  const stripped = clean.replace(/^\.\/+/, "").replace(/^\/+/, "");
+  return stripped ? `/${stripped}` : fallback || "/";
+}
+
 export function normalizeSiteCms(raw: unknown): SiteCmsConfig {
   if (!raw || typeof raw !== "object") return DEFAULT_SITE_CMS;
   const src = raw as Partial<SiteCmsConfig>;
+  const ann = { ...DEFAULT_SITE_CMS.announcement, ...(src.announcement || {}) };
+  const hero = { ...DEFAULT_SITE_CMS.hero, ...(src.hero || {}) };
+  const rawShortcuts =
+    Array.isArray(src.shortcuts) && src.shortcuts.length > 0
+      ? src.shortcuts
+      : DEFAULT_SITE_CMS.shortcuts;
+
   return {
-    announcement: { ...DEFAULT_SITE_CMS.announcement, ...(src.announcement || {}) },
-    hero: { ...DEFAULT_SITE_CMS.hero, ...(src.hero || {}) },
-    shortcuts:
-      Array.isArray(src.shortcuts) && src.shortcuts.length > 0
-        ? src.shortcuts
-        : DEFAULT_SITE_CMS.shortcuts,
+    announcement: {
+      ...ann,
+      ctaUrl: normalizeCmsHref(ann.ctaUrl, ""),
+    },
+    hero: {
+      ...hero,
+      primaryCtaUrl: normalizeCmsHref(hero.primaryCtaUrl, "/sell"),
+    },
+    shortcuts: rawShortcuts.map((card) => ({
+      ...card,
+      url: normalizeCmsHref(card.url, "/"),
+    })),
     modals: {
       ...DEFAULT_SITE_CMS.modals,
       ...(src.modals || {}),

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Megaphone, AlertTriangle, X, ArrowRight } from "lucide-react";
 import { useSiteCms } from "./SiteCmsProvider";
+import { normalizeCmsHref } from "../lib/cms";
 
 export default function AnnouncementBar() {
   const { cms } = useSiteCms();
@@ -35,6 +36,9 @@ export default function AnnouncementBar() {
       ? "bg-emerald-700 text-white"
       : "bg-gray-900 text-gray-100";
 
+  const ctaHref = normalizeCmsHref(ann.ctaUrl, "");
+  const isExternalCta = /^https?:\/\//i.test(ctaHref);
+
   return (
     <div className="w-full z-40">
       {maintenanceOn && (
@@ -49,14 +53,26 @@ export default function AnnouncementBar() {
           <div className="max-w-6xl mx-auto flex items-center justify-center gap-2 pr-6 text-center">
             <Megaphone className="w-3.5 h-3.5 shrink-0 opacity-90 hidden sm:inline" />
             <span className="line-clamp-1">{ann.text}</span>
-            {ann.ctaLabel && ann.ctaUrl && (
-              <Link
-                href={ann.ctaUrl}
-                className="inline-flex items-center gap-0.5 underline underline-offset-2 font-black hover:opacity-80 shrink-0"
-              >
-                <span>{ann.ctaLabel}</span>
-                <ArrowRight className="w-3 h-3" />
-              </Link>
+            {ann.ctaLabel && ctaHref && (
+              isExternalCta ? (
+                <a
+                  href={ctaHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-0.5 underline underline-offset-2 font-black hover:opacity-80 shrink-0"
+                >
+                  <span>{ann.ctaLabel}</span>
+                  <ArrowRight className="w-3 h-3" />
+                </a>
+              ) : (
+                <Link
+                  href={ctaHref}
+                  className="inline-flex items-center gap-0.5 underline underline-offset-2 font-black hover:opacity-80 shrink-0"
+                >
+                  <span>{ann.ctaLabel}</span>
+                  <ArrowRight className="w-3 h-3" />
+                </Link>
+              )
             )}
           </div>
           <button
