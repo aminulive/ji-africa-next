@@ -1680,6 +1680,7 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
 
                     <Link
                       href={getAdPath(ad)}
+                      prefetch={false}
                       className="flex flex-row h-full w-full cursor-pointer"
                     >
                       <div className="relative w-32 md:w-48 bg-gray-100 overflow-hidden shrink-0">

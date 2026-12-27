@@ -113,6 +113,14 @@ export default function ProductCard({ ad }: { ad: any }) {
     }
   };
 
+  const adHref = getAdPath(ad);
+
+  const handleIntentPrefetch = () => {
+    if (adHref && adHref !== "/") {
+      router.prefetch(adHref);
+    }
+  };
+
   const handleCardClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     recordRecentlyViewedAd(ad);
     if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
@@ -142,7 +150,10 @@ export default function ProductCard({ ad }: { ad: any }) {
       </button>
 
       <Link
-        href={getAdPath(ad)}
+        href={adHref}
+        prefetch={false}
+        onMouseEnter={handleIntentPrefetch}
+        onTouchStart={handleIntentPrefetch}
         onClick={handleCardClick}
         className="flex flex-col h-full cursor-pointer"
       >

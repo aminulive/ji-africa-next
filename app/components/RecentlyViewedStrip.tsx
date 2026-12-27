@@ -91,6 +91,7 @@ export default function RecentlyViewedStrip() {
           <Link
             key={item.id}
             href={getAdPath(item)}
+            prefetch={false}
             className="w-44 shrink-0 rounded-lg border border-gray-200 hover:border-brand-orange p-2 flex items-center gap-2.5 transition bg-gray-50/50 hover:bg-orange-50/30"
           >
             <img

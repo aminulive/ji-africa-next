@@ -1228,6 +1228,7 @@ export default function CategoryPageClient({
                       </button>
                       <Link
                         href={getAdPath(ad)}
+                        prefetch={false}
                         className="flex flex-row h-full w-full cursor-pointer"
                       >
                         <div className="w-32 md:w-48 bg-gray-100 overflow-hidden shrink-0">

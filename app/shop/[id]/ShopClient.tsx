@@ -508,7 +508,7 @@ function ShopContent() {
                         }`}
                       />
                     </button>
-                    <Link href={getAdPath(ad)} className="flex flex-col h-full cursor-pointer">
+                    <Link href={getAdPath(ad)} prefetch={false} className="flex flex-col h-full cursor-pointer">
                       <div className="relative aspect-[4/3] sm:aspect-square bg-gray-100 overflow-hidden">
                         <img
                           src={getAdPrimaryImage(ad)}
@@ -556,6 +556,7 @@ function ShopContent() {
                 <Link
                   key={ad.id}
                   href={getAdPath(ad)}
+                  prefetch={false}
                   className="bg-white rounded-xl overflow-hidden border border-gray-200 hover:shadow-lg hover:border-brand-orange transition-all duration-300 flex flex-row group relative h-32 md:h-40"
                 >
                   <div className="relative w-32 md:w-48 bg-gray-100 overflow-hidden shrink-0">

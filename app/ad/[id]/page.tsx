@@ -4,6 +4,7 @@ import { Suspense, cache } from "react";
 import type { Metadata } from "next";
 import { Loader2 } from "lucide-react";
 import AdDetailsClient from "../../components/AdDetailsClient";
+import AdClientFallback from "../../components/AdClientFallback";
 
 const API_URL = "https://ji-africa-backend.onrender.com/api";
 
@@ -36,7 +37,7 @@ const fetchSingleAd = cache(async (id: string) => {
   try {
     const singleRes = await fetch(`${API_URL}/ads/${encodeURIComponent(normalizedId)}`, {
       next: { revalidate: 1800, tags: adTags },
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(20000),
     }).catch(() => null);
 
     if (singleRes && singleRes.ok) {
@@ -48,7 +49,7 @@ const fetchSingleAd = cache(async (id: string) => {
 
     const listRes = await fetch(`${API_URL}/ads?page=1&limit=50`, {
       next: { revalidate: 1800, tags: ["ads"] },
-      signal: AbortSignal.timeout(6000),
+      signal: AbortSignal.timeout(15000),
     }).catch(() => null);
     if (listRes && listRes.ok) {
       const listData = await listRes.json();
@@ -146,7 +147,7 @@ async function getAdAndSimilar(id: string) {
     const catQuery = ad.category_id ? `&category=${ad.category_id}` : "";
     const similarRes = await fetch(`${API_URL}/ads?page=1&limit=20${catQuery}`, {
       next: { revalidate: 1800, tags: ["ads"] },
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(8000),
     }).catch(() => null);
 
     const similarJson = similarRes && similarRes.ok ? await similarRes.json() : { ads: [] };
@@ -183,13 +184,7 @@ async function AdLoader({ params }: { params: Promise<{ id: string }> }) {
   const { ad, similarAds } = await getAdAndSimilar(decodedId);
 
   if (!ad) {
-    return (
-      <div className="flex items-center justify-center min-h-[50vh]">
-        <p className="text-gray-500 font-bold">
-          Ad not found or temporarily unavailable.
-        </p>
-      </div>
-    );
+    return <AdClientFallback id={decodedId} />;
   }
 
   const canonicalPath = getAdPath(ad);
