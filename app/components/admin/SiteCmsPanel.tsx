@@ -796,7 +796,7 @@ export default function SiteCmsPanel({
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
               {(
                 [
-                  ["showPopularCategories", "Popular Categories Carousel"],
+                  ["showFeaturedAds", "Featured Ads Carousel"],
                   ["showNearbyDeals", "Deals Near You Strip"],
                   ["showRecommended", "Recommended for You"],
                   ["showRecentlyViewed", "Recently Viewed Strip"],
@@ -830,17 +830,17 @@ export default function SiteCmsPanel({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-gray-100">
               <div>
                 <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
-                  Popular Categories Heading
+                  Featured Ads Heading
                 </label>
                 <input
                   type="text"
-                  value={siteForm.homepageSections.popularCategoriesHeading}
+                  value={siteForm.homepageSections.featuredAdsHeading}
                   onChange={(e) =>
                     setSiteForm({
                       ...siteForm,
                       homepageSections: {
                         ...siteForm.homepageSections,
-                        popularCategoriesHeading: e.target.value,
+                        featuredAdsHeading: e.target.value,
                       },
                     })
                   }
@@ -849,17 +849,17 @@ export default function SiteCmsPanel({
               </div>
               <div>
                 <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
-                  Popular Categories Subtext
+                  Featured Ads Subtext
                 </label>
                 <input
                   type="text"
-                  value={siteForm.homepageSections.popularCategoriesSubtitle}
+                  value={siteForm.homepageSections.featuredAdsSubtitle}
                   onChange={(e) =>
                     setSiteForm({
                       ...siteForm,
                       homepageSections: {
                         ...siteForm.homepageSections,
-                        popularCategoriesSubtitle: e.target.value,
+                        featuredAdsSubtitle: e.target.value,
                       },
                     })
                   }

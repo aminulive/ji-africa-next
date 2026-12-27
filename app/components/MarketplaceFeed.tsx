@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import HeroBanner from './HeroBanner';
 import RecentlyViewedStrip from './RecentlyViewedStrip';
+import FeaturedAdsStrip, { type FeaturedAdItem } from './FeaturedAdsStrip';
 import NearbyDealsStrip from './NearbyDealsStrip';
 import RecommendedForYouStrip from './RecommendedForYouStrip';
 import ProductCard from './ProductCard';
@@ -34,6 +35,7 @@ import { getCategoryVisualMeta } from '../lib/categoryThumbs';
 import { getCategorySpecConfig } from '../lib/categorySpecs';
 import { recordSearchBehavior, saveUserLocation } from '../utils/activity';
 import { useSiteCms } from './SiteCmsProvider';
+import { saveAdPreview } from '../lib/adPreviewCache';
 
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
 
@@ -45,6 +47,7 @@ interface CategoryNode {
 interface MarketplaceFeedProps {
   initialCategories: any[];
   initialAds: any[];
+  initialFeaturedAds?: FeaturedAdItem[];
 }
 
 const PRICE_RANGE_PRESETS = [
@@ -91,7 +94,11 @@ function getAdImage(ad: any) {
   return 'https://placehold.co/400x300/f8fafc/94a3b8?text=Ad';
 }
 
-function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
+function FeedContent({
+  initialCategories,
+  initialAds,
+  initialFeaturedAds = [],
+}: MarketplaceFeedProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -158,33 +165,14 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
   );
 
   const { cms } = useSiteCms();
-  const popularScrollRef = useRef<HTMLDivElement | null>(null);
 
-  const scrollPopularCategories = (dir: 'left' | 'right') => {
-    const el = popularScrollRef.current;
-    if (!el) return;
-    const step = Math.max(240, Math.round(el.clientWidth * 0.72));
-    el.scrollBy({ left: dir === 'right' ? step : -step, behavior: 'smooth' });
-  };
-
+  // Preserve live backend popularity ordering (pinned -> manual Super Admin overrides -> live popularity)
   const sortedCategories = useMemo(() => {
-    return [...initialCategories]
-      .sort((a, b) => (Number(a.display_order) || 99) - (Number(b.display_order) || 99))
-      .map((cat) => ({
-        ...cat,
-        tree: buildCategoryTree(cat),
-      }));
+    return [...initialCategories].map((cat) => ({
+      ...cat,
+      tree: buildCategoryTree(cat),
+    }));
   }, [initialCategories]);
-
-  const popularCategories = useMemo(() => {
-    return [...sortedCategories].sort((a, b) => {
-      const scoreDiff = Number(b.popularity_score || 0) - Number(a.popularity_score || 0);
-      if (scoreDiff !== 0) return scoreDiff;
-      const countDiff = Number(b.ad_count || 0) - Number(a.ad_count || 0);
-      if (countDiff !== 0) return countDiff;
-      return (Number(a.display_order) || 99) - (Number(b.display_order) || 99);
-    });
-  }, [sortedCategories]);
 
   // Active Category Tree Nodes across Levels 1 -> 2 -> 3 -> 4
   const activeCatObj = useMemo(
@@ -590,7 +578,7 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
             <div className="bg-gray-50 dark:bg-neutral-950 px-3 py-2.5 border-b border-gray-200 dark:border-neutral-800 flex items-center justify-between">
               <div>
                 <h3 className="font-black text-gray-900 dark:text-neutral-100 text-[13px]">Categories</h3>
-                <p className="text-[10px] text-gray-400">Hover any category to explore</p>
+                <p className="text-[10px] text-gray-400">Sorted by popularity • Hover to explore</p>
               </div>
               {selectedCategory !== 'all' && (
                 <button
@@ -675,11 +663,13 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
                         </span>
                         <span className="min-w-0">
                           <span className="block truncate font-bold leading-tight">{c.name}</span>
-                          {subCount > 0 && (
-                            <span className="block text-[10px] font-medium text-gray-400 leading-tight mt-0.5">
-                              {subCount} subcategories
-                            </span>
-                          )}
+                          <span className="block text-[10px] font-medium text-gray-400 leading-tight mt-0.5 truncate">
+                            {Number(c.ad_count || 0) > 0
+                              ? `${Number(c.ad_count)} ${Number(c.ad_count) === 1 ? 'ad' : 'ads'}${subCount > 0 ? ` • ${subCount} sub` : ''}`
+                              : subCount > 0
+                              ? `${subCount} subcategories`
+                              : 'Explore'}
+                          </span>
                         </span>
                       </span>
 
@@ -790,84 +780,20 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
         <HeroBanner />
         {cms.homepageSections.showRecentlyViewed && <RecentlyViewedStrip />}
 
-        {/* Dynamic Popularity-Ranked Scrollable Categories Carousel */}
-        {cms.homepageSections.showPopularCategories &&
+        {/* Compact Featured Ads Strip (7–8 Ads per Line, Horizontally Scrollable + View All) */}
+        {cms.homepageSections.showFeaturedAds !== false &&
           selectedCategory === 'all' &&
           !searchQuery &&
-          popularCategories.length > 0 && (
-          <div className="mb-4">
-            <div className="flex items-center justify-between gap-2 mb-1.5">
-              <div className="min-w-0">
-                <h2 className="text-[11px] font-black uppercase tracking-wider text-gray-600 dark:text-neutral-300">
-                  {cms.homepageSections.popularCategoriesHeading || 'Browse Popular Categories'}
-                </h2>
-                <span className="text-[10px] font-medium text-gray-400 hidden sm:inline">
-                  {cms.homepageSections.popularCategoriesSubtitle ||
-                    'Ranked by live marketplace demand • Scroll to explore'}
-                </span>
-              </div>
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => scrollPopularCategories('left')}
-                  aria-label="Scroll popular categories left"
-                  className="w-6 h-6 rounded-full bg-white dark:bg-neutral-900 border border-gray-200 dark:border-neutral-700 hover:border-brand-orange hover:text-brand-orange text-gray-600 dark:text-neutral-300 flex items-center justify-center shadow-2xs transition cursor-pointer"
-                >
-                  <ChevronLeft className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => scrollPopularCategories('right')}
-                  aria-label="Scroll popular categories right"
-                  className="w-6 h-6 rounded-full bg-white dark:bg-neutral-900 border border-gray-200 dark:border-neutral-700 hover:border-brand-orange hover:text-brand-orange text-gray-600 dark:text-neutral-300 flex items-center justify-center shadow-2xs transition cursor-pointer"
-                >
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-
-            <div
-              ref={popularScrollRef}
-              className="flex items-stretch gap-2 overflow-x-auto scroll-smooth snap-x snap-mandatory pb-1.5 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
-            >
-              {popularCategories.map((c: any) => {
-                const visual = getCategoryVisualMeta(c.name);
-                const thumbSrc = c.thumbnail_url || visual.image;
-                const adCount = Number(c.ad_count || 0);
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => router.push(getCategoryPath(c))}
-                    className="snap-start shrink-0 w-[96px] sm:w-[106px] group bg-white dark:bg-neutral-900 hover:bg-orange-50/70 dark:hover:bg-neutral-800 border border-gray-200 dark:border-neutral-800 hover:border-brand-orange rounded-lg p-0 overflow-hidden flex flex-col items-stretch text-center shadow-2xs transition cursor-pointer"
-                  >
-                    <div className="relative w-full aspect-[5/4] overflow-hidden bg-gray-100">
-                      <img
-                        src={thumbSrc}
-                        alt={c.name}
-                        loading="lazy"
-                        className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
-                      />
-                      {c.is_pinned && (
-                        <span className="absolute top-1 left-1 bg-brand-orange text-white text-[8px] font-black uppercase px-1.5 py-0.5 rounded shadow-xs">
-                          Hot
-                        </span>
-                      )}
-                    </div>
-                    <div className="px-1.5 py-1.5 flex flex-col items-center">
-                      <span className="text-[10.5px] font-extrabold text-gray-800 dark:text-neutral-200 group-hover:text-brand-orange line-clamp-1 leading-tight w-full">
-                        {c.name.split(',')[0].split('&')[0].trim()}
-                      </span>
-                      <span className="text-[9.5px] font-semibold text-gray-400 dark:text-neutral-500 leading-tight mt-0.5">
-                        {adCount > 0 ? `${adCount} ${adCount === 1 ? 'ad' : 'ads'}` : 'Explore'}
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
+          initialFeaturedAds.length > 0 && (
+            <FeaturedAdsStrip
+              ads={initialFeaturedAds}
+              heading={cms.homepageSections.featuredAdsHeading || 'Featured Ads'}
+              subtitle={
+                cms.homepageSections.featuredAdsSubtitle ||
+                'Handpicked top listings • Scroll to explore'
+              }
+            />
+          )}
 
         {/* Mobile Horizontal Category Photo Circles */}
         <div className="block lg:hidden mb-4 -mx-4 px-4 sm:mx-0 sm:px-0">
@@ -1681,6 +1607,15 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
                     <Link
                       href={getAdPath(ad)}
                       prefetch={false}
+                      onMouseEnter={() => {
+                        const href = getAdPath(ad);
+                        if (href && href !== '/') router.prefetch(href);
+                      }}
+                      onPointerDown={() => {
+                        const href = getAdPath(ad);
+                        if (href && href !== '/') router.prefetch(href);
+                      }}
+                      onClick={() => saveAdPreview(ad)}
                       className="flex flex-row h-full w-full cursor-pointer"
                     >
                       <div className="relative w-32 md:w-48 bg-gray-100 overflow-hidden shrink-0">

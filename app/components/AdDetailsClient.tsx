@@ -47,9 +47,18 @@ function formatPhoneNG(phone: string) {
 
 function resolveImg(path: string) {
   if (!path) return '';
-  return path.startsWith('http') || path.startsWith('data:')
-    ? path
-    : `https://ji-africa-backend.onrender.com${path}`;
+  const full =
+    path.startsWith('http') || path.startsWith('data:')
+      ? path
+      : `https://ji-africa-backend.onrender.com${path}`;
+  if (
+    full.includes('res.cloudinary.com') &&
+    full.includes('/upload/') &&
+    !full.includes('/upload/w_')
+  ) {
+    return full.replace('/upload/', '/upload/w_1200,c_limit,q_auto:good,f_auto/');
+  }
+  return full;
 }
 
 export default function AdDetailsClient({
@@ -70,7 +79,7 @@ export default function AdDetailsClient({
       ? { ...initialAd, ...freshAdOverride }
       : initialAd;
 
-  // Load similar ads non-blockingly in the background so product pages open immediately
+  // Load similar ads non-blockingly after hero paint so product pages open immediately
   useEffect(() => {
     if (Array.isArray(initialSimilarAds) && initialSimilarAds.length > 0) {
       setSimilarAds(initialSimilarAds);
@@ -78,33 +87,36 @@ export default function AdDetailsClient({
     }
     if (!initialAd?.id) return;
     let cancelled = false;
-    const catQuery = initialAd.category_id ? `&category=${initialAd.category_id}` : '';
-    fetch(`${API_URL}/ads?page=1&limit=16${catQuery}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((json) => {
-        if (cancelled || !Array.isArray(json?.ads)) return;
-        const ranked = json.ads
-          .filter(
-            (a: any) =>
-              String(a.id) !== String(initialAd.id) &&
-              a.status !== 'Unavailable' &&
-              a.status !== 'unavailable'
-          )
-          .map((a: any) => {
-            let score = 1;
-            if (String(a.category_id) === String(initialAd.category_id)) score += 10;
-            if (a.subcategory && initialAd.subcategory && a.subcategory === initialAd.subcategory) score += 5;
-            if (a.brand && initialAd.brand && String(a.brand).toLowerCase() === String(initialAd.brand).toLowerCase()) score += 4;
-            if (String(a.region_id) === String(initialAd.region_id)) score += 4;
-            return { ...a, score };
-          })
-          .sort((a: any, b: any) => b.score - a.score)
-          .slice(0, 4);
-        setSimilarAds(ranked);
-      })
-      .catch(() => {});
+    const timer = setTimeout(() => {
+      const catQuery = initialAd.category_id ? `&category=${initialAd.category_id}` : '';
+      fetch(`${API_URL}/ads?page=1&limit=16${catQuery}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((json) => {
+          if (cancelled || !Array.isArray(json?.ads)) return;
+          const ranked = json.ads
+            .filter(
+              (a: any) =>
+                String(a.id) !== String(initialAd.id) &&
+                a.status !== 'Unavailable' &&
+                a.status !== 'unavailable'
+            )
+            .map((a: any) => {
+              let score = 1;
+              if (String(a.category_id) === String(initialAd.category_id)) score += 10;
+              if (a.subcategory && initialAd.subcategory && a.subcategory === initialAd.subcategory) score += 5;
+              if (a.brand && initialAd.brand && String(a.brand).toLowerCase() === String(initialAd.brand).toLowerCase()) score += 4;
+              if (String(a.region_id) === String(initialAd.region_id)) score += 4;
+              return { ...a, score };
+            })
+            .sort((a: any, b: any) => b.score - a.score)
+            .slice(0, 4);
+          setSimilarAds(ranked);
+        })
+        .catch(() => {});
+    }, 350);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [initialAd?.id, initialAd?.category_id, initialAd?.subcategory, initialAd?.brand, initialAd?.region_id, initialSimilarAds]);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
@@ -861,6 +873,9 @@ export default function AdDetailsClient({
               <img
                 src={images[safeImageIndex]}
                 alt={ad.title}
+                loading="eager"
+                fetchPriority="high"
+                decoding="async"
                 className="w-full h-full object-contain"
               />
               {ad.is_vip && (

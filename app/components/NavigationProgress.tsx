@@ -61,10 +61,11 @@ export default function NavigationProgress() {
         clearTimers();
         setNavigating(true);
 
-        // Only reveal floating loading circle if navigation takes >120ms (never flashes on instant cache hits)
+        // On /ad/... routes, AdLoadingPreview paints immediately at 0ms so delay the floating pill longer
+        const pillDelayMs = dest.pathname.startsWith("/ad/") ? 650 : 180;
         pillTimerRef.current = setTimeout(() => {
           setShowPill(true);
-        }, 120);
+        }, pillDelayMs);
 
         safetyTimerRef.current = setTimeout(() => {
           setNavigating(false);

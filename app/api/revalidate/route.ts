@@ -2,7 +2,15 @@ import { timingSafeEqual } from 'node:crypto';
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { NextRequest, NextResponse } from 'next/server';
 
-const ALLOWED_STATIC_TAGS = new Set(['blog', 'site-branding', 'site-cms', 'categories', 'ads']);
+const ALLOWED_STATIC_TAGS = new Set([
+  'blog',
+  'site-branding',
+  'site-cms',
+  'categories',
+  'ads',
+  'featured-ads',
+  'ad-details-all',
+]);
 const SAFE_PATH_RE = /^\/[a-zA-Z0-9/_.-]*$/;
 const SAFE_SLUG_RE = /^[a-zA-Z0-9_-]+$/;
 
@@ -70,7 +78,11 @@ export async function POST(req: NextRequest) {
   };
 
   const wantsBranding = scope === 'branding' || rawTags.includes('site-branding');
-  const wantsCms = scope === 'cms' || rawTags.includes('site-cms') || rawTags.includes('categories');
+  const wantsCms =
+    scope === 'cms' ||
+    rawTags.includes('site-cms') ||
+    rawTags.includes('categories') ||
+    rawTags.includes('featured-ads');
   const wantsAd = scope === 'ad' || scope === 'ads' || rawTags.includes('ads');
 
   if (wantsCms) {
@@ -79,6 +91,12 @@ export async function POST(req: NextRequest) {
 
     revalidateTag('categories', { expire: 0 });
     revalidated.push('tag:categories');
+
+    if (rawTags.includes('featured-ads')) {
+      revalidateTag('featured-ads', { expire: 0 });
+      revalidated.push('tag:featured-ads');
+      revalidatePagePath('/featured');
+    }
 
     revalidatePagePath('/');
     revalidatePagePath('/about');
@@ -145,10 +163,17 @@ export async function POST(req: NextRequest) {
       revalidatePagePath(`/ad/${slug}`);
     }
 
-    // Only invalidate the entire /ad/[id] template if no specific adId/slug was provided
+    // Only invalidate all /ad/[id] cached entries if no specific adId/slug was provided
     if (!rawAdId && uniqueAdSlugs.length === 0) {
+      revalidateTag('ad-details-all', { expire: 0 });
+      revalidated.push('tag:ad-details-all');
       revalidatePath('/ad/[id]', 'page');
       revalidated.push('/ad/[id]');
+    }
+    if (rawTags.includes('featured-ads')) {
+      revalidateTag('featured-ads', { expire: 0 });
+      revalidated.push('tag:featured-ads');
+      revalidatePagePath('/featured');
     }
     revalidatePagePath('/');
     revalidatePath('/category/[slug]', 'page');

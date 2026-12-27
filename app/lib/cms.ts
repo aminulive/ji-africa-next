@@ -50,11 +50,14 @@ export interface SiteCmsConfig {
   };
   homepageSections: {
     showNearbyDeals: boolean;
+    showFeaturedAds: boolean;
     showPopularCategories: boolean;
     showRecommended: boolean;
     showRecentlyViewed: boolean;
     showLatestGuides: boolean;
     showBuyerRequestCta: boolean;
+    featuredAdsHeading: string;
+    featuredAdsSubtitle: string;
     popularCategoriesHeading: string;
     popularCategoriesSubtitle: string;
     buyerRequestBadge: string;
@@ -209,11 +212,14 @@ export const DEFAULT_SITE_CMS: SiteCmsConfig = {
   },
   homepageSections: {
     showNearbyDeals: true,
+    showFeaturedAds: true,
     showPopularCategories: true,
     showRecommended: true,
     showRecentlyViewed: true,
     showLatestGuides: true,
     showBuyerRequestCta: true,
+    featuredAdsHeading: "Featured Ads",
+    featuredAdsSubtitle: "Handpicked top listings • Scroll to explore",
     popularCategoriesHeading: "Browse Popular Categories",
     popularCategoriesSubtitle: "Ranked by live marketplace demand • Scroll to explore",
     buyerRequestBadge: "Verified Merchant Sourcing",

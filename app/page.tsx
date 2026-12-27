@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react';
 import MarketplaceFeed from './components/MarketplaceFeed';
 import LatestGuidesStrip from './components/LatestGuidesStrip';
 import { getCachedSiteCms } from './lib/cmsServer';
+import { getCachedFeaturedAds } from './lib/adServer';
 
 async function getCategories() {
   try {
@@ -50,15 +51,20 @@ async function getLatestBlogPosts() {
 }
 
 async function HomeFeedLoader() {
-  const [categories, ads, latestPosts, cms] = await Promise.all([
+  const [categories, ads, featuredData, latestPosts, cms] = await Promise.all([
     getCategories(),
     getAds(),
+    getCachedFeaturedAds(24),
     getLatestBlogPosts(),
     getCachedSiteCms(),
   ]);
   return (
     <>
-      <MarketplaceFeed initialCategories={categories} initialAds={ads} />
+      <MarketplaceFeed
+        initialCategories={categories}
+        initialAds={ads}
+        initialFeaturedAds={featuredData.ads}
+      />
       {cms.homepageSections.showLatestGuides && <LatestGuidesStrip posts={latestPosts} />}
     </>
   );

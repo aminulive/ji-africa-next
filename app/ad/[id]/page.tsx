@@ -1,20 +1,19 @@
 import { permanentRedirect } from "next/navigation";
 import { getAdPath, getAdUrl } from "../../lib/adUrl";
+import { getCachedSingleAd, getStaticAdParamsList } from "../../lib/adServer";
 import { Suspense, cache } from "react";
 import type { Metadata } from "next";
-import { Loader2 } from "lucide-react";
 import AdDetailsClient from "../../components/AdDetailsClient";
 import AdClientFallback from "../../components/AdClientFallback";
+import AdLoadingPreview from "../../components/AdLoadingPreview";
 
-const API_URL = "https://ji-africa-backend.onrender.com/api";
-
-function resolvePrimaryImage(rawImg: any): string {
+function resolvePrimaryImage(rawImg: unknown): string {
   const fallback = "https://www.ji.africa/icon?v=3";
   if (!rawImg) return fallback;
   try {
-    const parsed = JSON.parse(rawImg);
+    const parsed = typeof rawImg === "string" ? JSON.parse(rawImg) : rawImg;
     const first = Array.isArray(parsed) ? parsed[0] : rawImg;
-    if (!first) return fallback;
+    if (!first || typeof first !== "string") return fallback;
     const full = first.startsWith("http") ? first : `https://ji-africa-backend.onrender.com${first}`;
     if (full.includes("res.cloudinary.com/") && full.includes("/upload/") && !full.includes("/upload/w_")) {
       return full.replace("/upload/", "/upload/w_800,c_limit,q_auto:good,f_jpg/");
@@ -27,58 +26,11 @@ function resolvePrimaryImage(rawImg: any): string {
 }
 
 const fetchSingleAd = cache(async (id: string) => {
-  const normalizedId = decodeURIComponent(String(id || "")).trim();
-  const trailingId =
-    normalizedId.match(/-(\d+)$/)?.[1] || (/^\d+$/.test(normalizedId) ? normalizedId : "");
-  const adTags = Array.from(
-    new Set(["ads", `ad:${normalizedId}`, ...(trailingId ? [`ad:${trailingId}`] : [])])
-  );
-
-  try {
-    const singleRes = await fetch(`${API_URL}/ads/${encodeURIComponent(normalizedId)}`, {
-      next: { revalidate: 1800, tags: adTags },
-      signal: AbortSignal.timeout(20000),
-    }).catch(() => null);
-
-    if (singleRes && singleRes.ok) {
-      const singleData = await singleRes.json();
-      if (singleData?.ad || singleData?.id) {
-        return singleData.ad || singleData;
-      }
-    }
-
-    const listRes = await fetch(`${API_URL}/ads?page=1&limit=50`, {
-      next: { revalidate: 1800, tags: ["ads"] },
-      signal: AbortSignal.timeout(15000),
-    }).catch(() => null);
-    if (listRes && listRes.ok) {
-      const listData = await listRes.json();
-      const matchId = trailingId || normalizedId;
-      return (
-        (listData.ads || []).find(
-          (a: any) => String(a.slug) === String(normalizedId) || String(a.id) === String(matchId)
-        ) || null
-      );
-    }
-  } catch (err) {
-    console.error("fetchSingleAd error:", err);
-  }
-  return null;
+  return getCachedSingleAd(id);
 });
 
 export async function generateStaticParams() {
-  try {
-    const res = await fetch(`${API_URL}/ads?page=1&limit=30`, {
-      next: { revalidate: 3600, tags: ["ads"] },
-    });
-    if (!res.ok) return [{ id: "1" }];
-    const data = await res.json();
-    const list = Array.isArray(data?.ads) ? data.ads : [];
-    if (list.length === 0) return [{ id: "1" }];
-    return list.map((ad: any) => ({ id: String(ad.slug || ad.id) }));
-  } catch {
-    return [{ id: "1" }];
-  }
+  return getStaticAdParamsList();
 }
 
 export async function generateMetadata({
@@ -148,7 +100,7 @@ async function AdLoader({ params }: { params: Promise<{ id: string }> }) {
     return <AdClientFallback id={decodedId} />;
   }
 
-  const similarAds: any[] = [];
+  const similarAds: never[] = [];
 
   const canonicalPath = getAdPath(ad);
   if (canonicalPath !== `/ad/${decodedId}` && canonicalPath !== "/") {
@@ -232,13 +184,7 @@ export default function AdDetailsPage({
   params: Promise<{ id: string }>;
 }) {
   return (
-    <Suspense
-      fallback={
-        <div className="flex items-center justify-center min-h-[50vh]">
-          <Loader2 className="w-8 h-8 animate-spin text-brand-orange" />
-        </div>
-      }
-    >
+    <Suspense fallback={<AdLoadingPreview />}>
       <AdLoader params={params} />
     </Suspense>
   );

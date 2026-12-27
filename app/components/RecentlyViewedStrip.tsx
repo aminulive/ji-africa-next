@@ -1,8 +1,10 @@
 "use client";
 
 import { getAdPath } from '../lib/adUrl';
+import { saveAdPreview } from '../lib/adPreviewCache';
 import { recordSearchBehavior } from '../utils/activity';
 import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Clock, X } from "lucide-react";
 
@@ -54,6 +56,7 @@ export function recordRecentlyViewedAd(ad: any) {
 }
 
 export default function RecentlyViewedStrip() {
+  const router = useRouter();
   const [items, setItems] = useState<any[]>([]);
 
   useEffect(() => {
@@ -87,27 +90,37 @@ export default function RecentlyViewedStrip() {
         </button>
       </div>
       <div className="flex gap-3 overflow-x-auto pb-1">
-        {items.map((item) => (
-          <Link
-            key={item.id}
-            href={getAdPath(item)}
-            prefetch={false}
-            className="w-44 shrink-0 rounded-lg border border-gray-200 hover:border-brand-orange p-2 flex items-center gap-2.5 transition bg-gray-50/50 hover:bg-orange-50/30"
-          >
-            <img
-              src={item.image || "https://placehold.co/80x80?text=Ad"}
-              alt={item.title}
-              loading="lazy"
-              className="w-11 h-11 rounded-md object-cover shrink-0 bg-gray-100"
-            />
-            <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-bold text-gray-900 truncate">{item.title}</p>
-              <p className="text-[11px] font-black text-brand-orange">
-                ₦{Number(item.price || 0).toLocaleString("en-NG")}
-              </p>
-            </div>
-          </Link>
-        ))}
+        {items.map((item) => {
+          const href = getAdPath(item);
+          const prefetch = () => {
+            if (href && href !== "/") router.prefetch(href);
+          };
+          return (
+            <Link
+              key={item.id}
+              href={href}
+              prefetch={false}
+              onMouseEnter={prefetch}
+              onPointerDown={prefetch}
+              onTouchStart={prefetch}
+              onClick={() => saveAdPreview(item)}
+              className="w-44 shrink-0 rounded-lg border border-gray-200 hover:border-brand-orange p-2 flex items-center gap-2.5 transition bg-gray-50/50 hover:bg-orange-50/30"
+            >
+              <img
+                src={item.image || "https://placehold.co/80x80?text=Ad"}
+                alt={item.title}
+                loading="lazy"
+                className="w-11 h-11 rounded-md object-cover shrink-0 bg-gray-100"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-bold text-gray-900 truncate">{item.title}</p>
+                <p className="text-[11px] font-black text-brand-orange">
+                  ₦{Number(item.price || 0).toLocaleString("en-NG")}
+                </p>
+              </div>
+            </Link>
+          );
+        })}
       </div>
     </section>
   );

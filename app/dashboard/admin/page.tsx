@@ -7,6 +7,7 @@ import SiteCmsPanel from '../../components/admin/SiteCmsPanel';
 import AuditLogPanel from '../../components/admin/AuditLogPanel';
 import MediaLibraryPanel from '../../components/admin/MediaLibraryPanel';
 import MediaLibraryModal from '../../components/admin/MediaLibraryModal';
+import FeaturedAdsPanel from '../../components/admin/FeaturedAdsPanel';
 import { AdminAccessInfo, canPerm, getRoleBadgeMeta } from '../../lib/adminRbac';
 import { getAdPath } from '../../lib/adUrl';
 import {
@@ -56,6 +57,8 @@ import {
   Ban,
   UserCheck,
   Image as ImageIcon,
+  Star,
+  RotateCcw,
 } from 'lucide-react';
 
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
@@ -81,7 +84,7 @@ export default function AdminDashboardPage() {
   const [adminAccess, setAdminAccess] = useState<AdminAccessInfo | null>(null);
   const [categoryMediaPickerId, setCategoryMediaPickerId] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<
-    'moderation' | 'cms' | 'media' | 'users' | 'trust' | 'chat-quotes' | 'intelligence' | 'reviews' | 'categories' | 'blog' | 'messages' | 'requests' | 'newsletter' | 'branding' | 'feedback' | 'audit'
+    'moderation' | 'featured' | 'cms' | 'media' | 'users' | 'trust' | 'chat-quotes' | 'intelligence' | 'reviews' | 'categories' | 'blog' | 'messages' | 'requests' | 'newsletter' | 'branding' | 'feedback' | 'audit'
   >('moderation');
   const [adminBuyerRequests, setAdminBuyerRequests] = useState<any[]>([]);
   const [adminChatQuotes, setAdminChatQuotes] = useState<any[]>([]);
@@ -151,6 +154,7 @@ export default function AdminDashboardPage() {
     publishedPosts: 0,
     unreadMessages: 0,
     openReports: 0,
+    featuredAdsCount: 0,
   });
 
   // Moderation State
@@ -344,7 +348,7 @@ export default function AdminDashboardPage() {
       const tabParam = sp.get('tab');
       if (
         tabParam &&
-        ['moderation', 'cms', 'media', 'users', 'trust', 'chat-quotes', 'intelligence', 'reviews', 'categories', 'blog', 'messages', 'requests', 'newsletter', 'branding', 'feedback', 'audit'].includes(tabParam)
+        ['moderation', 'featured', 'cms', 'media', 'users', 'trust', 'chat-quotes', 'intelligence', 'reviews', 'categories', 'blog', 'messages', 'requests', 'newsletter', 'branding', 'feedback', 'audit'].includes(tabParam)
       ) {
         setActiveTab(tabParam as any);
       }
@@ -634,9 +638,13 @@ export default function AdminDashboardPage() {
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ is_pinned: !cat.is_pinned }),
       });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        notify(!cat.is_pinned ? `"${cat.name}" pinned to top of Popular Categories` : `Unpinned "${cat.name}"`);
-        loadAdminData('categories');
+        notify(!cat.is_pinned ? `"${cat.name}" pinned to top of Categories` : `Unpinned "${cat.name}"`);
+        if (Array.isArray(data.categories)) setCategories(data.categories);
+        else loadAdminData('categories');
+      } else {
+        notify(data.error || 'Could not update pin status');
       }
     } catch {}
   };
@@ -645,24 +653,68 @@ export default function AdminDashboardPage() {
     const targetIdx = index + dir;
     if (targetIdx < 0 || targetIdx >= categories.length) return;
     const current = categories[index];
-    const swapWith = categories[targetIdx];
-    const curOrder = Number(current.display_order || index + 1);
-    const swapOrder = Number(swapWith.display_order || targetIdx + 1);
     try {
-      await Promise.all([
-        fetch(`${API_URL}/admin/categories/${current.id}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-          body: JSON.stringify({ display_order: swapOrder === curOrder ? targetIdx + 1 : swapOrder }),
+      const res = await fetch(`${API_URL}/admin/categories/reorder`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({
+          categoryId: current.id,
+          direction: dir === -1 ? 'up' : 'down',
         }),
-        fetch(`${API_URL}/admin/categories/${swapWith.id}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-          body: JSON.stringify({ display_order: curOrder === swapOrder ? index + 1 : curOrder }),
-        }),
-      ]);
-      notify('Category order updated');
-      loadAdminData('categories');
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        notify(data.message || 'Category order updated');
+        if (Array.isArray(data.categories)) setCategories(data.categories);
+        else loadAdminData('categories');
+      } else {
+        notify(data.error || 'Could not reorder category');
+      }
+    } catch {}
+  };
+
+  const handleClearCategoryManualSlot = async (cat: any) => {
+    try {
+      const res = await fetch(`${API_URL}/admin/categories/${cat.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({ manual_order: null }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        notify(`"${cat.name}" returned to live auto-popularity sorting`);
+        if (Array.isArray(data.categories)) setCategories(data.categories);
+        else loadAdminData('categories');
+      } else {
+        notify(data.error || 'Could not reset category slot');
+      }
+    } catch {}
+  };
+
+  const handleResetAllCategoryOrder = async (clearPins = false) => {
+    if (
+      !confirm(
+        clearPins
+          ? 'Reset ALL categories (including pinned ones) back to live auto-popularity sorting?'
+          : 'Reset all manually moved categories back to live auto-popularity sorting (keeping pinned categories at top)?'
+      )
+    ) {
+      return;
+    }
+    try {
+      const res = await fetch(`${API_URL}/admin/categories/reset-order`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({ clearPins }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        notify(data.message || 'Categories reset to live popularity order');
+        if (Array.isArray(data.categories)) setCategories(data.categories);
+        else loadAdminData('categories');
+      } else {
+        notify(data.error || 'Could not reset category order');
+      }
     } catch {}
   };
 
@@ -944,6 +996,17 @@ export default function AdminDashboardPage() {
               valueColor: 'text-gray-900',
               activeBg: 'bg-brand-orange text-white border-brand-orange',
               icon: <Package className="w-4 h-4" />,
+            },
+            {
+              key: 'featured' as const,
+              perm: 'featured.manage',
+              label: 'Featured Ads',
+              value: stats.featuredAdsCount || 0,
+              sub: 'Homepage strip & priority',
+              subAlert: false,
+              valueColor: 'text-amber-600',
+              activeBg: 'bg-amber-500 text-white border-amber-500',
+              icon: <Star className="w-4 h-4" />,
             },
             {
               key: 'cms' as const,
@@ -1931,24 +1994,48 @@ export default function AdminDashboardPage() {
 
           {/* 4-Level Category Tree List */}
           <div className="bg-white rounded-2xl border border-gray-200 shadow-sm divide-y divide-gray-100">
-            <div className="p-5 border-b border-gray-100">
-              <h2 className="font-bold text-gray-900 text-base">
-                4-Level Category Hierarchy (Category → Subcategory → Sub-sub → 4th Level)
-              </h2>
-              <p className="text-xs text-gray-500 mt-0.5">
-                Expand any category to add or remove subcategories down to 4 levels deep.
-              </p>
+            <div className="p-5 border-b border-gray-100 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-bold text-gray-900 text-base">
+                  4-Level Category Hierarchy (Auto-Popularity + Super Admin Overrides)
+                </h2>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  The homepage sidebar sorts categories by live popularity by default. Super Admins can pin or manually move categories up/down.
+                </p>
+              </div>
+              {canPerm(adminAccess, 'categories.pin') && (
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => void handleResetAllCategoryOrder(false)}
+                    className="px-3 py-1.5 rounded-lg bg-gray-100 hover:bg-orange-50 text-gray-700 hover:text-brand-orange border border-gray-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" /> Reset Manual Positions
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleResetAllCategoryOrder(true)}
+                    className="px-3 py-1.5 rounded-lg bg-white hover:bg-red-50 text-gray-600 hover:text-red-600 border border-gray-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition"
+                  >
+                    Reset All + Unpin
+                  </button>
+                </div>
+              )}
             </div>
 
             {categories.map((cat, catIdx) => {
               const isExpanded = !!expandedCatIds[cat.id];
               const tree: any[] = Array.isArray(cat.category_tree) ? cat.category_tree : [];
+              const canPinOrOrder = canPerm(adminAccess, 'categories.pin');
 
               return (
                 <div key={cat.id} className="p-4">
                   {/* Level 1 Row */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="text-[10px] font-black text-gray-400 w-5 text-center shrink-0">
+                        #{catIdx + 1}
+                      </span>
                       {cat.thumbnail_url && (
                         <img
                           src={cat.thumbnail_url}
@@ -1980,39 +2067,62 @@ export default function AdminDashboardPage() {
                             Pinned
                           </span>
                         )}
+                        {cat.is_manual_order ? (
+                          <span className="text-[9px] font-black uppercase bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-full">
+                            Manual #{cat.manual_order}
+                          </span>
+                        ) : (
+                          <span className="text-[9px] font-bold uppercase bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded-full">
+                            Auto
+                          </span>
+                        )}
                       </button>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={catIdx === 0}
-                        onClick={() => handleMoveCategoryOrder(catIdx, -1)}
-                        title="Move up in sidebar"
-                        className="p-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg disabled:opacity-40 cursor-pointer"
-                      >
-                        <ArrowUp className="w-3 h-3" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={catIdx === categories.length - 1}
-                        onClick={() => handleMoveCategoryOrder(catIdx, 1)}
-                        title="Move down in sidebar"
-                        className="p-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg disabled:opacity-40 cursor-pointer"
-                      >
-                        <ArrowDown className="w-3 h-3" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleTogglePinCategory(cat)}
-                        className={`px-2 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 border cursor-pointer ${
-                          cat.is_pinned
-                            ? "bg-emerald-600 text-white border-emerald-600"
-                            : "bg-white hover:bg-emerald-50 text-gray-700 border-gray-200"
-                        }`}
-                      >
-                        <Pin className="w-3 h-3" /> {cat.is_pinned ? "Pinned" : "Pin"}
-                      </button>
+                      {canPinOrOrder && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={catIdx === 0}
+                            onClick={() => handleMoveCategoryOrder(catIdx, -1)}
+                            title="Move up in sidebar (Super Admin)"
+                            className="p-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg disabled:opacity-40 cursor-pointer"
+                          >
+                            <ArrowUp className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={catIdx === categories.length - 1}
+                            onClick={() => handleMoveCategoryOrder(catIdx, 1)}
+                            title="Move down in sidebar (Super Admin)"
+                            className="p-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg disabled:opacity-40 cursor-pointer"
+                          >
+                            <ArrowDown className="w-3 h-3" />
+                          </button>
+                          {cat.is_manual_order && (
+                            <button
+                              type="button"
+                              onClick={() => void handleClearCategoryManualSlot(cat)}
+                              title="Return this category to automatic popularity sorting"
+                              className="px-2 py-1 rounded-lg text-[10px] font-bold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <RotateCcw className="w-2.5 h-2.5" /> Auto
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleTogglePinCategory(cat)}
+                            className={`px-2 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 border cursor-pointer ${
+                              cat.is_pinned
+                                ? "bg-emerald-600 text-white border-emerald-600"
+                                : "bg-white hover:bg-emerald-50 text-gray-700 border-gray-200"
+                            }`}
+                          >
+                            <Pin className="w-3 h-3" /> {cat.is_pinned ? "Pinned" : "Pin"}
+                          </button>
+                        </>
+                      )}
                       <label className="px-2 py-1 bg-white hover:bg-gray-100 text-gray-700 border border-gray-200 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer">
                         <Upload className="w-3 h-3" /> Photo
                         <input
@@ -3406,6 +3516,18 @@ export default function AdminDashboardPage() {
             </div>
           )}
         </div>
+      )}
+
+      {/* TAB: FEATURED ADS CURATION & PRIORITY LABELS (TIER 1 SUPER ADMIN ONLY) */}
+      {activeTab === 'featured' && canPerm(adminAccess, 'featured.manage') && (
+        <FeaturedAdsPanel
+          apiUrl={API_URL}
+          getAuthHeaders={getAuthHeaders}
+          notify={notify}
+          onCountChange={(count) =>
+            setStats((prev) => ({ ...prev, featuredAdsCount: count }))
+          }
+        />
       )}
 
       {/* TAB: FULL SITE CMS STUDIO */}

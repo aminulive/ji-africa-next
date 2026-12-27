@@ -1,6 +1,8 @@
 "use client";
 import { getAdPath } from '../lib/adUrl';
+import { saveAdPreview } from '../lib/adPreviewCache';
 import { recordRecentlyViewedAd } from "./RecentlyViewedStrip";
+import { getPriorityBadgeClasses } from "./FeaturedAdsStrip";
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
@@ -122,6 +124,7 @@ export default function ProductCard({ ad }: { ad: any }) {
   };
 
   const handleCardClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    saveAdPreview(ad);
     recordRecentlyViewedAd(ad);
     if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
       setIsOpening(true);
@@ -153,6 +156,8 @@ export default function ProductCard({ ad }: { ad: any }) {
         href={adHref}
         prefetch={false}
         onMouseEnter={handleIntentPrefetch}
+        onPointerDown={handleIntentPrefetch}
+        onFocus={handleIntentPrefetch}
         onTouchStart={handleIntentPrefetch}
         onClick={handleCardClick}
         className="flex flex-col h-full cursor-pointer"
@@ -170,10 +175,21 @@ export default function ProductCard({ ad }: { ad: any }) {
               <Loader2 className="w-5 h-5 animate-spin text-brand-orange" />
             </span>
           )}
-          {ad.is_vip && (
-            <span className="absolute top-1.5 left-1.5 bg-amber-400 text-gray-950 font-black text-[9px] uppercase px-1.5 py-0.5 rounded shadow-sm z-10">
-              {ad.vip_type}
+          {ad.featured_priority_label ? (
+            <span
+              className={`absolute top-1.5 left-1.5 font-black text-[9px] uppercase px-1.5 py-0.5 rounded shadow-sm z-10 ${getPriorityBadgeClasses(
+                ad.featured_priority_label,
+                ad.featured_priority_rank
+              )}`}
+            >
+              {ad.featured_priority_label}
             </span>
+          ) : (
+            ad.is_vip && (
+              <span className="absolute top-1.5 left-1.5 bg-amber-400 text-gray-950 font-black text-[9px] uppercase px-1.5 py-0.5 rounded shadow-sm z-10">
+                {ad.vip_type}
+              </span>
+            )
           )}
           {ad.ji_trust_enabled && (
             <span className="absolute bottom-1.5 left-1.5 inline-flex items-center gap-0.5 bg-emerald-950/85 backdrop-blur-xs text-emerald-200 border border-emerald-400/40 text-[9px] font-black uppercase px-1.5 py-0.5 rounded shadow-sm z-10">
