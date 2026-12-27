@@ -15,6 +15,7 @@ import {
   X,
   SlidersHorizontal,
   Search,
+  ChevronLeft,
   ChevronRight,
   ChevronDown,
   ArrowLeft,
@@ -32,6 +33,7 @@ import { CategoryIcon } from '../lib/categoryIcons';
 import { getCategoryVisualMeta } from '../lib/categoryThumbs';
 import { getCategorySpecConfig } from '../lib/categorySpecs';
 import { recordSearchBehavior, saveUserLocation } from '../utils/activity';
+import { useSiteCms } from './SiteCmsProvider';
 
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
 
@@ -155,6 +157,16 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
       modelFilter.trim()
   );
 
+  const { cms } = useSiteCms();
+  const popularScrollRef = useRef<HTMLDivElement | null>(null);
+
+  const scrollPopularCategories = (dir: 'left' | 'right') => {
+    const el = popularScrollRef.current;
+    if (!el) return;
+    const step = Math.max(240, Math.round(el.clientWidth * 0.72));
+    el.scrollBy({ left: dir === 'right' ? step : -step, behavior: 'smooth' });
+  };
+
   const sortedCategories = useMemo(() => {
     return [...initialCategories]
       .sort((a, b) => (Number(a.display_order) || 99) - (Number(b.display_order) || 99))
@@ -163,6 +175,16 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
         tree: buildCategoryTree(cat),
       }));
   }, [initialCategories]);
+
+  const popularCategories = useMemo(() => {
+    return [...sortedCategories].sort((a, b) => {
+      const scoreDiff = Number(b.popularity_score || 0) - Number(a.popularity_score || 0);
+      if (scoreDiff !== 0) return scoreDiff;
+      const countDiff = Number(b.ad_count || 0) - Number(a.ad_count || 0);
+      if (countDiff !== 0) return countDiff;
+      return (Number(a.display_order) || 99) - (Number(b.display_order) || 99);
+    });
+  }, [sortedCategories]);
 
   // Active Category Tree Nodes across Levels 1 -> 2 -> 3 -> 4
   const activeCatObj = useMemo(
@@ -645,7 +667,7 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
                           className={`w-7 h-7 rounded-lg ${visual.accentBg} overflow-hidden shrink-0 border border-gray-200/80 dark:border-neutral-700 flex items-center justify-center shadow-2xs`}
                         >
                           <img
-                            src={visual.image}
+                            src={c.thumbnail_url || visual.image}
                             alt={c.name}
                             loading="lazy"
                             className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
@@ -766,40 +788,80 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
       {/* Main Feed Column */}
       <div className="flex-1 min-w-0">
         <HeroBanner />
-        <RecentlyViewedStrip />
+        {cms.homepageSections.showRecentlyViewed && <RecentlyViewedStrip />}
 
-        {/* Visual Popular Categories Strip (Edge-to-Edge Photo Cards) */}
-        {selectedCategory === 'all' && !searchQuery && sortedCategories.length > 0 && (
-          <div className="mb-3.5">
-            <div className="flex items-center justify-between mb-1.5">
-              <h2 className="text-[11px] font-black uppercase tracking-wider text-gray-600 dark:text-neutral-300">
-                Browse Popular Categories
-              </h2>
-              <span className="text-[10.5px] font-semibold text-gray-400 hidden sm:inline">
-                Tap any category to filter instantly
-              </span>
+        {/* Dynamic Popularity-Ranked Scrollable Categories Carousel */}
+        {cms.homepageSections.showPopularCategories &&
+          selectedCategory === 'all' &&
+          !searchQuery &&
+          popularCategories.length > 0 && (
+          <div className="mb-4">
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <div className="min-w-0">
+                <h2 className="text-[11px] font-black uppercase tracking-wider text-gray-600 dark:text-neutral-300">
+                  {cms.homepageSections.popularCategoriesHeading || 'Browse Popular Categories'}
+                </h2>
+                <span className="text-[10px] font-medium text-gray-400 hidden sm:inline">
+                  {cms.homepageSections.popularCategoriesSubtitle ||
+                    'Ranked by live marketplace demand • Scroll to explore'}
+                </span>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => scrollPopularCategories('left')}
+                  aria-label="Scroll popular categories left"
+                  className="w-6 h-6 rounded-full bg-white dark:bg-neutral-900 border border-gray-200 dark:border-neutral-700 hover:border-brand-orange hover:text-brand-orange text-gray-600 dark:text-neutral-300 flex items-center justify-center shadow-2xs transition cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => scrollPopularCategories('right')}
+                  aria-label="Scroll popular categories right"
+                  className="w-6 h-6 rounded-full bg-white dark:bg-neutral-900 border border-gray-200 dark:border-neutral-700 hover:border-brand-orange hover:text-brand-orange text-gray-600 dark:text-neutral-300 flex items-center justify-center shadow-2xs transition cursor-pointer"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
-            <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 gap-1.5">
-              {sortedCategories.slice(0, 8).map((c: any) => {
+
+            <div
+              ref={popularScrollRef}
+              className="flex items-stretch gap-2 overflow-x-auto scroll-smooth snap-x snap-mandatory pb-1.5 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
+            >
+              {popularCategories.map((c: any) => {
                 const visual = getCategoryVisualMeta(c.name);
+                const thumbSrc = c.thumbnail_url || visual.image;
+                const adCount = Number(c.ad_count || 0);
                 return (
                   <button
                     key={c.id}
                     type="button"
                     onClick={() => router.push(getCategoryPath(c))}
-                    className="group bg-white dark:bg-neutral-900 hover:bg-orange-50/70 dark:hover:bg-neutral-800 border border-gray-200 dark:border-neutral-800 hover:border-brand-orange rounded-lg p-0 overflow-hidden flex flex-col items-stretch text-center shadow-2xs transition"
+                    className="snap-start shrink-0 w-[96px] sm:w-[106px] group bg-white dark:bg-neutral-900 hover:bg-orange-50/70 dark:hover:bg-neutral-800 border border-gray-200 dark:border-neutral-800 hover:border-brand-orange rounded-lg p-0 overflow-hidden flex flex-col items-stretch text-center shadow-2xs transition cursor-pointer"
                   >
-                    <div className="w-full aspect-[5/4] overflow-hidden bg-gray-100">
+                    <div className="relative w-full aspect-[5/4] overflow-hidden bg-gray-100">
                       <img
-                        src={visual.image}
+                        src={thumbSrc}
                         alt={c.name}
                         loading="lazy"
                         className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
                       />
+                      {c.is_pinned && (
+                        <span className="absolute top-1 left-1 bg-brand-orange text-white text-[8px] font-black uppercase px-1.5 py-0.5 rounded shadow-xs">
+                          Hot
+                        </span>
+                      )}
                     </div>
-                    <span className="px-1 py-1 text-[10px] font-extrabold text-gray-800 dark:text-neutral-200 group-hover:text-brand-orange line-clamp-1 leading-tight">
-                      {c.name.split(',')[0].split('&')[0].trim()}
-                    </span>
+                    <div className="px-1.5 py-1.5 flex flex-col items-center">
+                      <span className="text-[10.5px] font-extrabold text-gray-800 dark:text-neutral-200 group-hover:text-brand-orange line-clamp-1 leading-tight w-full">
+                        {c.name.split(',')[0].split('&')[0].trim()}
+                      </span>
+                      <span className="text-[9.5px] font-semibold text-gray-400 dark:text-neutral-500 leading-tight mt-0.5">
+                        {adCount > 0 ? `${adCount} ${adCount === 1 ? 'ad' : 'ads'}` : 'Explore'}
+                      </span>
+                    </div>
                   </button>
                 );
               })}
@@ -869,7 +931,7 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
                     }`}
                   >
                     <img
-                      src={visual.image}
+                      src={c.thumbnail_url || visual.image}
                       alt={c.name}
                       loading="lazy"
                       className="w-full h-full object-cover"
@@ -1285,8 +1347,10 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
         {/* Location-Aware Deals Near You + Personalized Recommended Section */}
         {!hasActiveFilters && (
           <>
-            <NearbyDealsStrip onChangeLocation={() => setShowLocationModal(true)} />
-            <RecommendedForYouStrip />
+            {cms.homepageSections.showNearbyDeals && (
+              <NearbyDealsStrip onChangeLocation={() => setShowLocationModal(true)} />
+            )}
+            {cms.homepageSections.showRecommended && <RecommendedForYouStrip />}
           </>
         )}
 
@@ -1706,27 +1770,29 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
         )}
 
         {/* Buyer Request Discovery CTA */}
-        <div className="mt-8 bg-gradient-to-r from-orange-50 via-amber-50/70 to-orange-50 border border-orange-200 rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-2xs">
-          <div className="space-y-1">
-            <span className="inline-block text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-brand-orange text-white">
-              Verified Merchant Sourcing
-            </span>
-            <h3 className="text-base sm:text-lg font-black text-gray-900">
-              Didn&apos;t find what you&apos;re looking for?
-            </h3>
-            <p className="text-xs text-gray-600 max-w-xl leading-relaxed">
-              Submit a specific <strong>Buyer Request</strong> for All of Nigeria, your State, or your exact LGA — verified merchants with stock will reach out to you directly.
-            </p>
+        {cms.homepageSections.showBuyerRequestCta && (
+          <div className="mt-8 bg-gradient-to-r from-orange-50 via-amber-50/70 to-orange-50 border border-orange-200 rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-2xs">
+            <div className="space-y-1">
+              <span className="inline-block text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-brand-orange text-white">
+                {cms.homepageSections.buyerRequestBadge}
+              </span>
+              <h3 className="text-base sm:text-lg font-black text-gray-900">
+                {cms.homepageSections.buyerRequestHeading}
+              </h3>
+              <p className="text-xs text-gray-600 max-w-xl leading-relaxed">
+                {cms.homepageSections.buyerRequestBody}
+              </p>
+            </div>
+            <div className="flex items-center gap-2.5 shrink-0">
+              <Link
+                href={searchQuery ? `/request?q=${encodeURIComponent(searchQuery)}` : "/request"}
+                className="px-5 py-3 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black transition shadow-sm whitespace-nowrap"
+              >
+                {cms.homepageSections.buyerRequestCtaLabel}
+              </Link>
+            </div>
           </div>
-          <div className="flex items-center gap-2.5 shrink-0">
-            <Link
-              href={searchQuery ? `/request?q=${encodeURIComponent(searchQuery)}` : "/request"}
-              className="px-5 py-3 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black transition shadow-sm whitespace-nowrap"
-            >
-              Submit a Buyer Request
-            </Link>
-          </div>
-        </div>
+        )}
       </div>
 
       <LocationModal

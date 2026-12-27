@@ -13,6 +13,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import BrandLogo from './BrandLogo';
+import { useSiteCms } from './SiteCmsProvider';
 
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
 
@@ -31,9 +32,22 @@ const AFRICAN_MARKETS = [
 ];
 
 export default function Footer() {
+  const { cms } = useSiteCms();
   const [email, setEmail] = useState('');
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [feedback, setFeedback] = useState('');
+
+  const customPagesFor = (col: 'about' | 'support' | 'tools' | 'hot_links') =>
+    (cms.customFooterPages || []).filter((p) => p.footer_column === col);
+
+  const socialEntries = [
+    { key: 'instagram', label: 'Instagram', url: cms.footer.socialLinks?.instagram },
+    { key: 'facebook', label: 'Facebook', url: cms.footer.socialLinks?.facebook },
+    { key: 'twitter', label: 'X / Twitter', url: cms.footer.socialLinks?.twitter },
+    { key: 'tiktok', label: 'TikTok', url: cms.footer.socialLinks?.tiktok },
+    { key: 'youtube', label: 'YouTube', url: cms.footer.socialLinks?.youtube },
+    { key: 'whatsapp', label: 'WhatsApp', url: cms.footer.socialLinks?.whatsapp },
+  ].filter((item) => Boolean(item.url));
 
   const openFeedbackSurvey = () => {
     if (typeof window !== 'undefined') {
@@ -72,6 +86,7 @@ export default function Footer() {
   return (
     <footer className="relative mt-10 sm:mt-12 text-gray-300">
       {/* Panoramic Nigerian & Pan-African Skyline Rising Seamless Into Page Body */}
+      {cms.footer.showSkyline && (
       <div
         className="w-full overflow-hidden pointer-events-none select-none leading-none -mb-px"
         aria-hidden="true"
@@ -191,6 +206,7 @@ export default function Footer() {
           </g>
         </svg>
       </div>
+      )}
 
       {/* Main Footer Surface */}
       <div className="bg-[#111827] dark:bg-[#141417]">
@@ -211,16 +227,16 @@ export default function Footer() {
                 <BrandLogo placement="footer" surface="dark" />
               </Link>
               <p className="text-xs sm:text-sm text-gray-300 mb-4 leading-relaxed max-w-md">
-                Nigeria&apos;s simplest, fastest classifieds &amp; escrow marketplace. Buy and sell verified items directly via WhatsApp or JI Trust protection.
+                {cms.footer.tagline}
               </p>
 
               {/* Weekly Hot Deals Email Capture */}
               <div className="mb-3 max-w-md bg-gray-800/75 border border-gray-700/80 rounded-2xl p-3.5">
                 <p className="text-xs font-black text-white flex items-center gap-1.5 mb-1">
-                  <Mail className="w-3.5 h-3.5 text-brand-orange" /> Get Weekly Hot Deals &amp; Price Drops
+                  <Mail className="w-3.5 h-3.5 text-brand-orange" /> {cms.footer.newsletterTitle}
                 </p>
                 <p className="text-[11px] text-gray-400 mb-2.5">
-                  Join verified Nigerian buyers &amp; sellers receiving Friday deal alerts.
+                  {cms.footer.newsletterSubtitle}
                 </p>
                 <form onSubmit={handleSubscribe} className="flex gap-2">
                   <input
@@ -271,7 +287,7 @@ export default function Footer() {
                 </button>
               </div>
 
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
                 <Link
                   href="/about"
                   aria-label="About ji.africa"
@@ -293,6 +309,17 @@ export default function Footer() {
                 >
                   <MessageCircle className="w-4 h-4" />
                 </Link>
+                {socialEntries.map((s) => (
+                  <a
+                    key={s.key}
+                    href={s.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-2.5 py-1.5 rounded-full bg-gray-800/90 border border-gray-700/80 text-[11px] font-bold text-gray-200 hover:bg-brand-orange hover:border-brand-orange hover:text-white transition"
+                  >
+                    {s.label}
+                  </a>
+                ))}
               </div>
             </div>
 
@@ -327,6 +354,13 @@ export default function Footer() {
                     Privacy Policy
                   </Link>
                 </li>
+                {customPagesFor('about').map((cp) => (
+                  <li key={cp.slug}>
+                    <Link href={`/p/${cp.slug}`} className="hover:text-brand-orange transition">
+                      {cp.title}
+                    </Link>
+                  </li>
+                ))}
               </ul>
             </div>
 
@@ -361,6 +395,13 @@ export default function Footer() {
                     <span>JI Trust Escrow</span>
                   </Link>
                 </li>
+                {customPagesFor('support').map((cp) => (
+                  <li key={cp.slug}>
+                    <Link href={`/p/${cp.slug}`} className="hover:text-brand-orange transition">
+                      {cp.title}
+                    </Link>
+                  </li>
+                ))}
               </ul>
             </div>
 
@@ -396,6 +437,13 @@ export default function Footer() {
                     Messages &amp; Quotes
                   </Link>
                 </li>
+                {customPagesFor('tools').map((cp) => (
+                  <li key={cp.slug}>
+                    <Link href={`/p/${cp.slug}`} className="hover:text-brand-orange transition">
+                      {cp.title}
+                    </Link>
+                  </li>
+                ))}
               </ul>
             </div>
 
@@ -435,11 +483,19 @@ export default function Footer() {
                     Property &amp; Houses
                   </Link>
                 </li>
+                {customPagesFor('hot_links').map((cp) => (
+                  <li key={cp.slug}>
+                    <Link href={`/p/${cp.slug}`} className="hover:text-brand-orange transition">
+                      {cp.title}
+                    </Link>
+                  </li>
+                ))}
               </ul>
             </div>
           </div>
 
           {/* Pan-African Flag Medallion Strip (Inspired by classic African marketplace presence) */}
+          {cms.footer.showFlags && (
           <div className="mt-9 pt-6 border-t border-gray-800/90 flex flex-col items-center gap-3">
             <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5">
               {AFRICAN_MARKETS.map((market) => (
@@ -460,12 +516,13 @@ export default function Footer() {
               Live across all 36 Nigerian States &amp; FCT (774 LGAs) • Expanding across Africa
             </p>
           </div>
+          )}
 
           {/* Bottom Legal & Brand Strip */}
           <div className="mt-6 pt-5 border-t border-gray-800/80 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-gray-400">
-            <p>&copy; 2026 JI AFRICA LIMITED. Built for Nigeria &amp; Africa. 🇳🇬</p>
+            <p>{cms.footer.copyrightText}</p>
             <p className="text-gray-300 font-medium">
-              Lightweight • Ultra-Fast • WhatsApp Direct • JI Trust Escrow
+              {cms.footer.bottomTagline}
             </p>
           </div>
         </div>

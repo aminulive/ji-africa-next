@@ -367,7 +367,7 @@ function NavbarContent() {
       : `https://ji-africa-backend.onrender.com${user.profile_image}`
     : null;
 
-  const adminRoles = ['super_admin', 'admin', 'country_manager'];
+  const adminRoles = ['super_admin', 'admin', 'moderator', 'country_manager'];
   const isAdmin = user && adminRoles.includes(user.role);
 
   return (

@@ -90,5 +90,25 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
   } catch {}
 
-  return [...staticRoutes, ...categoryRoutes, ...blogRoutes, ...adRoutes];
+  let cmsCustomRoutes: MetadataRoute.Sitemap = [];
+  try {
+    const res = await fetch(`${API_URL}/cms/pages`, {
+      next: { revalidate: 3600, tags: ['site-cms'] },
+    });
+    if (res.ok) {
+      const pages = await res.json();
+      if (Array.isArray(pages)) {
+        cmsCustomRoutes = pages
+          .filter((p: any) => p && !p.is_system && String(p.slug || '').trim())
+          .map((p: any) => ({
+            url: `${SITE_URL}/p/${String(p.slug).trim()}`,
+            lastModified: toValidDate(p.updated_at),
+            changeFrequency: 'monthly' as const,
+            priority: 0.72,
+          }));
+      }
+    }
+  } catch {}
+
+  return [...staticRoutes, ...cmsCustomRoutes, ...categoryRoutes, ...blogRoutes, ...adRoutes];
 }

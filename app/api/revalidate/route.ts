@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { NextRequest, NextResponse } from 'next/server';
 
-const ALLOWED_STATIC_TAGS = new Set(['blog', 'site-branding', 'ads']);
+const ALLOWED_STATIC_TAGS = new Set(['blog', 'site-branding', 'site-cms', 'categories', 'ads']);
 const SAFE_PATH_RE = /^\/[a-zA-Z0-9/_.-]*$/;
 const SAFE_SLUG_RE = /^[a-zA-Z0-9_-]+$/;
 
@@ -70,7 +70,32 @@ export async function POST(req: NextRequest) {
   };
 
   const wantsBranding = scope === 'branding' || rawTags.includes('site-branding');
+  const wantsCms = scope === 'cms' || rawTags.includes('site-cms') || rawTags.includes('categories');
   const wantsAd = scope === 'ad' || scope === 'ads' || rawTags.includes('ads');
+
+  if (wantsCms) {
+    revalidateTag('site-cms', { expire: 0 });
+    revalidated.push('tag:site-cms');
+
+    revalidateTag('categories', { expire: 0 });
+    revalidated.push('tag:categories');
+
+    revalidatePath('/', 'layout');
+    revalidated.push('layout:/');
+
+    revalidatePagePath('/');
+    revalidatePagePath('/about');
+    revalidatePagePath('/terms');
+    revalidatePagePath('/privacy');
+    revalidatePagePath('/contact');
+    revalidatePath('/p/[slug]', 'page');
+    revalidated.push('/p/[slug]');
+    revalidatePagePath('/sitemap.xml');
+
+    for (const p of rawPaths) {
+      revalidatePagePath(p);
+    }
+  }
 
   if (wantsBranding) {
     revalidateTag('site-branding', { expire: 0 });
@@ -137,8 +162,8 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // Keep existing blog revalidation behavior unless this is strictly a branding or ad call
-  if (scope !== 'branding' && scope !== 'ad' && scope !== 'ads') {
+  // Keep existing blog revalidation behavior unless this is strictly a branding, cms, or ad call
+  if (scope !== 'branding' && scope !== 'cms' && scope !== 'ad' && scope !== 'ads') {
     revalidatePagePath('/');
     revalidatePagePath('/blog');
 

@@ -1,38 +1,35 @@
-export default function TermsPage() {
-  return (
-    <div className="max-w-3xl mx-auto pb-16 space-y-6">
-      <div className="bg-white p-8 rounded-2xl border border-gray-200 shadow-sm space-y-5">
-        <h1 className="text-3xl font-black text-gray-900">Terms of Service &amp; Safety Guidelines</h1>
-        <p className="text-xs text-gray-400 font-semibold">Last Updated: November 2026 • JI AFRICA LIMITED</p>
+import type { Metadata } from "next";
+import CmsPageRenderer from "../components/CmsPageRenderer";
+import { CmsPageRecord } from "../lib/cms";
+import { getCachedCmsPage } from "../lib/cmsServer";
 
-        <section className="space-y-2 text-sm text-gray-700 leading-relaxed">
-          <h2 className="font-black text-gray-900 text-base">1. Marketplace Role</h2>
-          <p>
-            ji.africa operates as an online classifieds and storefront venue enabling buyers and sellers in Nigeria to discover goods and services. Transactions are negotiated and settled directly between buyers and sellers.
-          </p>
-        </section>
+const FALLBACK_TERMS: CmsPageRecord = {
+  slug: "terms",
+  title: "Terms of Service & Safety Guidelines",
+  badge: "Last Updated: December 2026 • JI AFRICA LIMITED",
+  subtitle: "Marketplace rules, prohibited items, and buyer safety guidelines.",
+  content: `<h2>1. Marketplace Role</h2>
+<p>ji.africa operates as an online classifieds and storefront venue enabling buyers and sellers in Nigeria to discover goods and services. Transactions are negotiated and settled directly between buyers and sellers, or via optional JI Trust Escrow protection.</p>
+<h2>2. Prohibited Listings</h2>
+<p>Users must not list stolen goods, weapons, firearms, ammunition, illicit narcotics, counterfeit currency, adult/escort services, or fraudulent financial schemes. Listings containing prohibited terms are automatically flagged and held for moderation.</p>
+<h2>3. Buyer Safety Rules</h2>
+<p>Always meet sellers in secure, public daylight locations. Inspect items thoroughly before releasing cash or bank transfers, or use JI Trust Escrow when buying remotely.</p>
+<h2>4. VIP Boost Promotions</h2>
+<p>Paid VIP promotions enhance listing placement for the purchased duration and are non-refundable once activated on a live listing.</p>`,
+  status: "published",
+  is_system: true,
+  footer_column: "about",
+};
 
-        <section className="space-y-2 text-sm text-gray-700 leading-relaxed">
-          <h2 className="font-black text-gray-900 text-base">2. Prohibited Listings</h2>
-          <p>
-            Users must not list stolen goods, weapons, firearms, ammunition, illicit narcotics, counterfeit currency, adult/escort services, or fraudulent financial schemes. Listings containing prohibited terms are automatically flagged and removed.
-          </p>
-        </section>
+export async function generateMetadata(): Promise<Metadata> {
+  const page = (await getCachedCmsPage("terms")) || FALLBACK_TERMS;
+  return {
+    title: page.seo_title || `${page.title} — ji.africa`,
+    description: page.seo_description || page.subtitle || undefined,
+  };
+}
 
-        <section className="space-y-2 text-sm text-gray-700 leading-relaxed">
-          <h2 className="font-black text-gray-900 text-base">3. Buyer Safety Rules</h2>
-          <p>
-            Always meet sellers in secure, public daylight locations (such as shopping malls, bank premises, or police-monitored hubs). Inspect items thoroughly before releasing cash or bank transfers. Never pay advance delivery fees to unverified strangers.
-          </p>
-        </section>
-
-        <section className="space-y-2 text-sm text-gray-700 leading-relaxed">
-          <h2 className="font-black text-gray-900 text-base">4. VIP Boost Promotions</h2>
-          <p>
-            Paid VIP promotions (Urgent, Top, and Homepage Spotlight) enhance listing placement for the purchased duration (7, 14, or 30 days) and are non-refundable once activated on a live listing.
-          </p>
-        </section>
-      </div>
-    </div>
-  );
+export default async function TermsPage() {
+  const page = (await getCachedCmsPage("terms")) || FALLBACK_TERMS;
+  return <CmsPageRenderer page={page} variant="document" />;
 }

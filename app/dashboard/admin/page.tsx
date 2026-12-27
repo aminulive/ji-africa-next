@@ -3,6 +3,9 @@
 import RichBlogEditor from '../../components/RichBlogEditor';
 import BrandingSettingsPanel from '../../components/admin/BrandingSettingsPanel';
 import FeedbackSurveysPanel from '../../components/admin/FeedbackSurveysPanel';
+import SiteCmsPanel from '../../components/admin/SiteCmsPanel';
+import AuditLogPanel from '../../components/admin/AuditLogPanel';
+import { AdminAccessInfo, canPerm, getRoleBadgeMeta } from '../../lib/adminRbac';
 import { getAdPath } from '../../lib/adUrl';
 import {
   useState,
@@ -42,6 +45,14 @@ import {
   ArrowRight,
   Palette,
   MessageCircle,
+  LayoutTemplate,
+  Shield,
+  Pin,
+  Upload,
+  ArrowUp,
+  ArrowDown,
+  Ban,
+  UserCheck,
 } from 'lucide-react';
 
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
@@ -64,8 +75,9 @@ function getAdThumb(ad: any) {
 
 export default function AdminDashboardPage() {
   const router = useRouter();
+  const [adminAccess, setAdminAccess] = useState<AdminAccessInfo | null>(null);
   const [activeTab, setActiveTab] = useState<
-    'moderation' | 'users' | 'trust' | 'chat-quotes' | 'intelligence' | 'reviews' | 'categories' | 'blog' | 'messages' | 'requests' | 'newsletter' | 'branding' | 'feedback'
+    'moderation' | 'cms' | 'users' | 'trust' | 'chat-quotes' | 'intelligence' | 'reviews' | 'categories' | 'blog' | 'messages' | 'requests' | 'newsletter' | 'branding' | 'feedback' | 'audit'
   >('moderation');
   const [adminBuyerRequests, setAdminBuyerRequests] = useState<any[]>([]);
   const [adminChatQuotes, setAdminChatQuotes] = useState<any[]>([]);
@@ -145,7 +157,7 @@ export default function AdminDashboardPage() {
   // Users & KYC State
   const [users, setUsers] = useState<any[]>([]);
   const [userSearch, setUserSearch] = useState("");
-  const [kycFilter, setKycFilter] = useState<"all" | "pending" | "verified">("all");
+  const [kycFilter, setKycFilter] = useState<"all" | "pending" | "verified" | "staff" | "suspended">("all");
   const [reviewUser, setReviewUser] = useState<any>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [reviewActionLoading, setReviewActionLoading] = useState(false);
@@ -197,7 +209,7 @@ export default function AdminDashboardPage() {
     campaignSegmentRef.current = campaignSegment;
   }, [campaignSegment]);
 
-  const loadAdminData = useCallback(async () => {
+  const loadAdminData = useCallback(async (targetTab?: string) => {
     const token = localStorage.getItem('ji_token');
     const rawUser = localStorage.getItem('ji_user');
     if (!token || !rawUser) {
@@ -207,7 +219,7 @@ export default function AdminDashboardPage() {
 
     try {
       const parsedUser = JSON.parse(rawUser);
-      if (!['admin', 'super_admin'].includes(parsedUser.role)) {
+      if (!['super_admin', 'admin', 'moderator', 'country_manager'].includes(parsedUser.role)) {
         router.push('/dashboard/seller');
         return;
       }
@@ -218,78 +230,109 @@ export default function AdminDashboardPage() {
 
     try {
       const headers = getAuthHeaders();
-      const [statsRes, adsRes, usersRes, catsRes, blogRes, msgRes, revRes, trustRes, reqRes, newsRes, chatQuotesRes, intelRes, feedbackRes] = await Promise.all([
+
+      // 1. Always verify live DB-backed tier & permissions + overview stats
+      const [meRes, statsRes] = await Promise.all([
+        fetch(`${API_URL}/admin/me`, { headers }),
         fetch(`${API_URL}/admin/stats`, { headers }),
-        fetch(`${API_URL}/admin/ads?status=${adFilter}`, { headers }),
-        fetch(`${API_URL}/admin/users?search=${encodeURIComponent(userSearch)}`, { headers }),
-        fetch(`${API_URL}/admin/categories`, { headers }),
-        fetch(`${API_URL}/admin/blog`, { headers }),
-        fetch(`${API_URL}/admin/messages`, { headers }),
-        fetch(`${API_URL}/admin/reviews`, { headers }),
-        fetch(`${API_URL}/admin/trust`, { headers }),
-        fetch(`${API_URL}/buyer-requests/admin/all`, { headers }),
-        fetch(`${API_URL}/newsletter/admin/overview`, { headers }),
-        fetch(`${API_URL}/chat/admin/quotes`, { headers }),
-        fetch(`${API_URL}/admin/intelligence`, { headers }),
-        fetch(`${API_URL}/feedback/admin`, { headers }).catch(() => null),
       ]);
 
+      if (meRes.status === 401 || meRes.status === 403) {
+        router.push('/dashboard/seller');
+        return;
+      }
+
+      let currentAccess: AdminAccessInfo | null = null;
+      if (meRes.ok) {
+        currentAccess = (await meRes.json()) as AdminAccessInfo;
+        setAdminAccess(currentAccess);
+      }
       if (statsRes.ok) setStats(await statsRes.json());
-      if (adsRes.ok) {
-        const d = await adsRes.json();
-        setAds(d.ads || []);
-        setReports(d.reports || []);
-      }
-      if (usersRes.ok) setUsers(await usersRes.json());
-      if (catsRes.ok) setCategories(await catsRes.json());
-      if (blogRes.ok) setPosts(await blogRes.json());
-      if (msgRes.ok) setMessages(await msgRes.json());
-      if (revRes?.ok) setAdminReviews(await revRes.json());
-      if (trustRes?.ok) {
-        const tJson = await trustRes.json();
-        setTrustOrders(tJson.orders || []);
-        setTrustSellers(tJson.enrolledSellers || []);
-      }
-      if (reqRes?.ok) {
-        const rJson = await reqRes.json();
-        setAdminBuyerRequests(rJson.requests || []);
-      }
-      if (intelRes?.ok) {
-        const intelJson = await intelRes.json();
-        setMarketIntel(intelJson || {});
-      }
-      if (chatQuotesRes?.ok) {
-        const cqJson = await chatQuotesRes.json();
-        setAdminChatQuotes(cqJson.quotes || []);
-      }
-      if (feedbackRes?.ok) {
-        const fbJson = await feedbackRes.json().catch(() => ({}));
-        const s = fbJson.summary || {};
-        setFeedbackSummary({
-          total: Number(s.total || 0),
-          newCount: Number(s.newCount || 0),
-        });
-      }
-      if (newsRes?.ok) {
-        const nJson = await newsRes.json();
-        const subs = nJson.subscribers || [];
-        const deals = nJson.hotDeals || [];
-        setNewsletterData({
-          stats: nJson.stats || { totalActive: 0, fromSignup: 0, fromFooter: 0, verifiedSellers: 0 },
-          subscribers: subs,
-          campaigns: nJson.campaigns || [],
-          hotDeals: deals,
-          availableAds: nJson.availableAds || deals,
-        });
-        setSelectedCampaignDeals((prev) => (prev.length > 0 ? prev : deals));
-        setEditableRecipients(computeSegmentEmails(subs, campaignSegmentRef.current));
+
+      const tabToFetch = targetTab || activeTab;
+      const can = (perm: string) => canPerm(currentAccess, perm);
+
+      // 2. Lazy per-tab loading — only fetch data needed for the active tab (cuts initial load from 13 calls -> 3)
+      if (tabToFetch === 'moderation' && can('ads.moderate')) {
+        const adsRes = await fetch(`${API_URL}/admin/ads?status=${adFilter}`, { headers });
+        if (adsRes.ok) {
+          const d = await adsRes.json();
+          setAds(d.ads || []);
+          setReports(d.reports || []);
+        }
+      } else if (tabToFetch === 'users' && can('users.view')) {
+        const usersRes = await fetch(`${API_URL}/admin/users?search=${encodeURIComponent(userSearch)}`, { headers });
+        if (usersRes.ok) setUsers(await usersRes.json());
+      } else if (tabToFetch === 'categories' && can('categories.view')) {
+        const catsRes = await fetch(`${API_URL}/admin/categories`, { headers });
+        if (catsRes.ok) setCategories(await catsRes.json());
+      } else if (tabToFetch === 'blog' && can('blog.view')) {
+        const blogRes = await fetch(`${API_URL}/admin/blog`, { headers });
+        if (blogRes.ok) setPosts(await blogRes.json());
+      } else if (tabToFetch === 'messages' && can('messages.view')) {
+        const msgRes = await fetch(`${API_URL}/admin/messages`, { headers });
+        if (msgRes.ok) setMessages(await msgRes.json());
+      } else if (tabToFetch === 'reviews' && can('reviews.moderate')) {
+        const revRes = await fetch(`${API_URL}/admin/reviews`, { headers });
+        if (revRes.ok) setAdminReviews(await revRes.json());
+      } else if (tabToFetch === 'trust' && can('trust.view')) {
+        const trustRes = await fetch(`${API_URL}/admin/trust`, { headers });
+        if (trustRes.ok) {
+          const tJson = await trustRes.json();
+          setTrustOrders(tJson.orders || []);
+          setTrustSellers(tJson.enrolledSellers || []);
+        }
+      } else if (tabToFetch === 'requests' && can('requests.view')) {
+        const reqRes = await fetch(`${API_URL}/buyer-requests/admin/all`, { headers });
+        if (reqRes.ok) {
+          const rJson = await reqRes.json();
+          setAdminBuyerRequests(rJson.requests || []);
+        }
+      } else if (tabToFetch === 'intelligence' && can('intelligence.view')) {
+        const intelRes = await fetch(`${API_URL}/admin/intelligence`, { headers });
+        if (intelRes.ok) {
+          const intelJson = await intelRes.json();
+          setMarketIntel(intelJson || {});
+        }
+      } else if (tabToFetch === 'chat-quotes' && can('chat.quotes_audit')) {
+        const chatQuotesRes = await fetch(`${API_URL}/chat/admin/quotes`, { headers });
+        if (chatQuotesRes.ok) {
+          const cqJson = await chatQuotesRes.json();
+          setAdminChatQuotes(cqJson.quotes || []);
+        }
+      } else if (tabToFetch === 'feedback' && can('feedback.view')) {
+        const feedbackRes = await fetch(`${API_URL}/feedback/admin`, { headers }).catch(() => null);
+        if (feedbackRes?.ok) {
+          const fbJson = await feedbackRes.json().catch(() => ({}));
+          const s = fbJson.summary || {};
+          setFeedbackSummary({
+            total: Number(s.total || 0),
+            newCount: Number(s.newCount || 0),
+          });
+        }
+      } else if (tabToFetch === 'newsletter' && can('newsletter.view')) {
+        const newsRes = await fetch(`${API_URL}/newsletter/admin/overview`, { headers });
+        if (newsRes.ok) {
+          const nJson = await newsRes.json();
+          const subs = nJson.subscribers || [];
+          const deals = nJson.hotDeals || [];
+          setNewsletterData({
+            stats: nJson.stats || { totalActive: 0, fromSignup: 0, fromFooter: 0, verifiedSellers: 0 },
+            subscribers: subs,
+            campaigns: nJson.campaigns || [],
+            hotDeals: deals,
+            availableAds: nJson.availableAds || deals,
+          });
+          setSelectedCampaignDeals((prev) => (prev.length > 0 ? prev : deals));
+          setEditableRecipients(computeSegmentEmails(subs, campaignSegmentRef.current));
+        }
       }
     } catch (err) {
       console.error('Admin load error:', err);
     } finally {
       setLoading(false);
     }
-  }, [router, adFilter, userSearch, computeSegmentEmails, getAuthHeaders]);
+  }, [router, activeTab, adFilter, userSearch, computeSegmentEmails, getAuthHeaders]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -297,7 +340,7 @@ export default function AdminDashboardPage() {
       const tabParam = sp.get('tab');
       if (
         tabParam &&
-        ['moderation', 'users', 'trust', 'chat-quotes', 'intelligence', 'reviews', 'categories', 'blog', 'messages', 'requests', 'newsletter', 'branding', 'feedback'].includes(tabParam)
+        ['moderation', 'cms', 'users', 'trust', 'chat-quotes', 'intelligence', 'reviews', 'categories', 'blog', 'messages', 'requests', 'newsletter', 'branding', 'feedback', 'audit'].includes(tabParam)
       ) {
         setActiveTab(tabParam as any);
       }
@@ -546,9 +589,94 @@ export default function AdminDashboardPage() {
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ role }),
       });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         notify(`User role updated to ${role}`);
         loadAdminData();
+      } else {
+        notify(data.error || 'Could not update role');
+      }
+    } catch {}
+  };
+
+  const handleToggleSuspendUser = async (user: any) => {
+    const nextSuspended = !user.is_suspended;
+    let reason = '';
+    if (nextSuspended) {
+      const input = prompt(`Reason for suspending ${user.full_name || user.email}:`, 'Policy or trust review');
+      if (input === null) return;
+      reason = input.trim();
+    }
+    try {
+      const res = await fetch(`${API_URL}/admin/users/${user.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({ is_suspended: nextSuspended, suspended_reason: reason }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        notify(nextSuspended ? `${user.full_name} suspended` : `${user.full_name} reactivated`);
+        loadAdminData();
+      } else {
+        notify(data.error || 'Could not update suspension status');
+      }
+    } catch {}
+  };
+
+  const handleTogglePinCategory = async (cat: any) => {
+    try {
+      const res = await fetch(`${API_URL}/admin/categories/${cat.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({ is_pinned: !cat.is_pinned }),
+      });
+      if (res.ok) {
+        notify(!cat.is_pinned ? `"${cat.name}" pinned to top of Popular Categories` : `Unpinned "${cat.name}"`);
+        loadAdminData('categories');
+      }
+    } catch {}
+  };
+
+  const handleMoveCategoryOrder = async (index: number, dir: -1 | 1) => {
+    const targetIdx = index + dir;
+    if (targetIdx < 0 || targetIdx >= categories.length) return;
+    const current = categories[index];
+    const swapWith = categories[targetIdx];
+    const curOrder = Number(current.display_order || index + 1);
+    const swapOrder = Number(swapWith.display_order || targetIdx + 1);
+    try {
+      await Promise.all([
+        fetch(`${API_URL}/admin/categories/${current.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+          body: JSON.stringify({ display_order: swapOrder === curOrder ? targetIdx + 1 : swapOrder }),
+        }),
+        fetch(`${API_URL}/admin/categories/${swapWith.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+          body: JSON.stringify({ display_order: curOrder === swapOrder ? index + 1 : curOrder }),
+        }),
+      ]);
+      notify('Category order updated');
+      loadAdminData('categories');
+    } catch {}
+  };
+
+  const handleUploadCategoryThumb = async (catId: number, file: File) => {
+    try {
+      const fd = new FormData();
+      fd.append('image', file);
+      const res = await fetch(`${API_URL}/admin/categories/${catId}/thumbnail`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: fd,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        notify('Category photo updated & published!');
+        loadAdminData('categories');
+      } else {
+        notify(data.error || 'Could not upload category thumbnail');
       }
     } catch {}
   };
@@ -739,18 +867,27 @@ export default function AdminDashboardPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white p-6 rounded-2xl border border-gray-200 shadow-sm">
         <div>
-          <Link
-            href="/dashboard/seller"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-500 hover:text-brand-orange mb-2"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" /> Seller Dashboard
-          </Link>
+          <div className="flex flex-wrap items-center gap-2 mb-2">
+            <Link
+              href="/dashboard/seller"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-500 hover:text-brand-orange"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" /> Seller Dashboard
+            </Link>
+            {adminAccess && (
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border ${getRoleBadgeMeta(adminAccess.normalizedRole).className}`}
+              >
+                {getRoleBadgeMeta(adminAccess.normalizedRole).label}
+              </span>
+            )}
+          </div>
           <h1 className="text-2xl font-black text-gray-900 flex items-center gap-2">
             <ShieldCheck className="w-7 h-7 text-brand-orange" />
-            Super Admin Governance &amp; CMS
+            Admin Governance &amp; Full CMS
           </h1>
           <p className="text-xs text-gray-500 mt-0.5">
-            Moderate marketplace listings, verify seller KYC badges, manage 4-level categories, and publish SEO content.
+            3-tier role-based operations: moderate listings, verify seller KYC, edit site pages &amp; hero banners, and track audit activity.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -763,19 +900,22 @@ export default function AdminDashboardPage() {
         </div>
       </div>
 
-      {/* Unified Clickable Metric & Section Tiles */}
+      {/* Unified Clickable Metric & Section Tiles (Filtered by 3-Tier Admin Role) */}
       <div className="bg-white p-3 sm:p-4 rounded-2xl border border-gray-200 shadow-sm space-y-2.5">
         <div className="flex items-center justify-between px-1">
           <p className="text-[11px] font-black uppercase tracking-wider text-gray-500">
-            Command Overview — Tap any card to view items
+            Command Overview — Tap any card to open section
           </p>
-          <span className="text-[11px] font-bold text-gray-400">13 Sections</span>
+          <span className="text-[11px] font-bold text-gray-400">
+            {adminAccess ? `Tier ${adminAccess.tier} Access` : 'Loading access...'}
+          </span>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
           {[
             {
               key: 'moderation' as const,
+              perm: 'ads.moderate',
               label: 'Ad Moderation',
               value: stats.totalAds || ads.length,
               sub:
@@ -788,7 +928,19 @@ export default function AdminDashboardPage() {
               icon: <Package className="w-4 h-4" />,
             },
             {
+              key: 'cms' as const,
+              perm: 'cms.view',
+              label: 'Site CMS',
+              value: 'Studio',
+              sub: 'Hero, Pages & Footer',
+              subAlert: false,
+              valueColor: 'text-brand-orange',
+              activeBg: 'bg-brand-orange text-white border-brand-orange',
+              icon: <LayoutTemplate className="w-4 h-4" />,
+            },
+            {
               key: 'users' as const,
+              perm: 'users.view',
               label: 'Users & KYC',
               value: stats.totalUsers || users.length,
               sub: `${stats.verifiedSellers} verified sellers`,
@@ -799,6 +951,7 @@ export default function AdminDashboardPage() {
             },
             {
               key: 'trust' as const,
+              perm: 'trust.view',
               label: 'JI Trust Escrow',
               value: trustOrders.length,
               sub: 'Escrow orders',
@@ -809,6 +962,7 @@ export default function AdminDashboardPage() {
             },
             {
               key: 'requests' as const,
+              perm: 'requests.view',
               label: 'Buyer Requests',
               value: adminBuyerRequests.length,
               sub: 'Active buyer leads',
@@ -819,6 +973,7 @@ export default function AdminDashboardPage() {
             },
             {
               key: 'chat-quotes' as const,
+              perm: 'chat.quotes_audit',
               label: 'Chat Quotes',
               value: adminChatQuotes.length,
               sub: '3-way quote audit',
@@ -829,6 +984,7 @@ export default function AdminDashboardPage() {
             },
             {
               key: 'messages' as const,
+              perm: 'messages.view',
               label: 'Contact Inbox',
               value: stats.unreadMessages,
               sub: 'Unread messages',
@@ -839,6 +995,7 @@ export default function AdminDashboardPage() {
             },
             {
               key: 'feedback' as const,
+              perm: 'feedback.view',
               label: 'Feedback Surveys',
               value: feedbackSummary.total,
               sub:
@@ -852,9 +1009,10 @@ export default function AdminDashboardPage() {
             },
             {
               key: 'categories' as const,
+              perm: 'categories.view',
               label: 'Categories',
-              value: categories.length,
-              sub: '4-level taxonomy',
+              value: categories.length || 'Tree',
+              sub: 'Popularity & photos',
               subAlert: false,
               valueColor: 'text-brand-orange',
               activeBg: 'bg-brand-orange text-white border-brand-orange',
@@ -862,6 +1020,7 @@ export default function AdminDashboardPage() {
             },
             {
               key: 'newsletter' as const,
+              perm: 'newsletter.view',
               label: 'Newsletter',
               value: newsletterData.stats.totalActive,
               sub: 'Active subscribers',
@@ -872,6 +1031,7 @@ export default function AdminDashboardPage() {
             },
             {
               key: 'reviews' as const,
+              perm: 'reviews.moderate',
               label: 'Reviews',
               value: adminReviews.length,
               sub: 'Seller feedback',
@@ -882,8 +1042,9 @@ export default function AdminDashboardPage() {
             },
             {
               key: 'blog' as const,
+              perm: 'blog.view',
               label: 'Blog CMS',
-              value: posts.length,
+              value: stats.publishedPosts || posts.length,
               sub: 'SEO articles',
               subAlert: false,
               valueColor: 'text-gray-900',
@@ -892,6 +1053,7 @@ export default function AdminDashboardPage() {
             },
             {
               key: 'intelligence' as const,
+              perm: 'intelligence.view',
               label: 'Market Intel',
               value: 'Live',
               sub: 'Demand & searches',
@@ -902,6 +1064,7 @@ export default function AdminDashboardPage() {
             },
             {
               key: 'branding' as const,
+              perm: 'branding.manage',
               label: 'Site Branding',
               value: 'Logos',
               sub: 'Light, dark & favicon',
@@ -910,7 +1073,20 @@ export default function AdminDashboardPage() {
               activeBg: 'bg-brand-orange text-white border-brand-orange',
               icon: <Palette className="w-4 h-4" />,
             },
-          ].map((tile) => {
+            {
+              key: 'audit' as const,
+              perm: 'audit.view',
+              label: 'Audit Log',
+              value: 'Tier 1',
+              sub: 'Admin activity trail',
+              subAlert: false,
+              valueColor: 'text-purple-700',
+              activeBg: 'bg-purple-700 text-white border-purple-700',
+              icon: <Shield className="w-4 h-4" />,
+            },
+          ]
+            .filter((tile) => !adminAccess || canPerm(adminAccess, tile.perm))
+            .map((tile) => {
             const isActive = activeTab === tile.key;
             return (
               <button
@@ -1154,13 +1330,15 @@ export default function AdminDashboardPage() {
                       >
                         <XCircle className="w-3.5 h-3.5" /> Reject
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteAd(ad.id)}
-                        className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold flex items-center gap-1"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" /> Delete
-                      </button>
+                      {canPerm(adminAccess, 'ads.delete') && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteAd(ad.id)}
+                          className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold flex items-center gap-1"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Delete
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))
@@ -1181,18 +1359,22 @@ export default function AdminDashboardPage() {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex gap-1 bg-gray-100 p-1 rounded-lg">
-                {(["all", "pending", "verified"] as const).map((kf) => (
+              <div className="flex flex-wrap gap-1 bg-gray-100 p-1 rounded-lg">
+                {(["all", "pending", "verified", "staff", "suspended"] as const).map((kf) => (
                   <button
                     key={kf}
                     type="button"
                     onClick={() => setKycFilter(kf)}
-                    className={`px-2.5 py-1 rounded-md text-xs font-bold capitalize transition ${
+                    className={`px-2.5 py-1 rounded-md text-xs font-bold capitalize transition cursor-pointer ${
                       kycFilter === kf ? "bg-white text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"
                     }`}
                   >
                     {kf === "pending"
                       ? `Pending KYC (${users.filter((u) => u.kyc_status === "pending").length})`
+                      : kf === "staff"
+                      ? `Admin Team (${users.filter((u) => ['super_admin', 'admin', 'moderator', 'country_manager'].includes(u.role)).length})`
+                      : kf === "suspended"
+                      ? `Suspended (${users.filter((u) => u.is_suspended).length})`
                       : kf}
                   </button>
                 ))}
@@ -1227,16 +1409,26 @@ export default function AdminDashboardPage() {
                   .filter((u) => {
                     if (kycFilter === "pending") return u.kyc_status === "pending";
                     if (kycFilter === "verified") return Boolean(u.is_verified);
+                    if (kycFilter === "staff") {
+                      return ["super_admin", "admin", "moderator", "country_manager"].includes(u.role);
+                    }
+                    if (kycFilter === "suspended") return Boolean(u.is_suspended);
                     return true;
                   })
                   .map((u) => {
                     const docHref = resolveDocUrl(u.kyc_doc_url);
+                    const roleMeta = getRoleBadgeMeta(u.role);
                     return (
-                      <tr key={u.id} className="hover:bg-gray-50">
+                      <tr key={u.id} className={`hover:bg-gray-50 ${u.is_suspended ? "bg-red-50/40" : ""}`}>
                         <td className="py-3.5 px-4">
-                          <div className="font-bold text-gray-900 flex items-center gap-1.5">
+                          <div className="font-bold text-gray-900 flex items-center gap-1.5 flex-wrap">
                             {u.shop_name || u.full_name}
                             {u.is_verified && <BadgeCheck className="w-4 h-4 text-blue-500" />}
+                            {u.is_suspended && (
+                              <span className="px-1.5 py-0.5 bg-red-100 text-red-700 text-[9px] font-black uppercase rounded-full">
+                                Suspended
+                              </span>
+                            )}
                           </div>
                           <div className="text-[11px] text-gray-500">
                             {u.full_name} {u.username ? `(@${u.username})` : ""}
@@ -1248,15 +1440,24 @@ export default function AdminDashboardPage() {
                         </td>
                         <td className="py-3.5 px-4 font-bold text-gray-700">{u._count?.ads || 0}</td>
                         <td className="py-3.5 px-4">
-                          <select
-                            value={u.role}
-                            onChange={(e) => handleRoleChange(u.id, e.target.value)}
-                            className="px-2.5 py-1 border border-gray-200 rounded-md text-xs font-semibold bg-white"
-                          >
-                            <option value="user">user</option>
-                            <option value="admin">admin</option>
-                            <option value="super_admin">super_admin</option>
-                          </select>
+                          {canPerm(adminAccess, "users.roles") ? (
+                            <select
+                              value={u.role === "country_manager" ? "moderator" : u.role}
+                              onChange={(e) => handleRoleChange(u.id, e.target.value)}
+                              className="px-2.5 py-1 border border-gray-200 rounded-md text-xs font-semibold bg-white"
+                            >
+                              <option value="user">User (Standard)</option>
+                              <option value="moderator">Tier 3 • Moderator</option>
+                              <option value="admin">Tier 2 • Ops Admin</option>
+                              <option value="super_admin">Tier 1 • Super Admin</option>
+                            </select>
+                          ) : (
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${roleMeta.className}`}
+                            >
+                              {roleMeta.label}
+                            </span>
+                          )}
                         </td>
                         <td className="py-3.5 px-4 space-y-1">
                           <div>
@@ -1304,6 +1505,27 @@ export default function AdminDashboardPage() {
                           >
                             {u.is_verified ? "Revoke Badge" : "Verify Seller"}
                           </button>
+                          {canPerm(adminAccess, "users.suspend") && u.role !== "super_admin" && (
+                            <button
+                              type="button"
+                              onClick={() => handleToggleSuspendUser(u)}
+                              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer ${
+                                u.is_suspended
+                                  ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                                  : "bg-red-50 hover:bg-red-100 text-red-700 border border-red-200"
+                              }`}
+                            >
+                              {u.is_suspended ? (
+                                <>
+                                  <UserCheck className="w-3 h-3" /> Reactivate
+                                </>
+                              ) : (
+                                <>
+                                  <Ban className="w-3 h-3" /> Suspend
+                                </>
+                              )}
+                            </button>
+                          )}
                         </td>
                       </tr>
                     );
@@ -1689,7 +1911,7 @@ export default function AdminDashboardPage() {
               </p>
             </div>
 
-            {categories.map((cat) => {
+            {categories.map((cat, catIdx) => {
               const isExpanded = !!expandedCatIds[cat.id];
               const tree: any[] = Array.isArray(cat.category_tree) ? cat.category_tree : [];
 
@@ -1697,25 +1919,83 @@ export default function AdminDashboardPage() {
                 <div key={cat.id} className="p-4">
                   {/* Level 1 Row */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setExpandedCatIds((prev) => ({ ...prev, [cat.id]: !prev[cat.id] }))
-                      }
-                      className="flex items-center gap-2 text-left font-black text-sm text-gray-900 hover:text-brand-orange"
-                    >
-                      {isExpanded ? (
-                        <ChevronDown className="w-4 h-4 text-brand-orange" />
-                      ) : (
-                        <ChevronRight className="w-4 h-4 text-gray-400" />
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {cat.thumbnail_url && (
+                        <img
+                          src={cat.thumbnail_url}
+                          alt={cat.name}
+                          className="w-9 h-9 rounded-lg object-cover border border-gray-200 shrink-0"
+                        />
                       )}
-                      <span>{cat.name}</span>
-                      <span className="text-[10px] font-bold bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">
-                        {tree.length} subcategories
-                      </span>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedCatIds((prev) => ({ ...prev, [cat.id]: !prev[cat.id] }))
+                        }
+                        className="flex flex-wrap items-center gap-2 text-left font-black text-sm text-gray-900 hover:text-brand-orange cursor-pointer"
+                      >
+                        {isExpanded ? (
+                          <ChevronDown className="w-4 h-4 text-brand-orange" />
+                        ) : (
+                          <ChevronRight className="w-4 h-4 text-gray-400" />
+                        )}
+                        <span>{cat.name}</span>
+                        <span className="text-[10px] font-bold bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">
+                          {tree.length} sub
+                        </span>
+                        <span className="text-[10px] font-bold bg-orange-50 text-brand-orange border border-orange-200/80 px-2 py-0.5 rounded-full">
+                          {Number(cat.ad_count || 0)} ads • {Number(cat.total_views || 0)} views • score {Number(cat.popularity_score || 0)}
+                        </span>
+                        {cat.is_pinned && (
+                          <span className="text-[9px] font-black uppercase bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full">
+                            Pinned
+                          </span>
+                        )}
+                      </button>
+                    </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={catIdx === 0}
+                        onClick={() => handleMoveCategoryOrder(catIdx, -1)}
+                        title="Move up in sidebar"
+                        className="p-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg disabled:opacity-40 cursor-pointer"
+                      >
+                        <ArrowUp className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={catIdx === categories.length - 1}
+                        onClick={() => handleMoveCategoryOrder(catIdx, 1)}
+                        title="Move down in sidebar"
+                        className="p-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg disabled:opacity-40 cursor-pointer"
+                      >
+                        <ArrowDown className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleTogglePinCategory(cat)}
+                        className={`px-2 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 border cursor-pointer ${
+                          cat.is_pinned
+                            ? "bg-emerald-600 text-white border-emerald-600"
+                            : "bg-white hover:bg-emerald-50 text-gray-700 border-gray-200"
+                        }`}
+                      >
+                        <Pin className="w-3 h-3" /> {cat.is_pinned ? "Pinned" : "Pin"}
+                      </button>
+                      <label className="px-2 py-1 bg-white hover:bg-gray-100 text-gray-700 border border-gray-200 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer">
+                        <Upload className="w-3 h-3" /> Photo
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) void handleUploadCategoryThumb(cat.id, f);
+                          }}
+                        />
+                      </label>
                       <button
                         type="button"
                         onClick={() => {
@@ -1727,17 +2007,19 @@ export default function AdminDashboardPage() {
                           });
                           setNewNodeName('');
                         }}
-                        className="px-2.5 py-1 bg-orange-50 hover:bg-orange-100 text-brand-orange border border-orange-200 rounded-lg text-[11px] font-bold flex items-center gap-1"
+                        className="px-2.5 py-1 bg-orange-50 hover:bg-orange-100 text-brand-orange border border-orange-200 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                       >
                         <Plus className="w-3 h-3" /> Add Subcategory
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteMainCategory(cat)}
-                        className="px-2.5 py-1 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-lg text-[11px] font-bold flex items-center gap-1"
-                      >
-                        <Trash2 className="w-3 h-3" /> Delete
-                      </button>
+                      {canPerm(adminAccess, "categories.delete") && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteMainCategory(cat)}
+                          className="px-2.5 py-1 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" /> Delete
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -3088,6 +3370,22 @@ export default function AdminDashboardPage() {
             </div>
           )}
         </div>
+      )}
+
+      {/* TAB: FULL SITE CMS STUDIO */}
+      {activeTab === 'cms' && canPerm(adminAccess, 'cms.view') && (
+        <SiteCmsPanel
+          apiUrl={API_URL}
+          getAuthHeaders={getAuthHeaders}
+          notify={notify}
+          canDelete={canPerm(adminAccess, 'cms.delete')}
+          canMaintenance={canPerm(adminAccess, 'cms.maintenance')}
+        />
+      )}
+
+      {/* TAB: ADMIN ACTIVITY AUDIT LOG (TIER 1 SUPER ADMIN ONLY) */}
+      {activeTab === 'audit' && canPerm(adminAccess, 'audit.view') && (
+        <AuditLogPanel apiUrl={API_URL} getAuthHeaders={getAuthHeaders} />
       )}
 
       {/* TAB 5: CONTACT INBOX */}
