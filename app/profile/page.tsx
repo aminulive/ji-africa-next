@@ -881,18 +881,44 @@ export default function ProfilePage() {
           <h3 className="font-bold text-gray-900 flex items-center gap-2">
             🛡️ JI Trust Escrow Protection &amp; Payout Bank Account
           </h3>
-          <label className="inline-flex items-center gap-2 text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg cursor-pointer">
-            <input
-              type="checkbox"
-              checked={jiTrustEnrolled}
-              onChange={(e) => setJiTrustEnrolled(e.target.checked)}
-              className="w-4 h-4 accent-emerald-600"
-            />
-            <span>Accept JI Trust Escrow on My Shop</span>
-          </label>
+          {(() => {
+            const isVerifiedSeller = Boolean(
+              user?.is_verified ||
+                kycInfo?.is_verified ||
+                kycInfo?.kyc_status === 'verified' ||
+                ['admin', 'super_admin'].includes(String(user?.role || '').toLowerCase())
+            );
+            const isRevoked = String(kycInfo?.kyc_status || '').toLowerCase() === 'revoked';
+            return (
+              <label
+                className={`inline-flex items-center gap-2 text-xs font-bold px-3 py-1.5 rounded-lg border ${
+                  isRevoked
+                    ? 'text-red-700 bg-red-50 border-red-200 cursor-not-allowed opacity-80'
+                    : isVerifiedSeller
+                    ? 'text-emerald-800 bg-emerald-50 border-emerald-200 cursor-pointer'
+                    : 'text-gray-500 bg-gray-100 border-gray-200 cursor-not-allowed'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  disabled={!isVerifiedSeller || isRevoked}
+                  checked={isVerifiedSeller && !isRevoked && jiTrustEnrolled}
+                  onChange={(e) => setJiTrustEnrolled(e.target.checked)}
+                  className="w-4 h-4 accent-emerald-600 disabled:opacity-50"
+                />
+                <span>
+                  {isRevoked
+                    ? 'JI Trust Revoked by Admin'
+                    : isVerifiedSeller
+                    ? 'Accept JI Trust Escrow on My Shop'
+                    : 'Complete Seller KYC Above to Unlock JI Trust'}
+                </span>
+              </label>
+            );
+          })()}
         </div>
         <p className="text-xs text-gray-500 -mt-3">
-          Where ji.africa settles your funds after a buyer confirms receipt or the 72-hour JI Trust inspection period elapses.
+          Verified Sellers can enable JI Trust Escrow so buyers pay safely through ji.africa and funds settle directly to your 10-digit Nigerian bank account after delivery confirmation.
         </p>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>

@@ -433,8 +433,9 @@ function formatArticleHtml(raw: string): string {
   const text = String(raw || "").trim();
   if (!text) return "";
   const sanitized = text
-    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "")
-    .replace(/\son\w+\s*=\s*(["']).*?\1/gi, "");
+    .replace(/<(script|style|iframe|object|embed|form|input|button|textarea|meta|link)\b[\s\S]*?(?:<\/\1>|\/?>)/gi, "")
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/(href|src)\s*=\s*(["'])\s*(?:javascript|vbscript|data\s*:\s*text\/html):[\s\S]*?\2/gi, '$1="#"');
   const hasHtml = /<(h2|h3|p|div|ul|ol|blockquote|figure|img|a)\b/i.test(sanitized);
   if (hasHtml) return sanitized;
   return sanitized

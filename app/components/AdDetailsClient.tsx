@@ -764,6 +764,25 @@ export default function AdDetailsClient({
         </div>
       )}
 
+      {/* Pending Moderation / Rejected Banner (Visible only to Ad Owner or Admin) */}
+      {['Flagged', 'Pending', 'Pending Review', 'Rejected'].includes(String(ad.status || '')) && (
+        <div className="mb-4 p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 flex items-start gap-2.5 text-xs">
+          <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div>
+            <p className="font-black">
+              {ad.status === 'Rejected'
+                ? 'Listing Rejected by Moderation — Hidden from Public'
+                : 'Listing Pending Admin Approval — Hidden from Public'}
+            </p>
+            <p className="text-amber-800 mt-0.5">
+              {ad.moderation_reason
+                ? ad.moderation_reason
+                : 'This advert is only visible to you and administrators until approved.'}
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Breadcrumbs */}
       <div className="text-[11px] text-gray-500 font-semibold mb-4 flex flex-wrap items-center gap-1.5">
         <Link href="/" className="hover:text-brand-orange">
@@ -2087,6 +2106,50 @@ export default function AdDetailsClient({
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+      {/* MOBILE STICKY BOTTOM BUYER CTA BAR (Boosts mobile conversion without scrolling) */}
+      {!isOwner && !isUnavailable && !['Flagged', 'Pending', 'Pending Review', 'Rejected'].includes(String(ad.status || '')) && (
+        <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-neutral-950/95 backdrop-blur-md border-t border-gray-200 dark:border-neutral-800 px-3 py-2.5 shadow-[0_-4px_20px_rgba(0,0,0,0.08)]">
+          <div className="max-w-lg mx-auto flex items-center gap-2">
+            <div className="min-w-0 pr-1">
+              <p className="text-[10px] font-bold uppercase text-gray-500 leading-none">Price</p>
+              <p className="text-sm font-black text-brand-orange truncate leading-tight mt-0.5">
+                {formatNaira(ad.price)}
+              </p>
+            </div>
+            {ad.ji_trust_enabled ? (
+              <button
+                type="button"
+                onClick={openTrustCheckout}
+                className="flex-1 py-2.5 px-3 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-sm"
+              >
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                <span>JI Trust</span>
+              </button>
+            ) : (
+              formattedPhone && (
+                <a
+                  href={`tel:${formattedPhone}`}
+                  className="flex-1 py-2.5 px-3 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-sm"
+                >
+                  <Phone className="w-3.5 h-3.5 shrink-0" />
+                  <span>Call</span>
+                </a>
+              )
+            )}
+            {formattedPhone && (
+              <a
+                href={whatsappLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex-1 py-2.5 px-3 bg-[#25D366] hover:bg-[#128C7E] text-white rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-sm"
+              >
+                <MessageCircle className="w-4 h-4 shrink-0" />
+                <span>WhatsApp</span>
+              </a>
+            )}
           </div>
         </div>
       )}

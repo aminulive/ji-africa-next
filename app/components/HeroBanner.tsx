@@ -63,11 +63,11 @@ export default function HeroBanner() {
         </div>
       </div>
 
-      {/* 4 Visual Quick-Action Shortcut Cards (Hidden on Mobile) */}
-      <div className="hidden md:grid md:grid-cols-4 gap-2.5 mb-4">
+      {/* 4 Visual Quick-Action Shortcut Cards (Horizontal Strip on Mobile, 4-Column Grid on Desktop) */}
+      <div className="flex md:grid md:grid-cols-4 gap-2 sm:gap-2.5 mb-4 overflow-x-auto pb-1 md:pb-0 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
         <Link
           href="/sell"
-          className="group bg-white dark:bg-neutral-900 hover:bg-orange-50/70 dark:hover:bg-neutral-800 border border-gray-200 dark:border-neutral-800 hover:border-brand-orange rounded-xl p-2.5 flex items-center gap-2.5 shadow-2xs transition"
+          className="min-w-[148px] md:min-w-0 shrink-0 group bg-white dark:bg-neutral-900 hover:bg-orange-50/70 dark:hover:bg-neutral-800 border border-gray-200 dark:border-neutral-800 hover:border-brand-orange rounded-xl p-2.5 flex items-center gap-2.5 shadow-2xs transition"
         >
           <div className="w-9 h-9 rounded-lg bg-orange-100 text-brand-orange flex items-center justify-center shrink-0 group-hover:scale-105 transition">
             <PlusCircle className="w-5 h-5" />
@@ -80,7 +80,7 @@ export default function HeroBanner() {
 
         <Link
           href="/request"
-          className="group bg-white dark:bg-neutral-900 hover:bg-amber-50/70 dark:hover:bg-neutral-800 border border-gray-200 dark:border-neutral-800 hover:border-amber-500 rounded-xl p-2.5 flex items-center gap-2.5 shadow-2xs transition"
+          className="min-w-[148px] md:min-w-0 shrink-0 group bg-white dark:bg-neutral-900 hover:bg-amber-50/70 dark:hover:bg-neutral-800 border border-gray-200 dark:border-neutral-800 hover:border-amber-500 rounded-xl p-2.5 flex items-center gap-2.5 shadow-2xs transition"
         >
           <div className="w-9 h-9 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 group-hover:scale-105 transition">
             <Megaphone className="w-5 h-5" />
@@ -93,7 +93,7 @@ export default function HeroBanner() {
 
         <Link
           href="/flyer"
-          className="group bg-white dark:bg-neutral-900 hover:bg-emerald-50/70 dark:hover:bg-neutral-800 border border-gray-200 dark:border-neutral-800 hover:border-emerald-500 rounded-xl p-2.5 flex items-center gap-2.5 shadow-2xs transition"
+          className="min-w-[158px] md:min-w-0 shrink-0 group bg-white dark:bg-neutral-900 hover:bg-emerald-50/70 dark:hover:bg-neutral-800 border border-gray-200 dark:border-neutral-800 hover:border-emerald-500 rounded-xl p-2.5 flex items-center gap-2.5 shadow-2xs transition"
         >
           <div className="w-9 h-9 rounded-lg bg-[#25D366]/15 text-[#128C7E] flex items-center justify-center shrink-0 group-hover:scale-105 transition">
             <Sparkles className="w-5 h-5" />
@@ -107,7 +107,7 @@ export default function HeroBanner() {
         <button
           type="button"
           onClick={() => setShowTrustExplainer(true)}
-          className="group text-left bg-white dark:bg-neutral-900 hover:bg-emerald-50/70 dark:hover:bg-neutral-800 border border-gray-200 dark:border-neutral-800 hover:border-emerald-600 rounded-xl p-2.5 flex items-center gap-2.5 shadow-2xs transition cursor-pointer"
+          className="min-w-[158px] md:min-w-0 shrink-0 group text-left bg-white dark:bg-neutral-900 hover:bg-emerald-50/70 dark:hover:bg-neutral-800 border border-gray-200 dark:border-neutral-800 hover:border-emerald-600 rounded-xl p-2.5 flex items-center gap-2.5 shadow-2xs transition cursor-pointer"
         >
           <div className="w-9 h-9 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 group-hover:scale-105 transition">
             <ShieldCheck className="w-5 h-5" />

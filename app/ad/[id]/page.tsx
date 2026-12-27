@@ -194,7 +194,75 @@ async function AdLoader({ params }: { params: Promise<{ id: string }> }) {
     permanentRedirect(canonicalPath);
   }
 
-  return <AdDetailsClient ad={ad} similarAds={similarAds} />;
+  const canonicalUrl = getAdUrl(ad);
+  const primaryImage = resolvePrimaryImage(ad.image);
+  const isAvailable = ad.status === "Available";
+  const schemaCondition =
+    String(ad.condition || "").toLowerCase().includes("new")
+      ? "https://schema.org/NewCondition"
+      : "https://schema.org/UsedCondition";
+
+  const productJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: ad.title,
+    description: String(ad.description || `${ad.title} available on ji.africa`).slice(0, 500),
+    image: [primaryImage],
+    brand: ad.brand ? { "@type": "Brand", name: ad.brand } : undefined,
+    category: [ad.category_name, ad.subcategory].filter(Boolean).join(" > ") || undefined,
+    offers: {
+      "@type": "Offer",
+      url: canonicalUrl,
+      priceCurrency: "NGN",
+      price: Number(ad.price || 0),
+      itemCondition: schemaCondition,
+      availability: isAvailable
+        ? "https://schema.org/InStock"
+        : "https://schema.org/OutOfStock",
+      seller: {
+        "@type": "Organization",
+        name: ad.seller_shop_name || ad.seller_name || "ji.africa Seller",
+      },
+    },
+  };
+
+  const breadcrumbJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: "https://www.ji.africa" },
+      ...(ad.category_name
+        ? [
+            {
+              "@type": "ListItem",
+              position: 2,
+              name: ad.category_name,
+              item: `https://www.ji.africa/?category=${ad.category_id}`,
+            },
+          ]
+        : []),
+      {
+        "@type": "ListItem",
+        position: ad.category_name ? 3 : 2,
+        name: ad.title,
+        item: canonicalUrl,
+      },
+    ],
+  };
+
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+      />
+      <AdDetailsClient ad={ad} similarAds={similarAds} />
+    </>
+  );
 }
 
 export default function AdDetailsPage({

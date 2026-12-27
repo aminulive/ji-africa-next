@@ -90,6 +90,7 @@ function SellFormContent() {
   const [smartCaption, setSmartCaption] = useState('');
   const [smartParsedNote, setSmartParsedNote] = useState('');
   const [isAdminUser, setIsAdminUser] = useState(false);
+  const [missingPhone, setMissingPhone] = useState(false);
   const [customSlug, setCustomSlug] = useState('');
 
   const handleSmartCaptionAutoFill = (overrideText?: string) => {
@@ -247,6 +248,7 @@ function SellFormContent() {
     try {
       const u = JSON.parse(localStorage.getItem('ji_user') || '{}');
       setIsAdminUser(['admin', 'super_admin'].includes(String(u?.role || '').toLowerCase()));
+      setMissingPhone(!String(u?.phone || '').trim());
     } catch {}
 
     async function initData() {
@@ -451,13 +453,85 @@ function SellFormContent() {
     setActiveRegionForLga(null);
   };
 
-  // --- IMAGE PREVIEW & REORDER HANDLERS ---
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // --- IMAGE COMPRESSION, PREVIEW & REORDER HANDLERS ---
+  const compressImageFile = async (file: File): Promise<File> => {
+    if (
+      typeof window === 'undefined' ||
+      !file.type.startsWith('image/') ||
+      file.type === 'image/gif' ||
+      file.size < 450 * 1024
+    ) {
+      return file;
+    }
+    return new Promise((resolve) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxDim = 1400;
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            const ratio = Math.min(maxDim / width, maxDim / height);
+            width = Math.round(width * ratio);
+            height = Math.round(height * ratio);
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            URL.revokeObjectURL(url);
+            resolve(file);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+          canvas.toBlob(
+            (blob) => {
+              URL.revokeObjectURL(url);
+              if (blob && blob.size > 0 && blob.size < file.size) {
+                const baseName = file.name.replace(/\.[^.]+$/, '') || 'photo';
+                resolve(new File([blob], `${baseName}.jpg`, { type: 'image/jpeg' }));
+              } else {
+                resolve(file);
+              }
+            },
+            'image/jpeg',
+            0.84
+          );
+        } catch {
+          URL.revokeObjectURL(url);
+          resolve(file);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        resolve(file);
+      };
+      img.src = url;
+    });
+  };
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files) return;
     const incoming = Array.from(e.target.files);
-    const maxAllowed = 5 - existingImages.length;
-    setSelectedFiles((prev) => [...prev, ...incoming].slice(0, Math.max(0, maxAllowed)));
     e.target.value = '';
+    const maxAllowed = Math.max(0, 5 - existingImages.length);
+    const sliced = incoming.slice(0, maxAllowed);
+    const optimized = await Promise.all(sliced.map(compressImageFile));
+    setSelectedFiles((prev) => [...prev, ...optimized].slice(0, maxAllowed));
+  };
+
+  const setPrimaryExistingImage = (index: number) => {
+    setExistingImages((prev) => {
+      const copy = [...prev];
+      const [item] = copy.splice(index, 1);
+      copy.unshift(item);
+      return copy;
+    });
+  };
+
+  const removeExistingImage = (index: number) => {
+    setExistingImages((prev) => prev.filter((_, idx) => idx !== index));
   };
 
   const setPrimaryImage = (index: number) => {
@@ -563,6 +637,9 @@ function SellFormContent() {
       formData.append('vip_type', vipPlan);
     }
 
+    if (isEdit) {
+      formData.append('retained_images', JSON.stringify(existingImages));
+    }
     selectedFiles.forEach((file) => formData.append('images', file));
 
     if (!draftIdempotencyKeyRef.current) {
@@ -616,6 +693,8 @@ function SellFormContent() {
             ji_trust_enabled: jiTrustEnabled,
             seller_phone: userPhone,
             image: previewImg,
+            flagged: Boolean(created.flagged || created.status === 'Flagged'),
+            moderation_reason: created.moderation_reason || '',
           };
 
           // Clear form fields immediately so double-submission is impossible
@@ -632,8 +711,8 @@ function SellFormContent() {
           setSmartParsedNote('');
 
           setPublishedShareAd(snapshot);
-          setAutoRedirectPaused(false);
-          setRedirectCountdown(5);
+          setAutoRedirectPaused(Boolean(snapshot.flagged));
+          setRedirectCountdown(snapshot.flagged ? null : 5);
           if (typeof window !== 'undefined') {
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }
@@ -671,16 +750,34 @@ function SellFormContent() {
       publishedShareAd.shop_address || 'Nigeria'
     }\n${adUrl}`;
 
+    const isHeldForReview = Boolean(publishedShareAd.flagged);
+
     return (
       <div className="max-w-lg mx-auto py-8 px-4">
-        <div className="bg-white rounded-2xl border border-emerald-200 shadow-lg overflow-hidden">
-          <div className="bg-emerald-600 text-white p-6 text-center space-y-2">
+        <div
+          className={`bg-white rounded-2xl border shadow-lg overflow-hidden ${
+            isHeldForReview ? 'border-amber-300' : 'border-emerald-200'
+          }`}
+        >
+          <div
+            className={`${
+              isHeldForReview ? 'bg-amber-600' : 'bg-emerald-600'
+            } text-white p-6 text-center space-y-2`}
+          >
             <div className="w-14 h-14 rounded-full bg-white/20 mx-auto flex items-center justify-center">
-              <Check className="w-8 h-8 text-white" />
+              {isHeldForReview ? (
+                <AlertCircle className="w-8 h-8 text-white" />
+              ) : (
+                <Check className="w-8 h-8 text-white" />
+              )}
             </div>
-            <h1 className="text-xl font-black">Advert Published &amp; Live!</h1>
-            <p className="text-xs text-emerald-100">
-              Your photos have been watermarked and your listing is now visible to buyers on ji.africa.
+            <h1 className="text-xl font-black">
+              {isHeldForReview ? 'Submitted for Admin Approval' : 'Advert Published & Live!'}
+            </h1>
+            <p className={`text-xs ${isHeldForReview ? 'text-amber-50' : 'text-emerald-100'}`}>
+              {isHeldForReview
+                ? 'Your listing contains sensitive keywords and has been held privately for admin review. It will appear on ji.africa once approved.'
+                : 'Your photos have been watermarked and your listing is now visible to buyers on ji.africa.'}
             </p>
           </div>
 
@@ -811,6 +908,21 @@ function SellFormContent() {
         <div className="p-3.5 bg-red-50 border border-red-200 text-red-600 text-xs font-bold rounded-xl flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{error}</span>
+        </div>
+      )}
+
+      {missingPhone && (
+        <div className="p-3.5 bg-amber-50 border border-amber-200 text-amber-900 text-xs rounded-xl flex flex-wrap items-center justify-between gap-2">
+          <span className="font-semibold">
+            You haven&apos;t added a WhatsApp/Phone number yet — buyers won&apos;t be able to call or message you on WhatsApp until you add one.
+          </span>
+          <button
+            type="button"
+            onClick={() => router.push('/profile')}
+            className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-[11px] font-black shrink-0"
+          >
+            Add Phone in Profile
+          </button>
         </div>
       )}
 
@@ -986,11 +1098,35 @@ function SellFormContent() {
             {existingImages.map((imgUrl, idx) => (
               <div
                 key={`existing-${idx}`}
-                className="w-24 h-24 border-2 border-gray-200 rounded-xl overflow-hidden relative group shrink-0"
+                className={`w-24 h-24 border-2 ${
+                  idx === 0 ? 'border-brand-orange scale-105' : 'border-gray-200'
+                } rounded-xl overflow-hidden relative group shrink-0 transition`}
               >
                 <img src={imgUrl} alt="Existing" className="w-full h-full object-cover" />
-                <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition flex flex-col items-center justify-center">
-                  <span className="text-[8px] text-white font-bold">Existing</span>
+                {idx === 0 && (
+                  <span className="absolute top-1 left-1 bg-brand-orange text-white text-[8px] font-bold px-1.5 py-0.5 rounded shadow">
+                    Title
+                  </span>
+                )}
+                <div className="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 transition flex flex-col items-center justify-center gap-1.5">
+                  {idx !== 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setPrimaryExistingImage(idx)}
+                      className="text-[9px] bg-white text-gray-800 px-2 py-1 rounded shadow font-bold hover:bg-orange-50"
+                    >
+                      Set Title
+                    </button>
+                  )}
+                  {(existingImages.length + selectedFiles.length > 1) && (
+                    <button
+                      type="button"
+                      onClick={() => removeExistingImage(idx)}
+                      className="text-[9px] bg-red-500 text-white px-2 py-1 rounded shadow font-bold hover:bg-red-600"
+                    >
+                      Remove
+                    </button>
+                  )}
                 </div>
               </div>
             ))}

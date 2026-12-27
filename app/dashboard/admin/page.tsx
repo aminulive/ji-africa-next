@@ -1130,6 +1130,12 @@ export default function AdminDashboardPage() {
                           Seller: {ad.user?.shop_name || ad.user?.full_name} ({ad.user?.email}) •{' '}
                           {ad.category?.name || 'General'}
                         </p>
+                        {ad.moderation_reason && (
+                          <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded-md">
+                            <AlertTriangle className="w-3 h-3 shrink-0" />
+                            <span>{ad.moderation_reason}</span>
+                          </p>
+                        )}
                       </div>
                     </div>
 
