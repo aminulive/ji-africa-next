@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useSiteCms } from "../components/SiteCmsProvider";
 import { CmsPageRecord, sanitizeCmsHtmlClient } from "../lib/cms";
+import TurnstileWidget, { isTurnstileConfigured } from "../components/TurnstileWidget";
 
 const API_URL = "https://ji-africa-backend.onrender.com/api";
 
@@ -33,9 +34,15 @@ export default function ContactClient({ page }: { page: CmsPageRecord | null }) 
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isTurnstileConfigured && !turnstileToken) {
+      setError("Please complete the quick security check before sending your message.");
+      return;
+    }
     setSubmitting(true);
     setError("");
 
@@ -43,11 +50,16 @@ export default function ContactClient({ page }: { page: CmsPageRecord | null }) 
       const res = await fetch(`${API_URL}/contact`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify({
+          ...form,
+          ...(turnstileToken ? { turnstile_token: turnstileToken } : {}),
+        }),
       });
       const data = await res.json();
       if (res.ok) {
         setSubmitted(true);
+        setTurnstileToken("");
+        setTurnstileResetKey((k) => k + 1);
         setForm({
           full_name: "",
           email: "",
@@ -55,9 +67,13 @@ export default function ContactClient({ page }: { page: CmsPageRecord | null }) 
           message: "",
         });
       } else {
+        setTurnstileToken("");
+        setTurnstileResetKey((k) => k + 1);
         setError(data.error || "Could not send message.");
       }
     } catch {
+      setTurnstileToken("");
+      setTurnstileResetKey((k) => k + 1);
       setError("Network error. Please try again.");
     } finally {
       setSubmitting(false);
@@ -231,6 +247,12 @@ export default function ContactClient({ page }: { page: CmsPageRecord | null }) 
                   className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-lg text-sm outline-none focus:border-brand-orange"
                 />
               </div>
+
+              <TurnstileWidget
+                action="contact"
+                onToken={setTurnstileToken}
+                resetKey={turnstileResetKey}
+              />
 
               <button
                 type="submit"

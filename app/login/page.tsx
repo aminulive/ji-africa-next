@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { GoogleLogin } from '@react-oauth/google';
 import BrandLogo from '../components/BrandLogo';
+import TurnstileWidget, { isTurnstileConfigured } from '../components/TurnstileWidget';
 
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
 
@@ -72,6 +73,8 @@ export default function LoginPage() {
 
   // Compliance & Newsletter States
   const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const [newsletterSubscribed, setNewsletterSubscribed] = useState(true);
   const [showTermsModal, setShowTermsModal] = useState(false);
   const [jiTrustEnrolled, setJiTrustEnrolled] = useState(false);
@@ -354,6 +357,12 @@ export default function LoginPage() {
           setLoading(false);
           return;
         }
+        if (isTurnstileConfigured && !turnstileToken) {
+          setError('Please complete the quick security check below before creating your account.');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          setLoading(false);
+          return;
+        }
         const isSellerSignup = accountType === 'seller';
         if (isSellerSignup && jiTrustEnrolled) {
           if (!jiTrustTermsAccepted) {
@@ -399,6 +408,7 @@ export default function LoginPage() {
           if (socials.tiktok) formData.append('tiktok', socials.tiktok.trim());
           if (socials.youtube) formData.append('youtube', socials.youtube.trim());
           if (socials.whatsapp) formData.append('whatsapp', socials.whatsapp.trim());
+          if (turnstileToken) formData.append('turnstile_token', turnstileToken);
 
           res = await fetchWithWakeRetry(`${API_URL}/auth/register`, {
             method: 'POST',
@@ -442,6 +452,10 @@ export default function LoginPage() {
                 newsletter_subscribed: newsletterSubscribed,
               };
 
+          if (turnstileToken) {
+            jsonPayload.turnstile_token = turnstileToken;
+          }
+
           res = await fetchWithWakeRetry(`${API_URL}/auth/register`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -471,6 +485,8 @@ export default function LoginPage() {
           setMode('verify');
           window.scrollTo({ top: 0, behavior: 'smooth' });
         } else {
+          setTurnstileToken('');
+          setTurnstileResetKey((k) => k + 1);
           setError(data.error || 'Registration failed. Please check your details.');
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }
@@ -1125,6 +1141,13 @@ export default function LoginPage() {
                 <span>Send me weekly Hot Deals &amp; top marketplace offers via email.</span>
               </label>
             </div>
+
+            <TurnstileWidget
+              action="register"
+              onToken={setTurnstileToken}
+              resetKey={turnstileResetKey}
+              className="pt-1"
+            />
 
             <button
               type="submit"

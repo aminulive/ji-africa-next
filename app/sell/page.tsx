@@ -17,6 +17,7 @@ import {
 import { CategoryIcon } from '../lib/categoryIcons';
 import WhatsAppShareFlyerModal from '../components/WhatsAppShareFlyerModal';
 import { getCategorySpecConfig } from '../lib/categorySpecs';
+import TurnstileWidget, { isTurnstileConfigured } from '../components/TurnstileWidget';
 
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
 
@@ -92,6 +93,8 @@ function SellFormContent() {
   const [isAdminUser, setIsAdminUser] = useState(false);
   const [missingPhone, setMissingPhone] = useState(false);
   const [customSlug, setCustomSlug] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const [postingQuota, setPostingQuota] = useState<{
     unlimited: boolean;
     dailyLimit: number | null;
@@ -623,6 +626,12 @@ function SellFormContent() {
       return;
     }
 
+    if (!isEdit && !isAdminUser && isTurnstileConfigured && !turnstileToken) {
+      setError('Please complete the quick security check below before publishing your advert.');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
     submittingRef.current = true;
     setLoading(true);
     const token = localStorage.getItem('ji_token');
@@ -669,6 +678,9 @@ function SellFormContent() {
     }
     const idempotencyKey = draftIdempotencyKeyRef.current;
     formData.append('idempotency_key', idempotencyKey);
+    if (!isEdit && turnstileToken) {
+      formData.append('turnstile_token', turnstileToken);
+    }
 
     const url = isEdit ? `${API_URL}/ads/${editId}` : `${API_URL}/ads`;
     const method = isEdit ? 'PUT' : 'POST';
@@ -733,6 +745,8 @@ function SellFormContent() {
           setSmartParsedNote('');
 
           setPublishedShareAd(snapshot);
+          setTurnstileToken('');
+          setTurnstileResetKey((k) => k + 1);
           setAutoRedirectPaused(Boolean(snapshot.flagged));
           setRedirectCountdown(snapshot.flagged ? null : 5);
           if (token) {
@@ -750,11 +764,15 @@ function SellFormContent() {
           }
         }
       } else {
+        setTurnstileToken('');
+        setTurnstileResetKey((k) => k + 1);
         const errData = await res.json().catch(() => ({}));
         setError(errData.error || 'Failed to save ad. Please try again.');
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     } catch {
+      setTurnstileToken('');
+      setTurnstileResetKey((k) => k + 1);
       setError('Server error. Please check your connection and try again.');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
@@ -1524,6 +1542,14 @@ function SellFormContent() {
             </div>
           </div>
         </div>
+
+        {!isEdit && !isAdminUser && (
+          <TurnstileWidget
+            action="create_ad"
+            onToken={setTurnstileToken}
+            resetKey={turnstileResetKey}
+          />
+        )}
 
         <button
           type="submit"
