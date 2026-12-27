@@ -33,16 +33,16 @@ export default function BrandLogo({
   const baseHeight = clampLogoHeight(branding.logoMaxHeight);
   const maxHeightPx =
     placement === 'login'
-      ? Math.min(56, Math.round(baseHeight * 1.25))
+      ? Math.min(52, Math.round(baseHeight * 1.18))
       : placement === 'footer'
-      ? Math.min(44, Math.round(baseHeight * 1.0))
-      : baseHeight;
+      ? Math.min(38, Math.round(baseHeight * 0.9))
+      : Math.max(22, Math.round(baseHeight * 0.88));
 
   const lightSrc = withAssetVersion(branding.logoLightUrl, branding.version);
   const darkSrc = withAssetVersion(branding.logoDarkUrl, branding.version);
   const alt = branding.siteName || 'ji.africa';
 
-  const imgBase = `object-contain w-auto max-w-[200px] select-none ${imgClassName}`;
+  const imgBase = `object-contain w-auto max-w-[175px] select-none ${imgClassName}`;
   const heightStyle = { height: `${maxHeightPx}px`, maxHeight: `${maxHeightPx}px` };
 
   const renderWordmark = (mode: 'auto' | 'light' | 'dark') => {
@@ -51,8 +51,8 @@ export default function BrandLogo({
       placement === 'login'
         ? 'text-2xl'
         : placement === 'footer'
-        ? 'text-xl'
-        : 'text-xl sm:text-[22px]';
+        ? 'text-lg'
+        : 'text-lg sm:text-[20px]';
     const secondaryColor =
       mode === 'dark'
         ? 'text-white'

@@ -22,7 +22,7 @@ import { useEffect, useState, useRef, useCallback, Suspense } from 'react';
 import LocationModal from './LocationModal';
 import BrandLogo from './BrandLogo';
 import { getCategoryPath } from '../lib/categoryUrl';
-import { recordSearchBehavior } from '../utils/activity';
+import { recordSearchBehavior, saveUserLocation } from '../utils/activity';
 import { getCategoryVisualMeta } from '../lib/categoryThumbs';
 
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
@@ -373,8 +373,8 @@ function NavbarContent() {
   return (
     <>
       <header className="bg-white border-b border-gray-200 sticky top-0 z-50 text-gray-900 shadow-sm">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6">
-          <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-y-2.5 lg:gap-x-4 py-2.5 lg:py-3">
+        <div className="max-w-6xl mx-auto px-3 sm:px-5 lg:px-6">
+          <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-y-2 lg:gap-x-3 py-2 lg:py-2.5">
             {/* Logo (slightly scaled down on mobile for visual balance) */}
             <div className="order-1 flex items-center shrink-0 min-w-0">
               <Link
@@ -387,13 +387,13 @@ function NavbarContent() {
             </div>
 
             {/* Live Search & Location Filter Box (full row under navbar on portrait & landscape phones; inline at lg+) */}
-            <div className="order-3 lg:order-2 w-full lg:w-auto lg:flex-1 lg:max-w-2xl flex items-center gap-2">
+            <div className="order-3 lg:order-2 w-full lg:w-auto lg:flex-1 lg:max-w-xl flex items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onClick={() => setShowLocationModal(true)}
-                className="flex items-center gap-1 text-xs font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 px-2.5 sm:px-3 py-2.5 rounded-lg transition whitespace-nowrap max-w-[130px] sm:max-w-[155px] shrink-0"
+                className="flex items-center gap-1 text-xs font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 px-2.5 sm:px-3 py-2 rounded-lg transition whitespace-nowrap max-w-[125px] sm:max-w-[148px] shrink-0"
               >
-                <MapPin className="w-4 h-4 text-brand-orange shrink-0" />
+                <MapPin className="w-3.5 h-3.5 text-brand-orange shrink-0" />
                 <span className="truncate">{locationLabel}</span>
               </button>
 
@@ -410,11 +410,11 @@ function NavbarContent() {
                       setShowSuggestions(true);
                     }}
                     placeholder="What are you looking for? (e.g. Honda Accord, iPhone 15...)"
-                    className={`w-full pl-9 sm:pl-10 ${
-                      searchQuery ? 'pr-24 sm:pr-28' : 'pr-[4.75rem] sm:pr-20'
-                    } py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-brand-orange transition`}
+                    className={`w-full pl-8 sm:pl-9 ${
+                      searchQuery ? 'pr-24 sm:pr-28' : 'pr-[4.5rem] sm:pr-20'
+                    } py-2 bg-gray-50 border border-gray-200 rounded-lg text-xs sm:text-[13px] focus:outline-none focus:border-brand-orange transition`}
                   />
-                  <Search className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
+                  <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-2.5" />
                   {searchQuery && (
                     <button
                       type="button"
@@ -746,6 +746,7 @@ function NavbarContent() {
         onClose={() => setShowLocationModal(false)}
         onSelectLocation={({ regionId, subRegionId, label }) => {
           setLocationLabel(label);
+          saveUserLocation(label);
           applyFilterNavigation({ regionId, subRegionId, location: label });
         }}
       />

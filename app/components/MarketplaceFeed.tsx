@@ -24,13 +24,14 @@ import {
 } from 'lucide-react';
 import HeroBanner from './HeroBanner';
 import RecentlyViewedStrip from './RecentlyViewedStrip';
+import NearbyDealsStrip from './NearbyDealsStrip';
 import RecommendedForYouStrip from './RecommendedForYouStrip';
 import ProductCard from './ProductCard';
 import LocationModal from './LocationModal';
 import { CategoryIcon } from '../lib/categoryIcons';
 import { getCategoryVisualMeta } from '../lib/categoryThumbs';
 import { getCategorySpecConfig } from '../lib/categorySpecs';
-import { recordSearchBehavior } from '../utils/activity';
+import { recordSearchBehavior, saveUserLocation } from '../utils/activity';
 
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
 
@@ -556,17 +557,17 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
   );
 
   return (
-    <div className="flex flex-col lg:flex-row gap-6">
+    <div className="flex flex-col lg:flex-row gap-4 lg:gap-5">
       {/* Desktop Categories Sidebar with Mini Thumbnails & Hover-to-Reveal Subcategory Flyout */}
       <aside
-        className="hidden lg:block w-72 shrink-0 relative z-30"
+        className="hidden lg:block w-60 shrink-0 relative z-30"
         onMouseLeave={scheduleCloseCategoryFlyout}
       >
-        <div ref={sidebarStickyRef} className="relative sticky top-20">
+        <div ref={sidebarStickyRef} className="relative sticky top-18">
           <div className="bg-white dark:bg-neutral-900 rounded-xl border border-gray-200 dark:border-neutral-800 shadow-sm overflow-hidden">
-            <div className="bg-gray-50 dark:bg-neutral-950 px-4 py-3 border-b border-gray-200 dark:border-neutral-800 flex items-center justify-between">
+            <div className="bg-gray-50 dark:bg-neutral-950 px-3 py-2.5 border-b border-gray-200 dark:border-neutral-800 flex items-center justify-between">
               <div>
-                <h3 className="font-black text-gray-900 dark:text-neutral-100 text-sm">Categories</h3>
+                <h3 className="font-black text-gray-900 dark:text-neutral-100 text-[13px]">Categories</h3>
                 <p className="text-[10px] text-gray-400">Hover any category to explore</p>
               </div>
               {selectedCategory !== 'all' && (
@@ -587,7 +588,7 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
               )}
             </div>
 
-            <ul className="py-1.5 max-h-[calc(100vh-7.5rem)] overflow-y-auto divide-y divide-gray-50 dark:divide-neutral-800/60">
+            <ul className="py-1 max-h-[calc(100vh-7rem)] overflow-y-auto divide-y divide-gray-50 dark:divide-neutral-800/60">
               <li onMouseEnter={() => scheduleCloseCategoryFlyout()}>
                 <button
                   type="button"
@@ -599,14 +600,14 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
                       sub_sub_subcategory: '',
                     })
                   }
-                  className={`w-full flex items-center gap-3 text-left px-3.5 py-2.5 text-xs transition ${
+                  className={`w-full flex items-center gap-2.5 text-left px-3 py-2 text-xs transition ${
                     selectedCategory === 'all'
                       ? 'text-brand-orange font-extrabold bg-orange-50/90 dark:bg-brand-orange/15'
                       : 'text-gray-700 dark:text-neutral-200 hover:text-brand-orange hover:bg-orange-50/60 dark:hover:bg-neutral-800'
                   }`}
                 >
-                  <div className="w-8 h-8 rounded-lg bg-orange-100 text-brand-orange flex items-center justify-center shrink-0 shadow-2xs">
-                    <LayoutGrid className="w-4 h-4" />
+                  <div className="w-7 h-7 rounded-lg bg-orange-100 text-brand-orange flex items-center justify-center shrink-0 shadow-2xs">
+                    <LayoutGrid className="w-3.5 h-3.5" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <span className="block truncate font-bold">All Ads</span>
@@ -633,15 +634,15 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
                         setHoveredCatId(null);
                         router.push(getCategoryPath(c));
                       }}
-                      className={`w-full flex items-center justify-between gap-2.5 text-left px-3.5 py-2 text-xs transition group ${
+                      className={`w-full flex items-center justify-between gap-2 text-left px-3 py-1.5 text-xs transition group ${
                         isSelected || isHovered
                           ? 'text-brand-orange font-extrabold bg-orange-50/90 dark:bg-brand-orange/15'
                           : 'text-gray-700 dark:text-neutral-200 hover:text-brand-orange hover:bg-orange-50/60 dark:hover:bg-neutral-800'
                       }`}
                     >
-                      <span className="flex items-center gap-2.5 min-w-0">
+                      <span className="flex items-center gap-2 min-w-0">
                         <span
-                          className={`w-8 h-8 rounded-lg ${visual.accentBg} overflow-hidden shrink-0 border border-gray-200/80 dark:border-neutral-700 flex items-center justify-center shadow-2xs`}
+                          className={`w-7 h-7 rounded-lg ${visual.accentBg} overflow-hidden shrink-0 border border-gray-200/80 dark:border-neutral-700 flex items-center justify-center shadow-2xs`}
                         >
                           <img
                             src={visual.image}
@@ -769,16 +770,16 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
 
         {/* Visual Popular Categories Strip (Edge-to-Edge Photo Cards) */}
         {selectedCategory === 'all' && !searchQuery && sortedCategories.length > 0 && (
-          <div className="mb-4">
-            <div className="flex items-center justify-between mb-2">
-              <h2 className="text-xs font-black uppercase tracking-wider text-gray-600 dark:text-neutral-300">
+          <div className="mb-3.5">
+            <div className="flex items-center justify-between mb-1.5">
+              <h2 className="text-[11px] font-black uppercase tracking-wider text-gray-600 dark:text-neutral-300">
                 Browse Popular Categories
               </h2>
-              <span className="text-[11px] font-semibold text-gray-400 hidden sm:inline">
+              <span className="text-[10.5px] font-semibold text-gray-400 hidden sm:inline">
                 Tap any category to filter instantly
               </span>
             </div>
-            <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 gap-2">
+            <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 gap-1.5">
               {sortedCategories.slice(0, 8).map((c: any) => {
                 const visual = getCategoryVisualMeta(c.name);
                 return (
@@ -786,9 +787,9 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
                     key={c.id}
                     type="button"
                     onClick={() => router.push(getCategoryPath(c))}
-                    className="group bg-white dark:bg-neutral-900 hover:bg-orange-50/70 dark:hover:bg-neutral-800 border border-gray-200 dark:border-neutral-800 hover:border-brand-orange rounded-xl p-0 overflow-hidden flex flex-col items-stretch text-center shadow-2xs transition"
+                    className="group bg-white dark:bg-neutral-900 hover:bg-orange-50/70 dark:hover:bg-neutral-800 border border-gray-200 dark:border-neutral-800 hover:border-brand-orange rounded-lg p-0 overflow-hidden flex flex-col items-stretch text-center shadow-2xs transition"
                   >
-                    <div className="w-full aspect-square overflow-hidden bg-gray-100">
+                    <div className="w-full aspect-[5/4] overflow-hidden bg-gray-100">
                       <img
                         src={visual.image}
                         alt={c.name}
@@ -796,7 +797,7 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
                         className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
                       />
                     </div>
-                    <span className="px-1 py-1.5 text-[10px] font-extrabold text-gray-800 dark:text-neutral-200 group-hover:text-brand-orange line-clamp-1 leading-tight">
+                    <span className="px-1 py-1 text-[10px] font-extrabold text-gray-800 dark:text-neutral-200 group-hover:text-brand-orange line-clamp-1 leading-tight">
                       {c.name.split(',')[0].split('&')[0].trim()}
                     </span>
                   </button>
@@ -1281,8 +1282,13 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
           </div>
         )}
 
-        {/* Personalized Recommended for You Section (shown for users with search/browsing behavior) */}
-        {!hasActiveFilters && <RecommendedForYouStrip />}
+        {/* Location-Aware Deals Near You + Personalized Recommended Section */}
+        {!hasActiveFilters && (
+          <>
+            <NearbyDealsStrip onChangeLocation={() => setShowLocationModal(true)} />
+            <RecommendedForYouStrip />
+          </>
+        )}
 
         {/* Feed Header (single clean row on portrait phones down to 360px) */}
         <div className="mb-3 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2.5">
@@ -1581,7 +1587,7 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
         ) : visibleAds.length > 0 ? (
           <>
             {viewMode === 'grid' ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 pb-4">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 pb-4">
                 {visibleAds.map((ad: any) => (
                   <ProductCard key={ad.id} ad={ad} />
                 ))}
@@ -1727,6 +1733,7 @@ function FeedContent({ initialCategories, initialAds }: MarketplaceFeedProps) {
         isOpen={showLocationModal}
         onClose={() => setShowLocationModal(false)}
         onSelectLocation={({ regionId: rId, subRegionId: srId, label }) => {
+          saveUserLocation(label);
           updateUrlParams({
             region_id: rId,
             sub_region_id: srId,

@@ -122,7 +122,7 @@ export default function ProductCard({ ad }: { ad: any }) {
       </button>
 
       <Link href={getAdPath(ad)} prefetch={false} onClick={() => recordRecentlyViewedAd(ad)} className="flex flex-col h-full">
-        <div className="relative aspect-[4/3] sm:aspect-square bg-gray-100 overflow-hidden">
+        <div className="relative aspect-[4/3] bg-gray-100 overflow-hidden">
           <img
             src={optimizeCardImg(imageUrl)}
             alt={ad.title}
@@ -141,24 +141,29 @@ export default function ProductCard({ ad }: { ad: any }) {
             </span>
           )}
         </div>
-        <div className="p-2.5 flex flex-col flex-1">
-          <h3 className="font-semibold text-gray-800 text-xs line-clamp-2 leading-snug mb-1">
+        <div className="p-2 flex flex-col flex-1">
+          <h3 className="font-semibold text-gray-800 text-[11.5px] line-clamp-2 leading-snug mb-0.5">
             {ad.title}
             {ad.seller_verified && (
-              <BadgeCheck className="inline-block w-3.5 h-3.5 text-blue-500 ml-1 align-text-bottom" />
+              <BadgeCheck className="inline-block w-3 h-3 text-blue-500 ml-1 align-text-bottom" />
             )}
           </h3>
-          <p className="font-black text-brand-orange text-sm mt-auto">
+          <p className="font-black text-brand-orange text-[13px] mt-auto">
             ₦{Number(ad.price).toLocaleString("en-NG")}
           </p>
           <p className="text-[10px] text-gray-500 line-clamp-1 mt-0.5 leading-tight">
             {ad.description}
           </p>
-          <div className="mt-2 pt-1.5 border-t border-gray-100 flex items-center text-[10px] text-gray-500 font-medium">
-            <span className="flex items-center gap-0.5 truncate">
-              <MapPin className="w-3 h-3 shrink-0 text-gray-400" />
+          <div className="mt-1.5 pt-1.5 border-t border-gray-100 flex items-center justify-between gap-1 text-[10px] text-gray-500 font-medium">
+            <span className="flex items-center gap-0.5 truncate min-w-0">
+              <MapPin className="w-2.5 h-2.5 shrink-0 text-gray-400" />
               <span className="truncate">{ad.shop_address || "Nigeria"}</span>
             </span>
+            {ad.is_near_you && (
+              <span className="shrink-0 text-[9px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-1.5 py-0.5 rounded-full leading-none">
+                Near you
+              </span>
+            )}
           </div>
         </div>
       </Link>

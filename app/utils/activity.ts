@@ -164,3 +164,90 @@ export function clearUserSearchBehavior() {
     window.dispatchEvent(new Event("ji_behavior_updated"));
   } catch {}
 }
+
+const USER_LOCATION_STORAGE_KEY = "ji_user_location";
+const GEO_STATE_SESSION_KEY = "ji_geo_state";
+const GEO_FETCHED_SESSION_KEY = "ji_geo_fetched";
+
+export function getSavedUserLocation(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    const raw = (localStorage.getItem(USER_LOCATION_STORAGE_KEY) || "").trim();
+    if (!raw || raw.toLowerCase() === "all nigeria") return "";
+    return raw;
+  } catch {
+    return "";
+  }
+}
+
+export function saveUserLocation(label: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const clean = (label || "").trim();
+    if (!clean || clean.toLowerCase() === "all nigeria") {
+      localStorage.removeItem(USER_LOCATION_STORAGE_KEY);
+    } else {
+      localStorage.setItem(USER_LOCATION_STORAGE_KEY, clean);
+    }
+    window.dispatchEvent(new Event("ji_location_updated"));
+  } catch {}
+}
+
+function getProfileLocation(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    const raw = localStorage.getItem("ji_user");
+    if (!raw) return "";
+    const parsed = JSON.parse(raw) as { shop_address?: unknown };
+    const addr =
+      typeof parsed?.shop_address === "string" ? parsed.shop_address.trim() : "";
+    if (!addr || addr.toLowerCase() === "all nigeria" || addr.toLowerCase() === "nigeria") {
+      return "";
+    }
+    return addr;
+  } catch {
+    return "";
+  }
+}
+
+export async function resolveUserLocation(): Promise<{
+  label: string;
+  source: "saved" | "profile" | "geo" | "none";
+}> {
+  if (typeof window === "undefined") {
+    return { label: "", source: "none" };
+  }
+
+  const saved = getSavedUserLocation();
+  if (saved) {
+    return { label: saved, source: "saved" };
+  }
+
+  const profileLoc = getProfileLocation();
+  if (profileLoc) {
+    return { label: profileLoc, source: "profile" };
+  }
+
+  try {
+    const cachedGeo = (sessionStorage.getItem(GEO_STATE_SESSION_KEY) || "").trim();
+    if (cachedGeo) {
+      return { label: cachedGeo, source: "geo" };
+    }
+    if (sessionStorage.getItem(GEO_FETCHED_SESSION_KEY) === "1") {
+      return { label: "", source: "none" };
+    }
+
+    sessionStorage.setItem(GEO_FETCHED_SESSION_KEY, "1");
+    const res = await fetch("/api/geo", { cache: "no-store" });
+    if (res.ok) {
+      const data = (await res.json()) as { state?: string | null };
+      const state = typeof data?.state === "string" ? data.state.trim() : "";
+      if (state) {
+        sessionStorage.setItem(GEO_STATE_SESSION_KEY, state);
+        return { label: state, source: "geo" };
+      }
+    }
+  } catch {}
+
+  return { label: "", source: "none" };
+}

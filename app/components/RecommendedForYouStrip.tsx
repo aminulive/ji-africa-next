@@ -7,6 +7,7 @@ import {
   clearUserSearchBehavior,
   getUserSearchBehavior,
   hasUserSearchBehavior,
+  resolveUserLocation,
 } from "../utils/activity";
 
 const API_URL = "https://ji-africa-backend.onrender.com/api";
@@ -74,8 +75,14 @@ export default function RecommendedForYouStrip() {
             .join(",")
         );
       }
-      if (behavior.location) {
-        url.searchParams.set("location", behavior.location);
+      const resolvedLocation = behavior.location
+        ? behavior.location
+        : (await resolveUserLocation()).label;
+
+      if (cancelled) return;
+
+      if (resolvedLocation) {
+        url.searchParams.set("location", resolvedLocation);
       }
 
       try {
@@ -113,11 +120,13 @@ export default function RecommendedForYouStrip() {
       } catch {}
     };
 
-    loadRecommendations();
+    void loadRecommendations();
     window.addEventListener("ji_behavior_updated", loadRecommendations);
+    window.addEventListener("ji_location_updated", loadRecommendations);
     return () => {
       cancelled = true;
       window.removeEventListener("ji_behavior_updated", loadRecommendations);
+      window.removeEventListener("ji_location_updated", loadRecommendations);
     };
   }, []);
 
@@ -131,15 +140,15 @@ export default function RecommendedForYouStrip() {
   };
 
   return (
-    <section className="mb-6 bg-gradient-to-br from-orange-50/70 via-white to-amber-50/40 dark:from-neutral-900 dark:via-neutral-900 dark:to-neutral-900 rounded-2xl border border-orange-200/80 dark:border-orange-500/25 p-3.5 sm:p-4 shadow-2xs">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+    <section className="mb-4 bg-gradient-to-br from-orange-50/70 via-white to-amber-50/40 dark:from-neutral-900 dark:via-neutral-900 dark:to-neutral-900 rounded-xl border border-orange-200/80 dark:border-orange-500/25 p-3 sm:p-3.5 shadow-2xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
         <div className="min-w-0">
-          <h2 className="text-sm sm:text-base font-black text-gray-900 dark:text-neutral-100 flex items-center gap-1.5">
+          <h2 className="text-xs sm:text-sm font-black text-gray-900 dark:text-neutral-100 flex items-center gap-1.5">
             <Sparkles className="w-4 h-4 text-brand-orange shrink-0" />
             <span>Recommended for You</span>
           </h2>
           {matchedSignals.length > 0 && (
-            <p className="text-[11px] text-gray-500 dark:text-neutral-400 truncate mt-0.5">
+            <p className="text-[10.5px] text-gray-500 dark:text-neutral-400 truncate mt-0.5">
               Based on your searches:{" "}
               <span className="font-bold text-gray-700 dark:text-neutral-200">
                 {matchedSignals.join(" • ")}
@@ -158,7 +167,7 @@ export default function RecommendedForYouStrip() {
         </button>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
         {ads.slice(0, 8).map((ad) => (
           <ProductCard key={`rec-${ad.id}`} ad={ad} />
         ))}

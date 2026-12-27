@@ -70,7 +70,7 @@ export default function Footer() {
   };
 
   return (
-    <footer className="relative mt-12 sm:mt-16 text-gray-300">
+    <footer className="relative mt-10 sm:mt-12 text-gray-300">
       {/* Panoramic Nigerian & Pan-African Skyline Rising Seamless Into Page Body */}
       <div
         className="w-full overflow-hidden pointer-events-none select-none leading-none -mb-px"
@@ -81,7 +81,7 @@ export default function Footer() {
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
           preserveAspectRatio="xMidYMax slice"
-          className="w-full h-[84px] sm:h-[118px] md:h-[144px] block"
+          className="w-full h-[70px] sm:h-[98px] md:h-[120px] block"
         >
           <defs>
             <radialGradient id="jiAfricanSunset" cx="50%" cy="92%" r="48%">
@@ -203,8 +203,8 @@ export default function Footer() {
           }}
         />
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-8 lg:pt-12 lg:pb-10">
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-7 lg:gap-8">
+        <div className="max-w-6xl mx-auto px-4 sm:px-5 lg:px-6 pt-8 pb-7 lg:pt-10 lg:pb-8">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-6 lg:gap-7">
             {/* Column 1-2: Brand Identity, Newsletter & Feedback */}
             <div className="col-span-2 sm:col-span-3 lg:col-span-2">
               <Link href="/" className="inline-flex items-center gap-1.5 mb-3" aria-label="Home">
