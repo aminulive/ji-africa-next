@@ -13,7 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { getAdUrl } from "../lib/adUrl";
-import { withAssetVersion } from "../lib/branding";
+import { normalizeBranding, withAssetVersion } from "../lib/branding";
 import { useSiteBranding } from "./SiteBrandingProvider";
 import {
   DEFAULT_PHOTO_TRANSFORM,
@@ -67,14 +67,29 @@ export default function WhatsAppShareFlyerModal({
   sellerPhoneFallback?: string;
   onClose: () => void;
 }) {
-  const { branding } = useSiteBranding();
+  const { branding, setBranding } = useSiteBranding();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [template, setTemplate] = useState<FlyerTemplate>("showcase");
-  const [showPlatformLogo, setShowPlatformLogo] = useState(true);
   const [includeSellerLogo, setIncludeSellerLogo] = useState(true);
   const [extractedPalette, setExtractedPalette] = useState<ExtractedPalette | null>(null);
   const [copiedText, setCopiedText] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+
+  // Sync live site branding on open so any recent logo change is immediately reflected on the flyer
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`${API_BASE}/api/branding`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled && data) {
+          setBranding(normalizeBranding(data));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [setBranding]);
 
   const adUrl = getAdUrl(ad);
   const numericPrice = Number(ad.price || 0);
@@ -143,11 +158,12 @@ export default function WhatsAppShareFlyerModal({
         phone: sellerPhone,
         showPhone: Boolean(sellerPhone),
         showJiTrust: Boolean(ad.ji_trust_enabled),
-        showPlatformLogo,
+        showPlatformLogo: true,
+        platformLogoScale: 1.12,
         platformSiteName: branding.siteName || "Ji.Africa",
         platformLogoLightUrl: withAssetVersion(branding.logoLightUrl, branding.version),
         platformLogoDarkUrl: withAssetVersion(branding.logoDarkUrl, branding.version),
-        platformLinkText: `ji.africa/ad/${ad.id}`,
+        platformLinkText: "",
         sellerLogoUrl: includeSellerLogo ? sellerLogoUrl : null,
         sellerLogoShape: "circle",
         sellerShopName: String(ad.seller_shop_name || ""),
@@ -171,7 +187,6 @@ export default function WhatsAppShareFlyerModal({
     productImageUrl,
     sellerLogoUrl,
     sellerPhone,
-    showPlatformLogo,
     template,
   ]);
 
@@ -254,8 +269,8 @@ export default function WhatsAppShareFlyerModal({
               ))}
             </div>
 
-            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
-              {sellerLogoUrl && (
+            {sellerLogoUrl && (
+              <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
                 <label className="flex items-center gap-1.5 text-[11px] font-bold text-gray-600 cursor-pointer">
                   <input
                     type="checkbox"
@@ -265,17 +280,8 @@ export default function WhatsAppShareFlyerModal({
                   />
                   <span>Profile logo</span>
                 </label>
-              )}
-              <label className="flex items-center gap-1.5 text-[11px] font-bold text-gray-600 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={showPlatformLogo}
-                  onChange={(e) => setShowPlatformLogo(e.target.checked)}
-                  className="accent-brand-orange"
-                />
-                <span>{branding.siteName || "ji.africa"} footer</span>
-              </label>
-            </div>
+              </div>
+            )}
 
             <button
               type="button"

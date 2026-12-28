@@ -33,8 +33,9 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { slugifyAdTitle } from "../lib/adUrl";
-import { withAssetVersion } from "../lib/branding";
+import { normalizeBranding, withAssetVersion } from "../lib/branding";
 import { useSiteBranding } from "../components/SiteBrandingProvider";
+import BrandLogo from "../components/BrandLogo";
 import TurnstileWidget, { useTurnstileSiteKey } from "../components/TurnstileWidget";
 import {
   DEFAULT_PHOTO_TRANSFORM,
@@ -99,12 +100,16 @@ interface SavedFlyerPrefs {
   template?: FlyerTemplate;
   aspect?: FlyerAspect;
   fontStyle?: FlyerFontStyle;
-  showPlatformLogo?: boolean;
   sellerLogoShape?: SellerLogoShape;
   logoPlacement?: LogoPlacement;
   logoSize?: LogoSize;
   logoBackdrop?: LogoBackdrop;
   showSellerShopName?: boolean;
+  titleScale?: number;
+  priceScale?: number;
+  detailsScale?: number;
+  sellerLogoScale?: number;
+  platformLogoScale?: number;
 }
 
 const PROMO_TAG_PRESETS = [
@@ -217,7 +222,7 @@ function FlyerStudioInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialAdParam = searchParams.get("ad");
-  const { branding } = useSiteBranding();
+  const { branding, setBranding } = useSiteBranding();
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const dragStateRef = useRef<{
@@ -244,12 +249,35 @@ function FlyerStudioInner() {
   const [linkedAdId, setLinkedAdId] = useState<number | null>(null);
   const [adGalleryImages, setAdGalleryImages] = useState<string[]>([]);
 
-  // Photo, Collage & Crop State
+  // Photo, 5-Image Collage & Per-Slot Crop State
   const [imageDataUrl, setImageDataUrl] = useState<string>("");
-  const [extraImages, setExtraImages] = useState<[string, string]>(["", ""]);
+  const [extraImages, setExtraImages] = useState<[string, string, string, string]>(["", "", "", ""]);
   const [photoLayout, setPhotoLayout] = useState<FlyerPhotoLayout>("single");
-  const [transform, setTransform] = useState<FlyerPhotoTransform>(DEFAULT_PHOTO_TRANSFORM);
+  const [activePhotoSlot, setActivePhotoSlot] = useState<0 | 1 | 2 | 3 | 4>(0);
+  const [slotTransforms, setSlotTransforms] = useState<FlyerPhotoTransform[]>(() => [
+    { ...DEFAULT_PHOTO_TRANSFORM },
+    { ...DEFAULT_PHOTO_TRANSFORM },
+    { ...DEFAULT_PHOTO_TRANSFORM },
+    { ...DEFAULT_PHOTO_TRANSFORM },
+    { ...DEFAULT_PHOTO_TRANSFORM },
+  ]);
   const [isDraggingPhoto, setIsDraggingPhoto] = useState(false);
+
+  const transform = slotTransforms[activePhotoSlot] || DEFAULT_PHOTO_TRANSFORM;
+  const updateActiveTransform = useCallback(
+    (updater: FlyerPhotoTransform | ((prev: FlyerPhotoTransform) => FlyerPhotoTransform)) => {
+      setSlotTransforms((prev) =>
+        prev.map((item, idx) =>
+          idx === activePhotoSlot
+            ? typeof updater === "function"
+              ? updater(item)
+              : updater
+            : item
+        )
+      );
+    },
+    [activePhotoSlot]
+  );
 
   // Content State
   const [title, setTitle] = useState("");
@@ -268,16 +296,18 @@ function FlyerStudioInner() {
   const [showPhone, setShowPhone] = useState(true);
   const [jiTrustBadge, setJiTrustBadge] = useState(false);
 
-  // Style & Color State
+  // Style, Typography Size & Color State
   const [template, setTemplate] = useState<FlyerTemplate>("showcase");
   const [aspect, setAspect] = useState<FlyerAspect>("story");
   const [fontStyle, setFontStyle] = useState<FlyerFontStyle>("modern");
   const [themePresetId, setThemePresetId] = useState<string>("auto");
   const [customAccentColor, setCustomAccentColor] = useState<string>("#C2410C");
   const [extractedPalette, setExtractedPalette] = useState<ExtractedPalette | null>(null);
+  const [titleScale, setTitleScale] = useState<number>(1);
+  const [priceScale, setPriceScale] = useState<number>(1);
+  const [detailsScale, setDetailsScale] = useState<number>(1);
 
-  // Logo & White-Label State (Safe by default: No Logo + Shop Name OFF + Footer-Right safe placement)
-  const [showPlatformLogo, setShowPlatformLogo] = useState(true);
+  // Logo & Brand State (Seller logo opt-in; live Ji.Africa footer logo always visible & sizable)
   const [sellerLogoSource, setSellerLogoSource] = useState<SellerLogoSource>("none");
   const [customSellerLogoUrl, setCustomSellerLogoUrl] = useState<string>("");
   const [sellerLogoShape, setSellerLogoShape] = useState<SellerLogoShape>("circle");
@@ -285,6 +315,8 @@ function FlyerStudioInner() {
   const [showSellerShopName, setShowSellerShopName] = useState<boolean>(false);
   const [logoPlacement, setLogoPlacement] = useState<LogoPlacement>("footer-right");
   const [logoSize, setLogoSize] = useState<LogoSize>("md");
+  const [sellerLogoScale, setSellerLogoScale] = useState<number>(1);
+  const [platformLogoScale, setPlatformLogoScale] = useState<number>(1.12);
   const [logoBackdrop, setLogoBackdrop] = useState<LogoBackdrop>("auto");
   const [prefsLoaded, setPrefsLoaded] = useState(false);
 
@@ -296,7 +328,7 @@ function FlyerStudioInner() {
   const [statusKind, setStatusKind] = useState<"info" | "success" | "error">("info");
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const [loadingCategories, setLoadingCategories] = useState(true);
-  const uploadedFilesRef = useRef<[File | null, File | null, File | null]>([null, null, null]);
+  const uploadedFilesRef = useRef<Array<File | null>>([null, null, null, null, null]);
 
   // Strictly use profile_image (the seller's avatar/shop logo), NEVER shop_image (wide banner)
   const profileLogoCandidate = useMemo(() => {
@@ -314,9 +346,20 @@ function FlyerStudioInner() {
     resolvedSellerLogoUrl || (showSellerShopName && sellerShopName.trim())
   );
 
+  const resetAllSlotTransforms = useCallback(() => {
+    setSlotTransforms([
+      { ...DEFAULT_PHOTO_TRANSFORM },
+      { ...DEFAULT_PHOTO_TRANSFORM },
+      { ...DEFAULT_PHOTO_TRANSFORM },
+      { ...DEFAULT_PHOTO_TRANSFORM },
+      { ...DEFAULT_PHOTO_TRANSFORM },
+    ]);
+    setActivePhotoSlot(0);
+  }, []);
+
   const applyAdToStudio = useCallback(
     (ad: SellerAdRecord, fallbackUser?: StoredUser | null) => {
-      uploadedFilesRef.current = [null, null, null];
+      uploadedFilesRef.current = [null, null, null, null, null];
       setSelectedExistingAdId(Number(ad.id));
       setLinkedAdId(Number(ad.id));
       setTitle(ad.title || "");
@@ -327,9 +370,14 @@ function FlyerStudioInner() {
       const gallery = getAllImages(ad.image);
       setAdGalleryImages(gallery);
       if (gallery[0]) setImageDataUrl(gallery[0]);
-      setExtraImages([gallery[1] || "", gallery[2] || ""]);
+      setExtraImages([
+        gallery[1] || "",
+        gallery[2] || "",
+        gallery[3] || "",
+        gallery[4] || "",
+      ]);
       setPhotoLayout("single");
-      setTransform(DEFAULT_PHOTO_TRANSFORM);
+      resetAllSlotTransforms();
       setJiTrustBadge(Boolean(ad.ji_trust_enabled));
       const phone = String(ad.seller_phone || fallbackUser?.phone || "").trim();
       if (phone) setPhoneOnFlyer(phone);
@@ -338,14 +386,24 @@ function FlyerStudioInner() {
       ).trim();
       if (shopLabel) setSellerShopName(shopLabel);
     },
-    []
+    [resetAllSlotTransforms]
   );
 
-  // Initial load: saved studio prefs, fresh user profile, categories, seller ads, and ?ad=<id>
+  // Initial load: live site branding, saved studio prefs, fresh user profile, categories, seller ads, and ?ad=<id>
   useEffect(() => {
     let cancelled = false;
 
     const hydrate = async () => {
+      // 0. Always pull live site branding so any logo updates in Admin Site Branding appear immediately
+      fetch(`${API_URL}/branding`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!cancelled && data) {
+            setBranding(normalizeBranding(data));
+          }
+        })
+        .catch(() => {});
+
       // 1. Restore saved preferences
       try {
         const rawPrefs = localStorage.getItem(FLYER_PREFS_KEY);
@@ -355,15 +413,19 @@ function FlyerStudioInner() {
             if (parsed.template) setTemplate(parsed.template);
             if (parsed.aspect) setAspect(parsed.aspect);
             if (parsed.fontStyle) setFontStyle(parsed.fontStyle);
-            if (typeof parsed.showPlatformLogo === "boolean") {
-              setShowPlatformLogo(parsed.showPlatformLogo);
-            }
             if (parsed.sellerLogoShape) setSellerLogoShape(parsed.sellerLogoShape);
             if (parsed.logoPlacement) setLogoPlacement(parsed.logoPlacement);
             if (parsed.logoSize) setLogoSize(parsed.logoSize);
             if (parsed.logoBackdrop) setLogoBackdrop(parsed.logoBackdrop);
             if (typeof parsed.showSellerShopName === "boolean") {
               setShowSellerShopName(parsed.showSellerShopName);
+            }
+            if (typeof parsed.titleScale === "number") setTitleScale(parsed.titleScale);
+            if (typeof parsed.priceScale === "number") setPriceScale(parsed.priceScale);
+            if (typeof parsed.detailsScale === "number") setDetailsScale(parsed.detailsScale);
+            if (typeof parsed.sellerLogoScale === "number") setSellerLogoScale(parsed.sellerLogoScale);
+            if (typeof parsed.platformLogoScale === "number") {
+              setPlatformLogoScale(Math.max(0.85, Math.min(1.45, parsed.platformLogoScale)));
             }
           }
         }
@@ -517,9 +579,9 @@ function FlyerStudioInner() {
       cancelled = true;
       clearTimeout(t);
     };
-  }, [initialAdParam, applyAdToStudio]);
+  }, [initialAdParam, applyAdToStudio, setBranding]);
 
-  // Persist user's favorite studio branding preferences automatically
+  // Persist user's favorite studio preferences automatically
   useEffect(() => {
     if (!prefsLoaded) return;
     try {
@@ -527,12 +589,16 @@ function FlyerStudioInner() {
         template,
         aspect,
         fontStyle,
-        showPlatformLogo,
         sellerLogoShape,
         logoPlacement,
         logoSize,
         logoBackdrop,
         showSellerShopName,
+        titleScale,
+        priceScale,
+        detailsScale,
+        sellerLogoScale,
+        platformLogoScale,
       };
       localStorage.setItem(FLYER_PREFS_KEY, JSON.stringify(payload));
     } catch {}
@@ -541,12 +607,16 @@ function FlyerStudioInner() {
     template,
     aspect,
     fontStyle,
-    showPlatformLogo,
     sellerLogoShape,
     logoPlacement,
     logoSize,
     logoBackdrop,
     showSellerShopName,
+    titleScale,
+    priceScale,
+    detailsScale,
+    sellerLogoScale,
+    platformLogoScale,
   ]);
 
   // Auto-extract smart color palette whenever main product photo changes
@@ -563,7 +633,18 @@ function FlyerStudioInner() {
     };
   }, [imageDataUrl]);
 
-  const handlePhotoUpload = (file: File | null | undefined, slot: 0 | 1 | 2 = 0) => {
+  const activeSlotCount =
+    photoLayout === "single"
+      ? 1
+      : photoLayout === "split2"
+      ? 2
+      : photoLayout === "grid3"
+      ? 3
+      : photoLayout === "grid4"
+      ? 4
+      : 5;
+
+  const handlePhotoUpload = (file: File | null | undefined, slot: 0 | 1 | 2 | 3 | 4 = 0) => {
     if (!file) return;
     uploadedFilesRef.current[slot] = file;
     const reader = new FileReader();
@@ -572,17 +653,67 @@ function FlyerStudioInner() {
       const result = reader.result;
       if (slot === 0) {
         setImageDataUrl(result);
-        setTransform(DEFAULT_PHOTO_TRANSFORM);
         setLinkedAdId(null);
         setSelectedExistingAdId(null);
         setAdGalleryImages([]);
-      } else if (slot === 1) {
-        setExtraImages((prev) => [result, prev[1]]);
       } else {
-        setExtraImages((prev) => [prev[0], result]);
+        const extraIdx = slot - 1;
+        setExtraImages((prev) => {
+          const next: [string, string, string, string] = [...prev];
+          next[extraIdx] = result;
+          return next;
+        });
       }
+      setSlotTransforms((prev) =>
+        prev.map((tr, i) => (i === slot ? { ...DEFAULT_PHOTO_TRANSFORM } : tr))
+      );
+      setActivePhotoSlot(slot);
     };
     reader.readAsDataURL(file);
+  };
+
+  // Multi-photo batch upload (pick 1 to 5 photos at once — auto-picks matching collage!)
+  const handleMultiPhotoUpload = (fileList: FileList | null | undefined) => {
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList).filter((f) => f.type.startsWith("image/")).slice(0, 5);
+    if (files.length === 0) return;
+    if (files.length === 1) {
+      handlePhotoUpload(files[0], 0);
+      return;
+    }
+
+    files.forEach((f, idx) => {
+      handlePhotoUpload(f, idx as 0 | 1 | 2 | 3 | 4);
+    });
+
+    if (files.length === 2) setPhotoLayout("split2");
+    else if (files.length === 3) setPhotoLayout("grid3");
+    else if (files.length === 4) setPhotoLayout("grid4");
+    else if (files.length >= 5) setPhotoLayout("grid5");
+  };
+
+  const handleSwapSlotWithMain = (extraIdx: 0 | 1 | 2 | 3) => {
+    const targetUrl = extraImages[extraIdx];
+    if (!targetUrl) return;
+    const prevMain = imageDataUrl;
+    const prevMainFile = uploadedFilesRef.current[0];
+    uploadedFilesRef.current[0] = uploadedFilesRef.current[extraIdx + 1];
+    uploadedFilesRef.current[extraIdx + 1] = prevMainFile;
+
+    setImageDataUrl(targetUrl);
+    setExtraImages((prev) => {
+      const next: [string, string, string, string] = [...prev];
+      next[extraIdx] = prevMain;
+      return next;
+    });
+    setSlotTransforms((prev) => {
+      const next = [...prev];
+      const tmp = next[0];
+      next[0] = next[extraIdx + 1];
+      next[extraIdx + 1] = tmp;
+      return next;
+    });
+    setActivePhotoSlot(0);
   };
 
   const handleSellerLogoUpload = (file: File | null | undefined) => {
@@ -614,8 +745,6 @@ function FlyerStudioInner() {
       ? `${slugifyAdTitle(title)}-${linkedAdId}`
       : String(linkedAdId)
     : "";
-  // Clean short link on the printed flyer (never chops mid-word!)
-  const displayLinkText = linkedAdId ? `ji.africa/ad/${linkedAdId}` : "ji.africa";
   const fullShareUrl = linkedAdId
     ? `https://www.ji.africa/ad/${adSlug}`
     : "https://www.ji.africa";
@@ -637,11 +766,9 @@ function FlyerStudioInner() {
     showLocation && location.trim() ? `📍 *Location:* ${location.trim()}` : "",
     showPhone && displayPhone ? `📞 *Call / WhatsApp:* ${displayPhone}` : "",
     jiTrustBadge ? "🛡️ *JI Trust Escrow Protected*" : "",
-    showPlatformLogo
-      ? linkedAdId
-        ? `🔗 *Order Safely:* ${fullShareUrl}`
-        : `✨ *ji.africa* — Nigeria's Fast Marketplace`
-      : "",
+    linkedAdId
+      ? `🔗 *Order Safely:* ${fullShareUrl}`
+      : `✨ *${branding.siteName || "ji.africa"}* — Nigeria's Fast Marketplace`,
   ]
     .filter(Boolean)
     .join("\n");
@@ -668,7 +795,13 @@ function FlyerStudioInner() {
       imageUrl: imageDataUrl,
       extraImageUrls: extraImages,
       photoLayout,
-      transform,
+      transform: slotTransforms[0] || DEFAULT_PHOTO_TRANSFORM,
+      slotTransforms,
+      titleScale,
+      priceScale,
+      detailsScale,
+      sellerLogoScale,
+      platformLogoScale,
       title,
       tagline,
       promoTag,
@@ -684,11 +817,11 @@ function FlyerStudioInner() {
       phone: phoneOnFlyer,
       showPhone,
       showJiTrust: jiTrustBadge,
-      showPlatformLogo,
+      showPlatformLogo: true,
       platformSiteName: branding.siteName || "Ji.Africa",
       platformLogoLightUrl: withAssetVersion(branding.logoLightUrl, branding.version),
       platformLogoDarkUrl: withAssetVersion(branding.logoDarkUrl, branding.version),
-      platformLinkText: displayLinkText,
+      platformLinkText: "",
       sellerLogoUrl: resolvedSellerLogoUrl,
       sellerLogoShape,
       sellerShopName,
@@ -707,7 +840,12 @@ function FlyerStudioInner() {
       imageDataUrl,
       extraImages,
       photoLayout,
-      transform,
+      slotTransforms,
+      titleScale,
+      priceScale,
+      detailsScale,
+      sellerLogoScale,
+      platformLogoScale,
       title,
       tagline,
       promoTag,
@@ -723,9 +861,7 @@ function FlyerStudioInner() {
       phoneOnFlyer,
       showPhone,
       jiTrustBadge,
-      showPlatformLogo,
       branding,
-      displayLinkText,
       resolvedSellerLogoUrl,
       sellerLogoShape,
       sellerShopName,
@@ -752,9 +888,10 @@ function FlyerStudioInner() {
     };
   }, [renderConfig]);
 
-  // Direct pointer drag-to-pan on preview canvas
+  // Direct pointer drag-to-pan on preview canvas (moves active photo slot!)
   const handlePreviewPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!imageDataUrl) return;
+    const activeSrc = activePhotoSlot === 0 ? imageDataUrl : extraImages[activePhotoSlot - 1];
+    if (!activeSrc) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     dragStateRef.current = {
       active: true,
@@ -772,7 +909,7 @@ function FlyerStudioInner() {
     if (!rect.width || !rect.height) return;
     const dx = ((e.clientX - dragStateRef.current.startX) / rect.width) * 1.9;
     const dy = ((e.clientY - dragStateRef.current.startY) / rect.height) * 1.9;
-    setTransform((prev) => ({
+    updateActiveTransform((prev) => ({
       ...prev,
       offsetX: Math.max(-1, Math.min(1, dragStateRef.current.origOffsetX + dx)),
       offsetY: Math.max(-1, Math.min(1, dragStateRef.current.origOffsetY + dy)),
@@ -934,10 +1071,10 @@ function FlyerStudioInner() {
         formData.append("turnstile_token", turnstileToken);
       }
 
-      // Attach real uploaded File objects directly (zero MIME/CSP issues); fall back cleanly to dataURL or canvas PNG
+      // Attach up to 5 real uploaded File objects directly (zero MIME/CSP issues); fall back cleanly to dataURL or canvas PNG
       const rawSources = [imageDataUrl, ...extraImages];
       let attachedFiles = 0;
-      for (let i = 0; i < 3 && attachedFiles < 5; i++) {
+      for (let i = 0; i < 5 && attachedFiles < 5; i++) {
         const rawFile = uploadedFilesRef.current[i];
         const src = rawSources[i];
         if (rawFile && src) {
@@ -1041,7 +1178,7 @@ function FlyerStudioInner() {
           </div>
         </div>
         <span className="inline-flex items-center gap-1.5 bg-orange-50 dark:bg-brand-orange/15 text-brand-orange border border-orange-200 dark:border-brand-orange/30 px-3 py-1 rounded-full text-[11px] font-black">
-          100% Free • White-Label Ready
+          100% Free • HD Flyer Studio
         </span>
       </div>
 
@@ -1257,11 +1394,11 @@ function FlyerStudioInner() {
                 {/* TAB 1: PHOTO, COLLAGE & CROP */}
                 {activeTab === "photo" && (
                   <div className="space-y-5">
-                    {/* Photo Layout (Single / 2-Photo Split / 3-Photo Grid) */}
+                    {/* Photo Layout (1 to 5 Photos Collage!) */}
                     <div>
                       <div className="flex items-center justify-between mb-2">
                         <label className="text-[11px] font-black uppercase tracking-wider text-gray-500">
-                          Product Photo Layout
+                          Product Photo Layout (Up to 5 Photos)
                         </label>
                         {myAds.length > 0 && (
                           <button
@@ -1276,19 +1413,35 @@ function FlyerStudioInner() {
                       <div className="grid grid-cols-3 gap-2">
                         {(
                           [
-                            { id: "single", label: "Single Photo" },
-                            { id: "split2", label: "2-Photo Split" },
-                            { id: "grid3", label: "3-Photo Grid" },
+                            { id: "single", label: "1 Photo" },
+                            { id: "split2", label: "2 Split" },
+                            { id: "grid3", label: "3 Grid" },
+                            { id: "grid4", label: "4 Grid (2×2)" },
+                            { id: "grid5", label: "5 Mosaic (2+3)" },
+                            { id: "grid5hero", label: "5 Hero + 4" },
                           ] as const
                         ).map((lay) => (
                           <button
                             key={lay.id}
                             type="button"
-                            onClick={() => setPhotoLayout(lay.id)}
-                            className={`py-2 px-2.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                            onClick={() => {
+                              setPhotoLayout(lay.id);
+                              const maxSlot =
+                                lay.id === "single"
+                                  ? 0
+                                  : lay.id === "split2"
+                                  ? 1
+                                  : lay.id === "grid3"
+                                  ? 2
+                                  : lay.id === "grid4"
+                                  ? 3
+                                  : 4;
+                              if (activePhotoSlot > maxSlot) setActivePhotoSlot(0);
+                            }}
+                            className={`py-2 px-2 rounded-xl border text-[11.5px] font-bold transition cursor-pointer ${
                               photoLayout === lay.id
-                                ? "bg-orange-50 dark:bg-brand-orange/15 border-brand-orange text-brand-orange"
-                                : "bg-gray-50 dark:bg-neutral-800 border-gray-200 dark:border-neutral-700 text-gray-700 dark:text-neutral-300"
+                                ? "bg-orange-50 dark:bg-brand-orange/15 border-brand-orange text-brand-orange ring-1 ring-brand-orange/20"
+                                : "bg-gray-50 dark:bg-neutral-800 border-gray-200 dark:border-neutral-700 text-gray-700 dark:text-neutral-300 hover:border-brand-orange/50"
                             }`}
                           >
                             {lay.label}
@@ -1297,13 +1450,13 @@ function FlyerStudioInner() {
                       </div>
                     </div>
 
-                    {/* Main Photo Dropzone */}
+                    {/* Main Photo Dropzone (supports multi-select up to 5 photos at once!) */}
                     <div className="space-y-2.5">
                       <label
                         onDragOver={(e) => e.preventDefault()}
                         onDrop={(e) => {
                           e.preventDefault();
-                          handlePhotoUpload(e.dataTransfer.files?.[0], 0);
+                          handleMultiPhotoUpload(e.dataTransfer.files);
                         }}
                         className="flex flex-col sm:flex-row items-center justify-center gap-3 w-full py-4 px-4 border-2 border-dashed border-orange-300 dark:border-brand-orange/40 hover:border-brand-orange rounded-2xl bg-orange-50/40 dark:bg-neutral-800/60 cursor-pointer transition text-center"
                       >
@@ -1312,36 +1465,39 @@ function FlyerStudioInner() {
                           <span className="text-xs font-black text-gray-800 dark:text-neutral-100 block">
                             {imageDataUrl
                               ? photoLayout === "single"
-                                ? "Change Product Photo"
-                                : "Change Main Photo (Photo 1)"
-                              : "Click or Drop Product Photo Here"}
+                                ? "Change Product Photo (or select up to 5 for collage)"
+                                : "Change Main Photo (or select up to 5 photos at once)"
+                              : "Click or Drop 1 to 5 Product Photos Here"}
                           </span>
                           <span className="text-[11px] text-gray-500">
-                            Colors automatically harmonize with your photo
+                            Colors auto-match your photo • Selecting 2–5 photos builds a collage automatically
                           </span>
                         </div>
                         <input
                           type="file"
                           accept="image/*"
+                          multiple
                           className="hidden"
-                          onChange={(e) => handlePhotoUpload(e.target.files?.[0], 0)}
+                          onChange={(e) => handleMultiPhotoUpload(e.target.files)}
                         />
                       </label>
 
-                      {/* Extra Photo Slots for 2-Photo Split / 3-Photo Grid */}
-                      {photoLayout !== "single" && (
-                        <div
-                          className={`grid gap-2.5 ${
-                            photoLayout === "grid3" ? "grid-cols-2" : "grid-cols-1"
-                          }`}
-                        >
-                          {([1, ...(photoLayout === "grid3" ? [2] : [])] as Array<1 | 2>).map(
+                      {/* Extra Photo Slots (Photos 2 through 5 depending on active layout) */}
+                      {activeSlotCount > 1 && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          {(Array.from({ length: activeSlotCount - 1 }, (_, i) => i + 1) as Array<1 | 2 | 3 | 4>).map(
                             (slot) => {
-                              const currentVal = extraImages[slot - 1];
+                              const extraIdx = (slot - 1) as 0 | 1 | 2 | 3;
+                              const currentVal = extraImages[extraIdx];
+                              const isEditingSlot = activePhotoSlot === slot;
                               return (
                                 <div
                                   key={slot}
-                                  className="relative flex items-center gap-2.5 p-2.5 rounded-xl border border-dashed border-gray-300 dark:border-neutral-700 bg-gray-50/70 dark:bg-neutral-800/50"
+                                  className={`relative flex items-center gap-2.5 p-2.5 rounded-xl border transition ${
+                                    isEditingSlot
+                                      ? "border-brand-orange bg-orange-50/60 dark:bg-brand-orange/10 ring-1 ring-brand-orange/25"
+                                      : "border-dashed border-gray-300 dark:border-neutral-700 bg-gray-50/70 dark:bg-neutral-800/50"
+                                  }`}
                                 >
                                   {currentVal ? (
                                     <img
@@ -1356,9 +1512,11 @@ function FlyerStudioInner() {
                                   )}
                                   <label className="min-w-0 flex-1 cursor-pointer">
                                     <span className="text-xs font-extrabold text-gray-800 dark:text-neutral-200 block truncate">
-                                      {currentVal ? `Change Photo ${slot + 1}` : `Add Photo ${slot + 1}`}
+                                      {currentVal ? `Photo ${slot + 1}` : `Add Photo ${slot + 1}`}
                                     </span>
-                                    <span className="text-[10px] text-gray-500">Tap to upload</span>
+                                    <span className="text-[10px] text-gray-500">
+                                      {currentVal ? "Tap to replace" : "Tap to upload"}
+                                    </span>
                                     <input
                                       type="file"
                                       accept="image/*"
@@ -1367,18 +1525,44 @@ function FlyerStudioInner() {
                                     />
                                   </label>
                                   {currentVal && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setExtraImages((prev) =>
-                                          slot === 1 ? ["", prev[1]] : [prev[0], ""]
-                                        )
-                                      }
-                                      title="Remove photo"
-                                      className="p-1 rounded-lg text-gray-400 hover:text-red-500 cursor-pointer"
-                                    >
-                                      <X className="w-3.5 h-3.5" />
-                                    </button>
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => setActivePhotoSlot(slot)}
+                                        title={`Crop / zoom Photo ${slot + 1}`}
+                                        className={`px-1.5 py-1 rounded-md text-[10px] font-black cursor-pointer ${
+                                          isEditingSlot
+                                            ? "bg-brand-orange text-white"
+                                            : "bg-white dark:bg-neutral-900 text-gray-700 dark:text-neutral-300 border border-gray-200 dark:border-neutral-700 hover:border-brand-orange"
+                                        }`}
+                                      >
+                                        Crop
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleSwapSlotWithMain(extraIdx)}
+                                        title="Swap with Main Photo 1"
+                                        className="px-1.5 py-1 rounded-md text-[10px] font-bold bg-white dark:bg-neutral-900 text-gray-600 dark:text-neutral-300 border border-gray-200 dark:border-neutral-700 hover:border-brand-orange cursor-pointer"
+                                      >
+                                        Main
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          uploadedFilesRef.current[slot] = null;
+                                          setExtraImages((prev) => {
+                                            const next: [string, string, string, string] = [...prev];
+                                            next[extraIdx] = "";
+                                            return next;
+                                          });
+                                          if (activePhotoSlot === slot) setActivePhotoSlot(0);
+                                        }}
+                                        title="Remove photo"
+                                        className="p-1 rounded-lg text-gray-400 hover:text-red-500 cursor-pointer"
+                                      >
+                                        <X className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
                                   )}
                                 </div>
                               );
@@ -1390,10 +1574,37 @@ function FlyerStudioInner() {
                       {/* Quick Gallery Switcher when loaded from a multi-image Ad */}
                       {adGalleryImages.length > 1 && (
                         <div className="p-3 rounded-xl bg-gray-50 dark:bg-neutral-800/60 border border-gray-200/80 dark:border-neutral-700 space-y-2">
-                          <div className="flex items-center justify-between">
+                          <div className="flex items-center justify-between gap-2">
                             <span className="text-[10.5px] font-black text-gray-600 dark:text-neutral-300 uppercase tracking-wider">
                               Ad Gallery ({adGalleryImages.length} photos — click to set main)
                             </span>
+                            {adGalleryImages.length >= 2 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const count = Math.min(5, adGalleryImages.length);
+                                  setImageDataUrl(adGalleryImages[0] || "");
+                                  setExtraImages([
+                                    adGalleryImages[1] || "",
+                                    adGalleryImages[2] || "",
+                                    adGalleryImages[3] || "",
+                                    adGalleryImages[4] || "",
+                                  ]);
+                                  setPhotoLayout(
+                                    count === 2
+                                      ? "split2"
+                                      : count === 3
+                                      ? "grid3"
+                                      : count === 4
+                                      ? "grid4"
+                                      : "grid5"
+                                  );
+                                }}
+                                className="text-[10.5px] font-black text-brand-orange hover:underline cursor-pointer shrink-0"
+                              >
+                                Use all {Math.min(5, adGalleryImages.length)} in collage
+                              </button>
+                            )}
                           </div>
                           <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
                             {adGalleryImages.map((imgUrl, idx) => (
@@ -1403,8 +1614,13 @@ function FlyerStudioInner() {
                                 onClick={() => {
                                   setImageDataUrl(imgUrl);
                                   const others = adGalleryImages.filter((u) => u !== imgUrl);
-                                  setExtraImages([others[0] || "", others[1] || ""]);
-                                  setTransform(DEFAULT_PHOTO_TRANSFORM);
+                                  setExtraImages([
+                                    others[0] || "",
+                                    others[1] || "",
+                                    others[2] || "",
+                                    others[3] || "",
+                                  ]);
+                                  resetAllSlotTransforms();
                                 }}
                                 className={`w-12 h-12 rounded-lg overflow-hidden border-2 shrink-0 transition cursor-pointer ${
                                   imageDataUrl === imgUrl
@@ -1424,15 +1640,41 @@ function FlyerStudioInner() {
                       )}
                     </div>
 
-                    {/* Fit vs Fill + Rotate + Reset */}
+                    {/* Active Collage Photo Selector + Fit vs Fill + Rotate + Reset */}
                     <div className="space-y-3 pt-1">
+                      {activeSlotCount > 1 && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-gray-100/80 dark:bg-neutral-800/80 border border-gray-200/80 dark:border-neutral-700">
+                          <span className="text-[10.5px] font-black uppercase tracking-wide text-gray-600 dark:text-neutral-300">
+                            Adjusting Crop For:
+                          </span>
+                          <div className="flex flex-wrap gap-1">
+                            {(Array.from({ length: activeSlotCount }, (_, i) => i) as Array<0 | 1 | 2 | 3 | 4>).map(
+                              (idx) => (
+                                <button
+                                  key={idx}
+                                  type="button"
+                                  onClick={() => setActivePhotoSlot(idx)}
+                                  className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition cursor-pointer ${
+                                    activePhotoSlot === idx
+                                      ? "bg-brand-orange text-white shadow-2xs"
+                                      : "bg-white dark:bg-neutral-900 text-gray-600 dark:text-neutral-300 border border-gray-200 dark:border-neutral-700 hover:border-brand-orange"
+                                  }`}
+                                >
+                                  Photo {idx + 1}
+                                </button>
+                              )
+                            )}
+                          </div>
+                        </div>
+                      )}
+
                       <div className="flex items-center justify-between">
                         <label className="text-[11px] font-black uppercase tracking-wider text-gray-500">
-                          Framing &amp; Crop Mode
+                          Framing &amp; Crop Mode {activeSlotCount > 1 ? `(Photo ${activePhotoSlot + 1})` : ""}
                         </label>
                         <button
                           type="button"
-                          onClick={() => setTransform(DEFAULT_PHOTO_TRANSFORM)}
+                          onClick={() => updateActiveTransform({ ...DEFAULT_PHOTO_TRANSFORM })}
                           className="text-[11px] font-bold text-gray-500 hover:text-brand-orange inline-flex items-center gap-1 cursor-pointer"
                         >
                           <RotateCcw className="w-3 h-3" /> Reset Framing
@@ -1442,7 +1684,7 @@ function FlyerStudioInner() {
                       <div className="grid grid-cols-3 gap-2">
                         <button
                           type="button"
-                          onClick={() => setTransform((p) => ({ ...p, fitMode: "cover" }))}
+                          onClick={() => updateActiveTransform((p) => ({ ...p, fitMode: "cover" }))}
                           className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
                             transform.fitMode === "cover"
                               ? "bg-orange-50 dark:bg-brand-orange/15 border-brand-orange text-brand-orange"
@@ -1453,7 +1695,7 @@ function FlyerStudioInner() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => setTransform((p) => ({ ...p, fitMode: "contain" }))}
+                          onClick={() => updateActiveTransform((p) => ({ ...p, fitMode: "contain" }))}
                           className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
                             transform.fitMode === "contain"
                               ? "bg-orange-50 dark:bg-brand-orange/15 border-brand-orange text-brand-orange"
@@ -1465,7 +1707,7 @@ function FlyerStudioInner() {
                         <button
                           type="button"
                           onClick={() =>
-                            setTransform((p) => ({
+                            updateActiveTransform((p) => ({
                               ...p,
                               rotation: (((p.rotation + 90) % 360) as 0 | 90 | 180 | 270),
                             }))
@@ -1495,7 +1737,7 @@ function FlyerStudioInner() {
                           step={0.05}
                           value={transform.zoom}
                           onChange={(e) =>
-                            setTransform((p) => ({ ...p, zoom: parseFloat(e.target.value) }))
+                            updateActiveTransform((p) => ({ ...p, zoom: parseFloat(e.target.value) }))
                           }
                           className="w-full accent-brand-orange cursor-pointer"
                         />
@@ -1514,7 +1756,7 @@ function FlyerStudioInner() {
                             step={0.02}
                             value={transform.offsetX}
                             onChange={(e) =>
-                              setTransform((p) => ({ ...p, offsetX: parseFloat(e.target.value) }))
+                              updateActiveTransform((p) => ({ ...p, offsetX: parseFloat(e.target.value) }))
                             }
                             className="w-full accent-brand-orange cursor-pointer"
                           />
@@ -1531,7 +1773,7 @@ function FlyerStudioInner() {
                             step={0.02}
                             value={transform.offsetY}
                             onChange={(e) =>
-                              setTransform((p) => ({ ...p, offsetY: parseFloat(e.target.value) }))
+                              updateActiveTransform((p) => ({ ...p, offsetY: parseFloat(e.target.value) }))
                             }
                             className="w-full accent-brand-orange cursor-pointer"
                           />
@@ -1551,7 +1793,7 @@ function FlyerStudioInner() {
                             step={2}
                             value={transform.brightness}
                             onChange={(e) =>
-                              setTransform((p) => ({
+                              updateActiveTransform((p) => ({
                                 ...p,
                                 brightness: parseInt(e.target.value, 10),
                               }))
@@ -1571,7 +1813,7 @@ function FlyerStudioInner() {
                             step={2}
                             value={transform.contrast}
                             onChange={(e) =>
-                              setTransform((p) => ({
+                              updateActiveTransform((p) => ({
                                 ...p,
                                 contrast: parseInt(e.target.value, 10),
                               }))
@@ -1934,6 +2176,81 @@ function FlyerStudioInner() {
                       </div>
                     </div>
 
+                    {/* Granular Font Size Sliders */}
+                    <div className="p-4 rounded-2xl bg-gray-50/80 dark:bg-neutral-800/50 border border-gray-200/80 dark:border-neutral-700 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-black uppercase tracking-wider text-gray-600 dark:text-neutral-300 inline-flex items-center gap-1.5">
+                          <Type className="w-3.5 h-3.5 text-brand-orange" /> Font &amp; Text Sizes
+                        </span>
+                        {(titleScale !== 1 || priceScale !== 1 || detailsScale !== 1) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTitleScale(1);
+                              setPriceScale(1);
+                              setDetailsScale(1);
+                            }}
+                            className="text-[10.5px] font-bold text-gray-500 hover:text-brand-orange inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <RotateCcw className="w-3 h-3" /> Reset Sizes
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                        <div>
+                          <div className="flex items-center justify-between text-[11px] font-bold text-gray-600 dark:text-neutral-300 mb-1">
+                            <span>Title Size</span>
+                            <span className="text-brand-orange font-black">
+                              {Math.round(titleScale * 100)}%
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0.75}
+                            max={1.45}
+                            step={0.05}
+                            value={titleScale}
+                            onChange={(e) => setTitleScale(parseFloat(e.target.value))}
+                            className="w-full accent-brand-orange cursor-pointer"
+                          />
+                        </div>
+                        <div>
+                          <div className="flex items-center justify-between text-[11px] font-bold text-gray-600 dark:text-neutral-300 mb-1">
+                            <span>Price Size</span>
+                            <span className="text-brand-orange font-black">
+                              {Math.round(priceScale * 100)}%
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0.75}
+                            max={1.45}
+                            step={0.05}
+                            value={priceScale}
+                            onChange={(e) => setPriceScale(parseFloat(e.target.value))}
+                            className="w-full accent-brand-orange cursor-pointer"
+                          />
+                        </div>
+                        <div>
+                          <div className="flex items-center justify-between text-[11px] font-bold text-gray-600 dark:text-neutral-300 mb-1">
+                            <span>Phone &amp; Details</span>
+                            <span className="text-brand-orange font-black">
+                              {Math.round(detailsScale * 100)}%
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0.8}
+                            max={1.35}
+                            step={0.05}
+                            value={detailsScale}
+                            onChange={(e) => setDetailsScale(parseFloat(e.target.value))}
+                            className="w-full accent-brand-orange cursor-pointer"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
                     {/* Smart Auto-Extracted Swatches from Uploaded Photo */}
                     {extractedPalette && extractedPalette.swatches.length > 0 && (
                       <div className="p-3.5 rounded-xl bg-orange-50/50 dark:bg-neutral-800/60 border border-orange-200/70 dark:border-neutral-700 space-y-2">
@@ -2211,31 +2528,52 @@ function FlyerStudioInner() {
                             )}
 
                             <div>
-                              <span className="block text-[10px] font-black uppercase text-gray-500 mb-1.5">
-                                Logo Size
-                              </span>
-                              <div className="grid grid-cols-3 gap-1">
+                              <div className="flex items-center justify-between mb-1.5">
+                                <span className="text-[10px] font-black uppercase text-gray-500">
+                                  Your Logo Size
+                                </span>
+                                <span className="text-[10.5px] font-black text-brand-orange">
+                                  {Math.round(sellerLogoScale * 100)}%
+                                </span>
+                              </div>
+                              <div className="grid grid-cols-4 gap-1 mb-2">
                                 {(
                                   [
-                                    { id: "sm", label: "Small" },
-                                    { id: "md", label: "Medium" },
-                                    { id: "lg", label: "Large" },
+                                    { id: "sm", label: "S", scale: 0.75 },
+                                    { id: "md", label: "M", scale: 1.0 },
+                                    { id: "lg", label: "L", scale: 1.35 },
+                                    { id: "xl", label: "XL", scale: 1.65 },
                                   ] as const
-                                ).map((sz) => (
-                                  <button
-                                    key={sz.id}
-                                    type="button"
-                                    onClick={() => setLogoSize(sz.id)}
-                                    className={`py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
-                                      logoSize === sz.id
-                                        ? "bg-gray-900 text-white border-gray-900"
-                                        : "bg-white dark:bg-neutral-900 text-gray-600 border-gray-200"
-                                    }`}
-                                  >
-                                    {sz.label}
-                                  </button>
-                                ))}
+                                ).map((sz) => {
+                                  const isSelected = Math.abs(sellerLogoScale - sz.scale) < 0.06;
+                                  return (
+                                    <button
+                                      key={sz.id}
+                                      type="button"
+                                      onClick={() => {
+                                        setLogoSize(sz.id === "xl" ? "lg" : sz.id);
+                                        setSellerLogoScale(sz.scale);
+                                      }}
+                                      className={`py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                                        isSelected
+                                          ? "bg-gray-900 text-white border-gray-900"
+                                          : "bg-white dark:bg-neutral-900 text-gray-600 border-gray-200"
+                                      }`}
+                                    >
+                                      {sz.label}
+                                    </button>
+                                  );
+                                })}
                               </div>
+                              <input
+                                type="range"
+                                min={0.6}
+                                max={1.85}
+                                step={0.05}
+                                value={sellerLogoScale}
+                                onChange={(e) => setSellerLogoScale(parseFloat(e.target.value))}
+                                className="w-full accent-brand-orange cursor-pointer"
+                              />
                             </div>
                           </div>
 
@@ -2272,23 +2610,39 @@ function FlyerStudioInner() {
                       )}
                     </div>
 
-                    {/* White-label Platform Logo Toggle (strictly bottom-right footer only) */}
-                    <label className="flex items-start gap-3 p-4 rounded-2xl border border-gray-200 dark:border-neutral-700 bg-gray-50/70 dark:bg-neutral-800/60 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={showPlatformLogo}
-                        onChange={(e) => setShowPlatformLogo(e.target.checked)}
-                        className="mt-0.5 w-4 h-4 accent-brand-orange shrink-0"
-                      />
-                      <div>
-                        <span className="text-xs font-black text-gray-900 dark:text-neutral-100 block">
-                          Include {branding.siteName || "ji.africa"} logo &amp; link in footer
-                        </span>
-                        <span className="text-[11px] text-gray-500 block mt-0.5">
-                          Only appears subtly in the bottom-right footer (never over your photo). Uncheck anytime for a 100% white-label flyer.
-                        </span>
+                    {/* Mandatory Live Site Brand Footer (Always uses current live site logo; resizable) */}
+                    <div className="p-4 rounded-2xl border border-orange-200/80 dark:border-brand-orange/30 bg-orange-50/40 dark:bg-neutral-800/60 space-y-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <span className="text-xs font-black text-gray-900 dark:text-neutral-100 block">
+                            Official {branding.siteName || "Ji.Africa"} Footer Brand
+                          </span>
+                          <span className="text-[11px] text-gray-500 block mt-0.5">
+                            Always features the live {branding.siteName || "Ji.Africa"} logo cleanly in the bottom-right footer (no URL clutter).
+                          </span>
+                        </div>
+                        <div className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-neutral-900 border border-gray-200 dark:border-neutral-700 shrink-0">
+                          <BrandLogo placement="footer" />
+                        </div>
                       </div>
-                    </label>
+                      <div>
+                        <div className="flex items-center justify-between text-[11px] font-bold text-gray-700 dark:text-neutral-200 mb-1">
+                          <span>Footer Logo Size</span>
+                          <span className="text-brand-orange font-black">
+                            {Math.round(platformLogoScale * 100)}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0.85}
+                          max={1.45}
+                          step={0.05}
+                          value={platformLogoScale}
+                          onChange={(e) => setPlatformLogoScale(parseFloat(e.target.value))}
+                          className="w-full accent-brand-orange cursor-pointer"
+                        />
+                      </div>
+                    </div>
                   </div>
                 )}
 
@@ -2423,13 +2777,16 @@ function FlyerStudioInner() {
           <div className="w-full flex items-center justify-between gap-2 text-[11px] text-gray-500 px-1">
             <span className="inline-flex items-center gap-1 font-semibold">
               <Move className="w-3.5 h-3.5 text-brand-orange" />
-              Drag photo to reposition
+              Drag to move {activeSlotCount > 1 ? `Photo ${activePhotoSlot + 1}` : "photo"}
             </span>
             <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={() =>
-                  setTransform((p) => ({ ...p, zoom: Math.max(0.75, +(p.zoom - 0.15).toFixed(2)) }))
+                  updateActiveTransform((p) => ({
+                    ...p,
+                    zoom: Math.max(0.75, +(p.zoom - 0.15).toFixed(2)),
+                  }))
                 }
                 title="Zoom Out"
                 className="p-1.5 rounded-lg bg-gray-100 dark:bg-neutral-800 hover:bg-orange-50 hover:text-brand-orange transition cursor-pointer"
@@ -2439,7 +2796,10 @@ function FlyerStudioInner() {
               <button
                 type="button"
                 onClick={() =>
-                  setTransform((p) => ({ ...p, zoom: Math.min(3, +(p.zoom + 0.15).toFixed(2)) }))
+                  updateActiveTransform((p) => ({
+                    ...p,
+                    zoom: Math.min(3, +(p.zoom + 0.15).toFixed(2)),
+                  }))
                 }
                 title="Zoom In"
                 className="p-1.5 rounded-lg bg-gray-100 dark:bg-neutral-800 hover:bg-orange-50 hover:text-brand-orange transition cursor-pointer"
@@ -2448,7 +2808,7 @@ function FlyerStudioInner() {
               </button>
               <button
                 type="button"
-                onClick={() => setTransform(DEFAULT_PHOTO_TRANSFORM)}
+                onClick={() => updateActiveTransform({ ...DEFAULT_PHOTO_TRANSFORM })}
                 title="Reset Crop & Zoom"
                 className="p-1.5 rounded-lg bg-gray-100 dark:bg-neutral-800 hover:bg-orange-50 hover:text-brand-orange transition cursor-pointer"
               >

@@ -11,7 +11,13 @@ export type FlyerTemplate =
 export type FlyerAspect = "story" | "post" | "square";
 export type FlyerFontStyle = "modern" | "classic";
 export type FlyerFitMode = "cover" | "contain";
-export type FlyerPhotoLayout = "single" | "split2" | "grid3";
+export type FlyerPhotoLayout =
+  | "single"
+  | "split2"
+  | "grid3"
+  | "grid4"
+  | "grid5"
+  | "grid5hero";
 export type SellerLogoShape = "clean" | "rounded" | "circle";
 export type LogoPlacement =
   | "footer-right"
@@ -157,6 +163,14 @@ export interface FlyerRenderConfig {
   extraImageUrls?: string[];
   photoLayout?: FlyerPhotoLayout;
   transform: FlyerPhotoTransform;
+  slotTransforms?: Array<FlyerPhotoTransform | undefined>;
+
+  // Granular Typography & Logo Scaling
+  titleScale?: number; // 0.75 - 1.45 (default 1)
+  priceScale?: number; // 0.75 - 1.45 (default 1)
+  detailsScale?: number; // 0.8 - 1.35 (default 1)
+  sellerLogoScale?: number; // 0.6 - 1.8 (default 1)
+  platformLogoScale?: number; // 0.85 - 1.45 (default 1.1)
 
   title: string;
   tagline: string;
@@ -175,12 +189,12 @@ export interface FlyerRenderConfig {
   showPhone: boolean;
   showJiTrust: boolean;
 
-  // Platform Branding (strictly footer-only, never hijacks seller logo slot)
-  showPlatformLogo: boolean;
+  // Platform Branding (always active in bottom-right footer, uses live site logo)
+  showPlatformLogo?: boolean;
   platformSiteName: string;
   platformLogoLightUrl: string | null;
   platformLogoDarkUrl: string | null;
-  platformLinkText: string;
+  platformLinkText?: string;
 
   // Seller Branding (strictly opt-in, safe placement by default)
   sellerLogoUrl: string | null;
@@ -671,26 +685,29 @@ function drawPhotoStage(
   photoLayout: FlyerPhotoLayout,
   rect: { x: number; y: number; w: number; h: number; radius: number },
   transform: FlyerPhotoTransform,
+  slotTransforms: Array<FlyerPhotoTransform | undefined>,
   fallbackBg: string,
   emptyLabelColor: string,
   gutterColor: string
 ) {
   const { x, y, w, h, radius } = rect;
-  const primary = imgs[0] || null;
-  const secondary = imgs[1] || null;
-  const tertiary = imgs[2] || null;
+  const getImg = (idx: number) => imgs[idx] || null;
+  const getTransform = (idx: number): FlyerPhotoTransform => {
+    const custom = slotTransforms[idx];
+    if (custom) return custom;
+    if (idx === 0) return transform;
+    return {
+      ...DEFAULT_PHOTO_TRANSFORM,
+      fitMode: transform.fitMode,
+      brightness: transform.brightness,
+      contrast: transform.contrast,
+    };
+  };
 
   if (photoLayout === "single") {
-    drawSinglePhotoRect(ctx, primary, rect, transform, fallbackBg, emptyLabelColor);
+    drawSinglePhotoRect(ctx, getImg(0), rect, getTransform(0), fallbackBg, emptyLabelColor);
     return;
   }
-
-  const secondaryTransform: FlyerPhotoTransform = {
-    ...DEFAULT_PHOTO_TRANSFORM,
-    fitMode: transform.fitMode,
-    brightness: transform.brightness,
-    contrast: transform.contrast,
-  };
 
   ctx.save();
   ctx.beginPath();
@@ -707,24 +724,24 @@ function drawPhotoStage(
     const colW = Math.floor((w - gap) / 2);
     drawSinglePhotoRect(
       ctx,
-      primary,
+      getImg(0),
       { x, y, w: colW, h, radius: 0 },
-      transform,
+      getTransform(0),
       fallbackBg,
       emptyLabelColor,
       "Photo 1"
     );
     drawSinglePhotoRect(
       ctx,
-      secondary,
+      getImg(1),
       { x: x + colW + gap, y, w: w - colW - gap, h, radius: 0 },
-      secondaryTransform,
+      getTransform(1),
       fallbackBg,
       emptyLabelColor,
       "Add Photo 2"
     );
-  } else {
-    // grid3: Hero 60% left + two stacked 40% right cells
+  } else if (photoLayout === "grid3") {
+    // Hero 59% left + two stacked 41% right cells
     const leftW = Math.round(w * 0.59) - Math.floor(gap / 2);
     const rightX = x + leftW + gap;
     const rightW = w - leftW - gap;
@@ -733,34 +750,227 @@ function drawPhotoStage(
 
     drawSinglePhotoRect(
       ctx,
-      primary,
+      getImg(0),
       { x, y, w: leftW, h, radius: 0 },
-      transform,
+      getTransform(0),
       fallbackBg,
       emptyLabelColor,
       "Main Photo"
     );
     drawSinglePhotoRect(
       ctx,
-      secondary,
+      getImg(1),
       { x: rightX, y, w: rightW, h: topH, radius: 0 },
-      secondaryTransform,
+      getTransform(1),
       fallbackBg,
       emptyLabelColor,
       "Add Photo 2"
     );
     drawSinglePhotoRect(
       ctx,
-      tertiary,
+      getImg(2),
       { x: rightX, y: y + topH + gap, w: rightW, h: botH, radius: 0 },
-      secondaryTransform,
+      getTransform(2),
       fallbackBg,
       emptyLabelColor,
       "Add Photo 3"
     );
+  } else if (photoLayout === "grid4") {
+    // Symmetrical 2x2 boutique grid
+    const colW = Math.floor((w - gap) / 2);
+    const rightW = w - colW - gap;
+    const rowH = Math.floor((h - gap) / 2);
+    const botH = h - rowH - gap;
+
+    const cells = [
+      { idx: 0, rx: x, ry: y, rw: colW, rh: rowH, label: "Photo 1" },
+      { idx: 1, rx: x + colW + gap, ry: y, rw: rightW, rh: rowH, label: "Add Photo 2" },
+      { idx: 2, rx: x, ry: y + rowH + gap, rw: colW, rh: botH, label: "Add Photo 3" },
+      { idx: 3, rx: x + colW + gap, ry: y + rowH + gap, rw: rightW, rh: botH, label: "Add Photo 4" },
+    ];
+    for (const c of cells) {
+      drawSinglePhotoRect(
+        ctx,
+        getImg(c.idx),
+        { x: c.rx, y: c.ry, w: c.rw, h: c.rh, radius: 0 },
+        getTransform(c.idx),
+        fallbackBg,
+        emptyLabelColor,
+        c.label
+      );
+    }
+  } else if (photoLayout === "grid5") {
+    // Editorial 5-Photo Mosaic: 2 generous hero photos on top + 3 equal showcase photos below
+    const topH = Math.round((h - gap) * 0.55);
+    const botH = h - topH - gap;
+    const topW1 = Math.floor((w - gap) / 2);
+    const topW2 = w - topW1 - gap;
+    const botW1 = Math.floor((w - gap * 2) / 3);
+    const botW2 = Math.floor((w - gap * 2) / 3);
+    const botW3 = w - botW1 - botW2 - gap * 2;
+
+    const cells = [
+      { idx: 0, rx: x, ry: y, rw: topW1, rh: topH, label: "Photo 1" },
+      { idx: 1, rx: x + topW1 + gap, ry: y, rw: topW2, rh: topH, label: "Add Photo 2" },
+      { idx: 2, rx: x, ry: y + topH + gap, rw: botW1, rh: botH, label: "Photo 3" },
+      { idx: 3, rx: x + botW1 + gap, ry: y + topH + gap, rw: botW2, rh: botH, label: "Photo 4" },
+      { idx: 4, rx: x + botW1 + botW2 + gap * 2, ry: y + topH + gap, rw: botW3, rh: botH, label: "Photo 5" },
+    ];
+    for (const c of cells) {
+      drawSinglePhotoRect(
+        ctx,
+        getImg(c.idx),
+        { x: c.rx, y: c.ry, w: c.rw, h: c.rh, radius: 0 },
+        getTransform(c.idx),
+        fallbackBg,
+        emptyLabelColor,
+        c.label
+      );
+    }
+  } else {
+    // grid5hero: 1 Spotlight Hero + 2x2 Mini Grid (adapts automatically to tall vs square/post aspect)
+    if (h > w * 1.05) {
+      // Tall 9:16 canvas: Hero top (52%) + 2x2 grid below (48%)
+      const heroH = Math.round((h - gap) * 0.52);
+      const gridY = y + heroH + gap;
+      const gridH = h - heroH - gap;
+      const colW = Math.floor((w - gap) / 2);
+      const rightW = w - colW - gap;
+      const rowH = Math.floor((gridH - gap) / 2);
+      const botH = gridH - rowH - gap;
+
+      drawSinglePhotoRect(
+        ctx,
+        getImg(0),
+        { x, y, w, h: heroH, radius: 0 },
+        getTransform(0),
+        fallbackBg,
+        emptyLabelColor,
+        "Main Hero Photo"
+      );
+      const subCells = [
+        { idx: 1, rx: x, ry: gridY, rw: colW, rh: rowH, label: "Photo 2" },
+        { idx: 2, rx: x + colW + gap, ry: gridY, rw: rightW, rh: rowH, label: "Photo 3" },
+        { idx: 3, rx: x, ry: gridY + rowH + gap, rw: colW, rh: botH, label: "Photo 4" },
+        { idx: 4, rx: x + colW + gap, ry: gridY + rowH + gap, rw: rightW, rh: botH, label: "Photo 5" },
+      ];
+      for (const c of subCells) {
+        drawSinglePhotoRect(
+          ctx,
+          getImg(c.idx),
+          { x: c.rx, y: c.ry, w: c.rw, h: c.rh, radius: 0 },
+          getTransform(c.idx),
+          fallbackBg,
+          emptyLabelColor,
+          c.label
+        );
+      }
+    } else {
+      // Square / 4:5 canvas: Hero left (50%) + 2x2 grid right (50%)
+      const heroW = Math.round((w - gap) * 0.5);
+      const gridX = x + heroW + gap;
+      const gridW = w - heroW - gap;
+      const colW = Math.floor((gridW - gap) / 2);
+      const rightW = gridW - colW - gap;
+      const rowH = Math.floor((h - gap) / 2);
+      const botH = h - rowH - gap;
+
+      drawSinglePhotoRect(
+        ctx,
+        getImg(0),
+        { x, y, w: heroW, h, radius: 0 },
+        getTransform(0),
+        fallbackBg,
+        emptyLabelColor,
+        "Main Hero Photo"
+      );
+      const subCells = [
+        { idx: 1, rx: gridX, ry: y, rw: colW, rh: rowH, label: "Photo 2" },
+        { idx: 2, rx: gridX + colW + gap, ry: y, rw: rightW, rh: rowH, label: "Photo 3" },
+        { idx: 3, rx: gridX, ry: y + rowH + gap, rw: colW, rh: botH, label: "Photo 4" },
+        { idx: 4, rx: gridX + colW + gap, ry: y + rowH + gap, rw: rightW, rh: botH, label: "Photo 5" },
+      ];
+      for (const c of subCells) {
+        drawSinglePhotoRect(
+          ctx,
+          getImg(c.idx),
+          { x: c.rx, y: c.ry, w: c.rw, h: c.rh, radius: 0 },
+          getTransform(c.idx),
+          fallbackBg,
+          emptyLabelColor,
+          c.label
+        );
+      }
+    }
   }
 
   ctx.restore();
+}
+
+const trimmedLogoCache = new Map<string, HTMLCanvasElement | null>();
+
+function getTrimmedLogoCanvas(img: HTMLImageElement): HTMLCanvasElement | null {
+  if (typeof document === "undefined" || !img.naturalWidth || !img.naturalHeight) return null;
+  const key = img.src;
+  if (trimmedLogoCache.has(key)) return trimmedLogoCache.get(key) || null;
+
+  try {
+    const w = img.naturalWidth;
+    const h = img.naturalHeight;
+    const probe = document.createElement("canvas");
+    probe.width = w;
+    probe.height = h;
+    const pctx = probe.getContext("2d", { willReadFrequently: true });
+    if (!pctx) return null;
+    pctx.drawImage(img, 0, 0);
+    const { data } = pctx.getImageData(0, 0, w, h);
+
+    let minX = w;
+    let minY = h;
+    let maxX = -1;
+    let maxY = -1;
+
+    for (let py = 0; py < h; py++) {
+      const rowOffset = py * w * 4;
+      for (let px = 0; px < w; px++) {
+        const alpha = data[rowOffset + px * 4 + 3];
+        if (alpha > 14) {
+          if (px < minX) minX = px;
+          if (px > maxX) maxX = px;
+          if (py < minY) minY = py;
+          if (py > maxY) maxY = py;
+        }
+      }
+    }
+
+    if (maxX < minX || maxY < minY) {
+      trimmedLogoCache.set(key, null);
+      return null;
+    }
+
+    const pad = 2;
+    const sx = Math.max(0, minX - pad);
+    const sy = Math.max(0, minY - pad);
+    const sw = Math.min(w - sx, maxX - minX + 1 + pad * 2);
+    const sh = Math.min(h - sy, maxY - minY + 1 + pad * 2);
+
+    const out = document.createElement("canvas");
+    out.width = sw;
+    out.height = sh;
+    const octx = out.getContext("2d");
+    if (!octx) return null;
+    octx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+
+    if (trimmedLogoCache.size > 20) {
+      const first = trimmedLogoCache.keys().next().value;
+      if (first) trimmedLogoCache.delete(first);
+    }
+    trimmedLogoCache.set(key, out);
+    return out;
+  } catch {
+    trimmedLogoCache.set(key, null);
+    return null;
+  }
 }
 
 function drawBrandLogo(
@@ -773,21 +983,43 @@ function drawBrandLogo(
   align: "left" | "right",
   fallbackName: string,
   inkColor: string,
-  accentColor: string
+  accentColor: string,
+  contrastBackdrop: string | null = null
 ): { width: number; height: number } {
   if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
-    const scale = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
-    const dw = img.naturalWidth * scale;
-    const dh = img.naturalHeight * scale;
-    const dx = align === "right" ? x - dw : x;
-    const dy = y + (maxH - dh) / 2;
-    ctx.drawImage(img, dx, dy, dw, dh);
-    return { width: dw, height: dh };
+    const trimmed = getTrimmedLogoCanvas(img);
+    const srcEl: CanvasImageSource = trimmed || img;
+    const srcW = trimmed ? trimmed.width : img.naturalWidth;
+    const srcH = trimmed ? trimmed.height : img.naturalHeight;
+
+    const padX = contrastBackdrop ? 18 : 0;
+    const padY = contrastBackdrop ? 10 : 0;
+    const availW = Math.max(20, maxW - padX * 2);
+    const availH = Math.max(16, maxH - padY * 2);
+    const scale = Math.min(availW / srcW, availH / srcH);
+    const dw = srcW * scale;
+    const dh = srcH * scale;
+    const boxW = dw + padX * 2;
+    const boxH = dh + padY * 2;
+    const boxX = align === "right" ? x - boxW : x;
+    const boxY = y + (maxH - boxH) / 2;
+
+    if (contrastBackdrop) {
+      ctx.save();
+      ctx.fillStyle = contrastBackdrop;
+      ctx.beginPath();
+      ctx.roundRect(boxX, boxY, boxW, boxH, Math.min(18, boxH / 2));
+      ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.drawImage(srcEl, boxX + padX, boxY + padY, dw, dh);
+    return { width: boxW, height: boxH };
   }
 
   ctx.save();
-  const fontSize = Math.round(maxH * 0.68);
-  ctx.font = `800 ${fontSize}px ${resolveFontFamily("modern", false)}`;
+  const fontSize = Math.round(maxH * 0.72);
+  ctx.font = `900 ${fontSize}px ${resolveFontFamily("modern", false)}`;
   ctx.textBaseline = "middle";
   const label = fallbackName || "Ji.Africa";
   const dotIdx = label.indexOf(".");
@@ -1121,6 +1353,19 @@ export async function renderFlyerToCanvas(
   const logoPlacement: LogoPlacement = config.logoPlacement || "footer-right";
   const logoSize: LogoSize = config.logoSize || "md";
   const logoBackdrop: LogoBackdrop = config.logoBackdrop || "auto";
+  const slotTransforms = config.slotTransforms || [];
+
+  const titleScale = Math.max(0.72, Math.min(1.45, Number(config.titleScale ?? 1) || 1));
+  const priceScale = Math.max(0.72, Math.min(1.45, Number(config.priceScale ?? 1) || 1));
+  const detailsScale = Math.max(0.75, Math.min(1.35, Number(config.detailsScale ?? 1) || 1));
+  const sellerLogoScale = Math.max(0.55, Math.min(1.85, Number(config.sellerLogoScale ?? 1) || 1));
+  const platformLogoScale = Math.max(
+    0.85,
+    Math.min(1.45, Number(config.platformLogoScale ?? 1.1) || 1.1)
+  );
+
+  // Platform logo is ALWAYS shown prominently in the bottom-right footer (cannot be removed)
+  const alwaysShowPlatformLogo = true;
 
   const surfaceIsDark =
     config.template === "editorial" ||
@@ -1128,29 +1373,45 @@ export async function renderFlyerToCanvas(
     ((config.template === "showcase" || config.template === "promo") &&
       !isLightColor(palette.accent));
 
-  // Match platform logo strictly to background contrast so dark logos never disappear on dark themes
+  // Always use the live site logo (preferring contrast-matched dark/light asset, falling back cleanly if only one exists)
   const preferredPlatformLogo = surfaceIsDark
-    ? config.platformLogoDarkUrl || null
-    : config.platformLogoLightUrl || null;
+    ? config.platformLogoDarkUrl || config.platformLogoLightUrl || null
+    : config.platformLogoLightUrl || config.platformLogoDarkUrl || null;
+  const usedContrastFallbackLogo =
+    (surfaceIsDark && !config.platformLogoDarkUrl && Boolean(config.platformLogoLightUrl)) ||
+    (!surfaceIsDark && !config.platformLogoLightUrl && Boolean(config.platformLogoDarkUrl));
 
   const extraUrls = config.extraImageUrls || [];
+  const needCount =
+    photoLayout === "single"
+      ? 1
+      : photoLayout === "split2"
+      ? 2
+      : photoLayout === "grid3"
+      ? 3
+      : photoLayout === "grid4"
+      ? 4
+      : 5;
 
-  const [productImg1, productImg2, productImg3, platformLogoImg, sellerLogoImg] =
-    await Promise.all([
-      loadCanvasImage(config.imageUrl),
-      photoLayout !== "single" && extraUrls[0]
-        ? loadCanvasImage(extraUrls[0])
-        : Promise.resolve(null),
-      photoLayout === "grid3" && extraUrls[1]
-        ? loadCanvasImage(extraUrls[1])
-        : Promise.resolve(null),
-      config.showPlatformLogo && preferredPlatformLogo
-        ? loadCanvasImage(preferredPlatformLogo)
-        : Promise.resolve(null),
-      config.sellerLogoUrl ? loadCanvasImage(config.sellerLogoUrl) : Promise.resolve(null),
-    ]);
+  const [
+    productImg1,
+    productImg2,
+    productImg3,
+    productImg4,
+    productImg5,
+    platformLogoImg,
+    sellerLogoImg,
+  ] = await Promise.all([
+    loadCanvasImage(config.imageUrl),
+    needCount >= 2 && extraUrls[0] ? loadCanvasImage(extraUrls[0]) : Promise.resolve(null),
+    needCount >= 3 && extraUrls[1] ? loadCanvasImage(extraUrls[1]) : Promise.resolve(null),
+    needCount >= 4 && extraUrls[2] ? loadCanvasImage(extraUrls[2]) : Promise.resolve(null),
+    needCount >= 5 && extraUrls[3] ? loadCanvasImage(extraUrls[3]) : Promise.resolve(null),
+    preferredPlatformLogo ? loadCanvasImage(preferredPlatformLogo) : Promise.resolve(null),
+    config.sellerLogoUrl ? loadCanvasImage(config.sellerLogoUrl) : Promise.resolve(null),
+  ]);
 
-  const photoImgs = [productImg1, productImg2, productImg3];
+  const photoImgs = [productImg1, productImg2, productImg3, productImg4, productImg5];
 
   const formattedPrice =
     config.price > 0 ? `₦${Math.round(config.price).toLocaleString("en-NG")}` : "";
@@ -1167,11 +1428,23 @@ export async function renderFlyerToCanvas(
   const displayTitle = config.title.trim() || "Your Product Title";
   const effectiveShopName = config.showSellerShopName ? config.sellerShopName.trim() : "";
   const hasSellerBrand = Boolean(sellerLogoImg || effectiveShopName);
-  const logoPx = getLogoPixelSize(logoSize, scaleFactor);
-  const shopNameFontPx = Math.round((logoSize === "sm" ? 24 : logoSize === "lg" ? 32 : 28) * scaleFactor);
+  const baseLogoPx =
+    config.sellerLogoScale !== undefined
+      ? Math.round(70 * scaleFactor * sellerLogoScale)
+      : getLogoPixelSize(logoSize, scaleFactor);
+  const logoPx = Math.max(36, Math.min(180, baseLogoPx));
+  const shopNameFontPx = Math.round(
+    28 * scaleFactor * Math.sqrt(logoPx / Math.max(1, 70 * scaleFactor))
+  );
 
   // Pre-measure typography block so lower panel height fits tightly (eliminates empty voids!)
-  const titleSize = Math.round(56 * scaleFactor);
+  const titleSize = Math.round(56 * scaleFactor * titleScale);
+  const priceSize = Math.round(64 * scaleFactor * priceScale);
+  const phoneFontPx = Math.round(34 * scaleFactor * detailsScale);
+  const metaFontPx = Math.round(25 * scaleFactor * detailsScale);
+  const platformLogoMaxH = Math.round(68 * scaleFactor * platformLogoScale);
+  const platformLogoMaxW = Math.round(340 * scaleFactor * Math.min(1.25, platformLogoScale));
+
   ctx.save();
   ctx.font = `${config.fontStyle === "classic" ? "700" : "800"} ${titleSize}px ${resolveFontFamily(
     config.fontStyle,
@@ -1192,27 +1465,32 @@ export async function renderFlyerToCanvas(
   const hasFooterRow =
     hasPhone ||
     hasMeta ||
-    config.showPlatformLogo ||
+    alwaysShowPlatformLogo ||
     (hasSellerBrand && logoPlacement === "footer-right");
+
+  const footerContentH = Math.max(
+    Math.round(86 * scaleFactor * detailsScale),
+    platformLogoMaxH + 14
+  );
 
   // Compute exact needed height for the editorial block
   let neededTextH = 0;
-  if (hasPromoTag) neededTextH += Math.round(36 * scaleFactor);
+  if (hasPromoTag) neededTextH += Math.round(36 * scaleFactor * detailsScale);
   neededTextH += measuredTitleLines.length * Math.round(titleSize * 1.18);
-  if (hasTagline) neededTextH += Math.round(42 * scaleFactor);
-  if (hasPrice) neededTextH += Math.round(78 * scaleFactor);
-  if (hasCta || config.showJiTrust) neededTextH += Math.round(52 * scaleFactor);
+  if (hasTagline) neededTextH += Math.round(42 * scaleFactor * detailsScale);
+  if (hasPrice) neededTextH += Math.round(priceSize * 1.24);
+  if (hasCta || config.showJiTrust) neededTextH += Math.round(52 * scaleFactor * detailsScale);
   if (hasFooterRow) {
     const sellerFooterExtra =
-      hasSellerBrand && logoPlacement === "footer-right" && config.showPlatformLogo
-        ? Math.max(0, logoPx - 48)
+      hasSellerBrand && logoPlacement === "footer-right" && alwaysShowPlatformLogo
+        ? Math.max(0, logoPx - 56) * 0.45
         : 0;
-    neededTextH += Math.round(118 * scaleFactor) + sellerFooterExtra;
+    neededTextH += Math.round(footerContentH + 28 * scaleFactor + sellerFooterExtra);
   }
-  const blockPadTop = Math.round(34 * scaleFactor);
-  const blockPadBot = Math.round(40 * scaleFactor);
+  const blockPadTop = Math.round(32 * scaleFactor);
+  const blockPadBot = Math.round(36 * scaleFactor);
   const idealLowerPanelH = Math.min(
-    Math.round(H * (isCompactH ? 0.44 : 0.41)),
+    Math.round(H * (isCompactH ? 0.5 : 0.48)),
     Math.max(Math.round(H * 0.25), neededTextH + blockPadTop + blockPadBot)
   );
 
@@ -1292,10 +1570,9 @@ export async function renderFlyerToCanvas(
     } = opts;
 
     const showSellerInFooterRight = hasSellerBrand && logoPlacement === "footer-right";
-    // When both seller logo AND platform logo are active in the bottom panel, seller logo sits cleanly
-    // in the upper-right of the editorial panel (opposite Title/Price) while ji.africa sits below the divider.
-    const showSellerBesidePrice = showSellerInFooterRight && config.showPlatformLogo;
-    const showSellerInBottomBar = showSellerInFooterRight && !config.showPlatformLogo;
+    // Platform logo always anchors bottom-right footer, so seller logo in "Bottom Panel" sits cleanly
+    // in the upper-right of the editorial panel (opposite Title/Price).
+    const showSellerBesidePrice = showSellerInFooterRight;
 
     const sellerMeasured = showSellerBesidePrice
       ? measureSellerBrand(
@@ -1309,7 +1586,7 @@ export async function renderFlyerToCanvas(
       : { width: 0, height: 0, imgW: 0, textW: 0 };
 
     const reservedRightW = showSellerBesidePrice
-      ? Math.min(Math.round(contentW * 0.36), Math.round(sellerMeasured.width + 26))
+      ? Math.min(Math.round(contentW * 0.4), Math.round(sellerMeasured.width + 26))
       : 0;
 
     let y = startY;
@@ -1318,12 +1595,12 @@ export async function renderFlyerToCanvas(
     if (hasPromoTag) {
       ctx.save();
       ctx.fillStyle = accentInk;
-      ctx.font = `800 ${Math.round(23 * scaleFactor)}px ${resolveFontFamily("modern", false)}`;
+      ctx.font = `800 ${Math.round(23 * scaleFactor * detailsScale)}px ${resolveFontFamily("modern", false)}`;
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
       ctx.fillText(config.promoTag.trim().toUpperCase().slice(0, 34), padX, y);
       ctx.restore();
-      y += Math.round(36 * scaleFactor);
+      y += Math.round(36 * scaleFactor * detailsScale);
     }
 
     // 2. Refined Product Title (up to 2 lines, full width for grand presence)
@@ -1347,7 +1624,7 @@ export async function renderFlyerToCanvas(
     // 3. Optional Short Tagline / Subtitle
     if (hasTagline) {
       y += 4;
-      const tagSize = Math.round(26 * scaleFactor);
+      const tagSize = Math.round(26 * scaleFactor * detailsScale);
       ctx.save();
       ctx.fillStyle = secondaryInk;
       ctx.font = `500 ${tagSize}px ${resolveFontFamily("modern", false)}`;
@@ -1364,7 +1641,6 @@ export async function renderFlyerToCanvas(
     // 4. Minimalist Price Row (with optional slash price, auto % OFF badge, and Negotiable pill)
     if (hasPrice) {
       y += Math.round(10 * scaleFactor);
-      const priceSize = Math.round(64 * scaleFactor);
       ctx.save();
       ctx.fillStyle = accentInk;
       ctx.font = `900 ${priceSize}px ${resolveFontFamily("modern", false)}`;
@@ -1376,7 +1652,7 @@ export async function renderFlyerToCanvas(
       const maxRowX = W - padX - reservedRightW;
 
       if (formattedOldPrice && nextX + 90 < maxRowX) {
-        const oldSize = Math.round(32 * scaleFactor);
+        const oldSize = Math.round(32 * scaleFactor * priceScale);
         ctx.fillStyle = secondaryInk;
         ctx.font = `600 ${oldSize}px ${resolveFontFamily("modern", false)}`;
         ctx.fillText(formattedOldPrice, nextX, priceBaseline - 4);
@@ -1395,12 +1671,12 @@ export async function renderFlyerToCanvas(
         const pillRes = drawInlinePill(
           ctx,
           nextX,
-          priceBaseline - Math.round(36 * scaleFactor),
+          priceBaseline - Math.round(36 * scaleFactor * detailsScale),
           pctLabel,
           accentInk,
           null,
           getReadableTextColor(accentInk),
-          Math.round(19 * scaleFactor),
+          Math.round(19 * scaleFactor * detailsScale),
           false
         );
         nextX += pillRes.width + 14;
@@ -1410,12 +1686,12 @@ export async function renderFlyerToCanvas(
         drawInlinePill(
           ctx,
           nextX,
-          priceBaseline - Math.round(36 * scaleFactor),
+          priceBaseline - Math.round(36 * scaleFactor * detailsScale),
           "NEGOTIABLE",
           pillBg,
           null,
           pillText,
-          Math.round(19 * scaleFactor),
+          Math.round(19 * scaleFactor * detailsScale),
           false
         );
       }
@@ -1428,7 +1704,7 @@ export async function renderFlyerToCanvas(
     if (hasCta || config.showJiTrust) {
       y += Math.round(10 * scaleFactor);
       let chipX = padX;
-      const chipFont = Math.round(20 * scaleFactor);
+      const chipFont = Math.round(20 * scaleFactor * detailsScale);
 
       if (hasCta && config.ctaText) {
         const res = drawInlinePill(
@@ -1459,12 +1735,12 @@ export async function renderFlyerToCanvas(
         );
       }
 
-      y += Math.round(44 * scaleFactor);
+      y += Math.round(44 * scaleFactor * detailsScale);
     }
 
-    // Draw Seller Brand cleanly on the right side of the editorial block when both Seller Brand & ji.africa are ON
+    // Draw Seller Brand cleanly on the right side of the editorial block
     if (showSellerBesidePrice) {
-      const sellerY = titleTopY + Math.max(0, Math.round((y - titleTopY - logoPx) * 0.35));
+      const sellerY = titleTopY + Math.max(0, Math.round((y - titleTopY - logoPx) * 0.32));
       drawSellerIdentityBadge(ctx, {
         sellerImg: sellerLogoImg,
         shape: config.sellerLogoShape,
@@ -1480,91 +1756,74 @@ export async function renderFlyerToCanvas(
       });
     }
 
-    // 6. Hairline Divider + Contact / Location / Branding Footer
+    // 6. Hairline Divider + Contact / Location / Prominent Mandatory Live Ji.Africa Logo (NO URL underneath)
     if (hasFooterRow) {
-      const footerH = Math.round(92 * scaleFactor);
-      const footerY = Math.max(y + Math.round(26 * scaleFactor), maxBottomY - footerH);
+      const footerH = footerContentH;
+      const footerY = Math.max(y + Math.round(24 * scaleFactor), maxBottomY - footerH);
 
       ctx.save();
       ctx.strokeStyle = dividerColor;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(padX, footerY - 18);
-      ctx.lineTo(W - padX, footerY - 18);
+      ctx.moveTo(padX, footerY - 16);
+      ctx.lineTo(W - padX, footerY - 16);
       ctx.stroke();
       ctx.restore();
 
       let contactY = footerY;
-      const phoneIconSize = Math.round(28 * scaleFactor);
+      const phoneIconSize = Math.round(28 * scaleFactor * detailsScale);
 
       if (hasPhone) {
-        drawPhoneVector(ctx, padX, contactY + 3, phoneIconSize, accentInk);
+        drawPhoneVector(ctx, padX, contactY + Math.round(phoneFontPx * 0.1), phoneIconSize, accentInk);
         ctx.save();
         ctx.fillStyle = primaryInk;
-        ctx.font = `800 ${Math.round(34 * scaleFactor)}px ${resolveFontFamily("modern", false)}`;
+        ctx.font = `800 ${phoneFontPx}px ${resolveFontFamily("modern", false)}`;
         ctx.textAlign = "left";
         ctx.textBaseline = "top";
         ctx.fillText(config.phone.trim(), padX + phoneIconSize + 14, contactY - 1);
         ctx.restore();
-        contactY += Math.round(46 * scaleFactor);
+        contactY += Math.round(phoneFontPx * 1.32);
       }
 
       if (hasMeta) {
-        const pinSize = Math.round(24 * scaleFactor);
+        const pinSize = Math.round(24 * scaleFactor * detailsScale);
         drawPinVector(ctx, padX, contactY + 2, pinSize, secondaryInk);
         ctx.save();
         ctx.fillStyle = secondaryInk;
-        ctx.font = `600 ${Math.round(25 * scaleFactor)}px ${resolveFontFamily("modern", false)}`;
+        ctx.font = `600 ${metaFontPx}px ${resolveFontFamily("modern", false)}`;
         ctx.textAlign = "left";
         ctx.textBaseline = "top";
-        const metaMaxW =
-          config.showPlatformLogo || showSellerInBottomBar ? contentW * 0.56 : contentW - 40;
+        const metaMaxW = Math.max(240, contentW - platformLogoMaxW - 36);
         const metaText = wrapLines(ctx, metaParts.join("  •  "), metaMaxW, 1)[0] || "";
         ctx.fillText(metaText, padX + pinSize + 12, contactY);
         ctx.restore();
       }
 
-      // Bottom-right slot: either White-Label Seller Brand OR subtle ji.africa brand
-      if (showSellerInBottomBar) {
-        const badgeH = Math.max(logoPx, shopNameFontPx + 10);
-        const alignedY = footerY + Math.max(0, Math.round((footerH - badgeH) / 2) - 6);
-        drawSellerIdentityBadge(ctx, {
-          sellerImg: sellerLogoImg,
-          shape: config.sellerLogoShape,
-          shopName: effectiveShopName,
-          anchorX: W - padX,
-          anchorY: alignedY,
-          align: "right",
-          size: logoPx,
-          textFontSize: shopNameFontPx,
-          inkColor: primaryInk,
-          borderColor: dividerColor,
-          pillBg: null,
-        });
-      } else if (config.showPlatformLogo) {
-        const logoH = Math.round(52 * scaleFactor);
-        drawBrandLogo(
-          ctx,
-          platformLogoImg,
-          W - padX,
-          footerY - 4,
-          240,
-          logoH,
-          "right",
-          config.platformSiteName,
-          primaryInk,
-          accentInk
-        );
-        if (config.platformLinkText.trim()) {
-          ctx.save();
-          ctx.fillStyle = secondaryInk;
-          ctx.font = `600 ${Math.round(22 * scaleFactor)}px ${resolveFontFamily("modern", false)}`;
-          ctx.textAlign = "right";
-          ctx.textBaseline = "top";
-          ctx.fillText(config.platformLinkText.trim().slice(0, 32), W - padX, footerY + logoH + 4);
-          ctx.restore();
-        }
-      }
+      // Bottom-right slot: Prominent, vertically centered live Ji.Africa brand logo (zero URL clutter)
+      const contactBlockH = Math.max(
+        footerH - 8,
+        (hasPhone ? Math.round(phoneFontPx * 1.32) : 0) + (hasMeta ? Math.round(metaFontPx * 1.25) : 0)
+      );
+      const logoTopY = footerY + Math.max(0, Math.round((contactBlockH - platformLogoMaxH) / 2));
+      const contrastBackdrop = usedContrastFallbackLogo
+        ? surfaceIsDark
+          ? "rgba(255,255,255,0.92)"
+          : "rgba(17,24,39,0.88)"
+        : null;
+
+      drawBrandLogo(
+        ctx,
+        platformLogoImg,
+        W - padX,
+        logoTopY,
+        platformLogoMaxW,
+        platformLogoMaxH,
+        "right",
+        config.platformSiteName,
+        primaryInk,
+        accentInk,
+        contrastBackdrop
+      );
     }
   };
 
@@ -1605,6 +1864,7 @@ export async function renderFlyerToCanvas(
       photoLayout,
       photoRect,
       config.transform,
+      slotTransforms,
       palette.deepBg,
       "#FFFFFF",
       palette.deepBg
@@ -1694,6 +1954,7 @@ export async function renderFlyerToCanvas(
       photoLayout,
       photoRect,
       config.transform,
+      slotTransforms,
       "#FFFFFF",
       "#6B7280",
       "#FFFFFF"
@@ -1774,6 +2035,7 @@ export async function renderFlyerToCanvas(
       photoLayout,
       photoRect,
       config.transform,
+      slotTransforms,
       "#111827",
       "#E5E7EB",
       "#0F172A"
@@ -1862,6 +2124,7 @@ export async function renderFlyerToCanvas(
       photoLayout,
       photoRect,
       config.transform,
+      slotTransforms,
       "#F9FAFB",
       "#6B7280",
       "#FFFFFF"
@@ -1956,6 +2219,7 @@ export async function renderFlyerToCanvas(
       photoLayout,
       photoRect,
       config.transform,
+      slotTransforms,
       "#FFFFFF",
       "#6B7280",
       "#FFFFFF"
@@ -2012,6 +2276,7 @@ export async function renderFlyerToCanvas(
     photoLayout,
     photoRect,
     config.transform,
+    slotTransforms,
     "#FFFFFF",
     "#6B7280",
     "#FFFFFF"
