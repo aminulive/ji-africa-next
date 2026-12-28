@@ -65,6 +65,7 @@ type SellerLogoSource = "none" | "profile" | "custom";
 
 interface StoredUser {
   id?: number;
+  role?: string;
   full_name?: string;
   shop_name?: string;
   phone?: string;
@@ -292,6 +293,10 @@ function FlyerStudioInner() {
   const [sharingNative, setSharingNative] = useState(false);
   const [copiedCaption, setCopiedCaption] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
+  const [statusKind, setStatusKind] = useState<"info" | "success" | "error">("info");
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+  const [loadingCategories, setLoadingCategories] = useState(true);
+  const uploadedFilesRef = useRef<[File | null, File | null, File | null]>([null, null, null]);
 
   // Strictly use profile_image (the seller's avatar/shop logo), NEVER shop_image (wide banner)
   const profileLogoCandidate = useMemo(() => {
@@ -311,6 +316,7 @@ function FlyerStudioInner() {
 
   const applyAdToStudio = useCallback(
     (ad: SellerAdRecord, fallbackUser?: StoredUser | null) => {
+      uploadedFilesRef.current = [null, null, null];
       setSelectedExistingAdId(Number(ad.id));
       setLinkedAdId(Number(ad.id));
       setTitle(ad.title || "");
@@ -416,15 +422,35 @@ function FlyerStudioInner() {
       }
 
       // 4. Categories (for Publish Free Ad)
-      fetch(`${API_URL}/categories`)
-        .then((r) => (r.ok ? r.json() : []))
-        .then((cats: unknown) => {
-          if (!cancelled && Array.isArray(cats) && cats.length > 0) {
-            setCategories(cats as CategoryRecord[]);
-            setSelectedCategoryId(String((cats[0] as CategoryRecord).id));
+      const loadCats = async () => {
+        try {
+          const r = await fetch(`${API_URL}/categories`, { signal: AbortSignal.timeout(10000) });
+          if (!r.ok) return false;
+          const raw = (await r.json()) as unknown;
+          const list = Array.isArray(raw)
+            ? raw
+            : raw && typeof raw === "object" && "categories" in raw && Array.isArray((raw as { categories?: unknown[] }).categories)
+            ? (raw as { categories: CategoryRecord[] }).categories
+            : [];
+          if (!cancelled && list.length > 0) {
+            setCategories(list as CategoryRecord[]);
+            setSelectedCategoryId((prev) => prev || String((list[0] as CategoryRecord).id));
+            return true;
           }
-        })
-        .catch(() => {});
+        } catch {}
+        return false;
+      };
+      void loadCats().then((ok) => {
+        if (!ok && !cancelled) {
+          setTimeout(() => {
+            void loadCats().finally(() => {
+              if (!cancelled) setLoadingCategories(false);
+            });
+          }, 2000);
+        } else if (!cancelled) {
+          setLoadingCategories(false);
+        }
+      });
 
       // 5. Seller existing ads
       if (token) {
@@ -539,6 +565,7 @@ function FlyerStudioInner() {
 
   const handlePhotoUpload = (file: File | null | undefined, slot: 0 | 1 | 2 = 0) => {
     if (!file) return;
+    uploadedFilesRef.current[slot] = file;
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result !== "string") return;
@@ -843,8 +870,11 @@ function FlyerStudioInner() {
       return;
     }
 
-    if (!title.trim() || numericPrice <= 0) {
-      setStatusMsg("Please enter a product title and price in the Details tab first.");
+    if (title.trim().length < 4 || numericPrice <= 0) {
+      setStatusKind("error");
+      setStatusMsg(
+        "Please enter a Product Title (at least 4 characters) and Price in the Details tab first."
+      );
       setMode("editor");
       setActiveTab("details");
       return;
@@ -852,21 +882,41 @@ function FlyerStudioInner() {
 
     const chosenCatId = Number(selectedCategoryId || categories[0]?.id || 0);
     if (!chosenCatId) {
-      setStatusMsg("Please pick a Category in the Details tab before publishing.");
+      setStatusKind("error");
+      setStatusMsg("Please select a Marketplace Category in the Details tab before publishing.");
       setMode("editor");
       setActiveTab("details");
       return;
     }
 
-    const userRole = String((user as { role?: string })?.role || "user").toLowerCase();
-    const isStaff = ["super_admin", "admin", "moderator"].includes(userRole);
+    const userRole = String(user?.role || "user").toLowerCase();
+    const isStaff = ["super_admin", "admin", "moderator", "country_manager"].includes(userRole);
     if (turnstileRequired && !isStaff && !turnstileToken) {
-      setStatusMsg("Please complete the quick security check below before publishing your ad.");
+      setStatusKind("error");
+      setStatusMsg("Please complete the Cloudflare security check below before publishing your ad.");
       return;
     }
 
+    const dataUrlToBlob = (dataUrl: string): Blob | null => {
+      try {
+        const parts = dataUrl.split(",");
+        if (parts.length !== 2) return null;
+        const mimeMatch = parts[0].match(/data:([^;]+);base64/i);
+        const mime = mimeMatch ? mimeMatch[1] : "image/jpeg";
+        const binary = atob(parts[1]);
+        const bytes = new Uint8Array(binary.length);
+        for (let idx = 0; idx < binary.length; idx++) {
+          bytes[idx] = binary.charCodeAt(idx);
+        }
+        return new Blob([bytes], { type: mime });
+      } catch {
+        return null;
+      }
+    };
+
     setPublishingAndDownloading(true);
     setStatusMsg("");
+    setStatusKind("info");
     try {
       const formData = new FormData();
       formData.append("title", title.trim());
@@ -884,24 +934,41 @@ function FlyerStudioInner() {
         formData.append("turnstile_token", turnstileToken);
       }
 
-      // Convert product photos (or rendered flyer canvas fallback) into real multipart files
-      const rawSources = [imageDataUrl, ...extraImages].filter(Boolean);
+      // Attach real uploaded File objects directly (zero MIME/CSP issues); fall back cleanly to dataURL or canvas PNG
+      const rawSources = [imageDataUrl, ...extraImages];
       let attachedFiles = 0;
-      for (let i = 0; i < rawSources.length && attachedFiles < 5; i++) {
-        try {
-          const blobRes = await fetch(rawSources[i]);
-          if (blobRes.ok) {
-            const blob = await blobRes.blob();
-            if (blob.size > 0) {
-              formData.append("images", blob, `flyer-product-${i + 1}.jpg`);
-              attachedFiles += 1;
-            }
+      for (let i = 0; i < 3 && attachedFiles < 5; i++) {
+        const rawFile = uploadedFilesRef.current[i];
+        const src = rawSources[i];
+        if (rawFile && src) {
+          formData.append("images", rawFile, rawFile.name || `flyer-product-${i + 1}.jpg`);
+          attachedFiles += 1;
+          continue;
+        }
+        if (!src) continue;
+        if (src.startsWith("data:")) {
+          const b = dataUrlToBlob(src);
+          if (b && b.size > 0) {
+            const ext = b.type.includes("png") ? "png" : b.type.includes("webp") ? "webp" : "jpg";
+            formData.append("images", b, `flyer-product-${i + 1}.${ext}`);
+            attachedFiles += 1;
           }
-        } catch {}
+        } else {
+          try {
+            const blobRes = await fetch(src);
+            if (blobRes.ok) {
+              const blob = await blobRes.blob();
+              if (blob.size > 0) {
+                formData.append("images", blob, `flyer-product-${i + 1}.jpg`);
+                attachedFiles += 1;
+              }
+            }
+          } catch {}
+        }
       }
       if (attachedFiles === 0 && canvasRef.current) {
         const canvasBlob = await new Promise<Blob | null>((resolve) =>
-          canvasRef.current?.toBlob((b) => resolve(b), "image/jpeg", 0.9)
+          canvasRef.current?.toBlob((b) => resolve(b), "image/jpeg", 0.92)
         );
         if (canvasBlob && canvasBlob.size > 0) {
           formData.append("images", canvasBlob, "ji-africa-flyer.jpg");
@@ -915,21 +982,37 @@ function FlyerStudioInner() {
         },
         body: formData,
       });
-      const data = (await res.json().catch(() => ({}))) as { adId?: number; error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        adId?: number;
+        slug?: string;
+        error?: string;
+        flagged?: boolean;
+      };
       if (res.ok && data.adId) {
         const newId = Number(data.adId);
         setLinkedAdId(newId);
+        setTurnstileToken("");
+        setTurnstileResetKey((k) => k + 1);
+        setStatusKind("success");
         setStatusMsg(
-          `Published live to ji.africa/ad/${newId} & downloading your flyer!`
+          data.flagged
+            ? `Ad #${newId} submitted for admin review & downloading your flyer!`
+            : `Published live to ji.africa/ad/${data.slug || newId} & downloading your flyer!`
         );
         setTimeout(() => triggerDownload(), 300);
       } else {
-        setStatusMsg(data.error || "Could not publish ad—downloading your flyer instead.");
-        triggerDownload();
+        setTurnstileToken("");
+        setTurnstileResetKey((k) => k + 1);
+        setStatusKind("error");
+        setStatusMsg(
+          data.error || "Could not publish ad. Please check your details and try again."
+        );
       }
     } catch {
-      setStatusMsg("Network error publishing ad—downloading your flyer instead.");
-      triggerDownload();
+      setTurnstileToken("");
+      setTurnstileResetKey((k) => k + 1);
+      setStatusKind("error");
+      setStatusMsg("Network error publishing ad. Please try again.");
     } finally {
       setPublishingAndDownloading(false);
     }
@@ -1542,7 +1625,7 @@ function FlyerStudioInner() {
                         />
                       </div>
 
-                      {categories.length > 0 && !linkedAdId && (
+                      {!linkedAdId && (
                         <div className="sm:col-span-2">
                           <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
                             Marketplace Category (for publishing ad)
@@ -1550,13 +1633,20 @@ function FlyerStudioInner() {
                           <select
                             value={selectedCategoryId || String(categories[0]?.id || "")}
                             onChange={(e) => setSelectedCategoryId(e.target.value)}
+                            disabled={loadingCategories && categories.length === 0}
                             className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm outline-none focus:border-brand-orange"
                           >
-                            {categories.map((cat) => (
-                              <option key={cat.id} value={String(cat.id)}>
-                                {cat.name}
+                            {categories.length === 0 ? (
+                              <option value="">
+                                {loadingCategories ? "Loading categories..." : "Categories unavailable — retry"}
                               </option>
-                            ))}
+                            ) : (
+                              categories.map((cat) => (
+                                <option key={cat.id} value={String(cat.id)}>
+                                  {cat.name}
+                                </option>
+                              ))
+                            )}
                           </select>
                         </div>
                       )}
@@ -2205,8 +2295,24 @@ function FlyerStudioInner() {
                 {/* Status Toast & Primary Action Buttons */}
                 <div className="pt-4 border-t border-gray-100 dark:border-neutral-800 space-y-2.5">
                   {statusMsg && (
-                    <div className="p-3 rounded-xl bg-orange-50 border border-orange-200 text-xs font-bold text-orange-900">
-                      {statusMsg}
+                    <div
+                      className={`p-3 rounded-xl border text-xs font-bold flex flex-wrap items-center justify-between gap-2 ${
+                        statusKind === "error"
+                          ? "bg-red-50 border-red-200 text-red-700"
+                          : statusKind === "success"
+                          ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                          : "bg-orange-50 border-orange-200 text-orange-900"
+                      }`}
+                    >
+                      <span>{statusMsg}</span>
+                      {statusKind === "success" && linkedAdId && (
+                        <Link
+                          href={`/ad/${linkedAdId}`}
+                          className="underline font-black text-brand-orange shrink-0"
+                        >
+                          View Live Ad &rarr;
+                        </Link>
+                      )}
                     </div>
                   )}
 
@@ -2235,12 +2341,20 @@ function FlyerStudioInner() {
 
                   {!linkedAdId && (
                     <div className="space-y-2">
-                      {user && !["super_admin", "admin", "moderator"].includes(String((user as { role?: string }).role || "").toLowerCase()) && (
+                      {user &&
+                      !["super_admin", "admin", "moderator", "country_manager"].includes(
+                        String(user.role || "").toLowerCase()
+                      ) ? (
                         <TurnstileWidget
-                          action="flyer_publish_ad"
+                          action="create_ad"
                           onToken={setTurnstileToken}
+                          resetKey={turnstileResetKey}
                         />
-                      )}
+                      ) : user ? (
+                        <p className="text-[10.5px] text-gray-500 text-center">
+                          Staff account detected — Cloudflare anti-bot check bypassed for publishing.
+                        </p>
+                      ) : null}
                       <button
                         type="button"
                         disabled={publishingAndDownloading}
