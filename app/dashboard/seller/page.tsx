@@ -80,6 +80,8 @@ function SellerDashboardContent() {
   const [trustOrders, setTrustOrders] = useState<any[]>([]);
   const [waybillInputs, setWaybillInputs] = useState<Record<number, string>>({});
   const [disputeReasons, setDisputeReasons] = useState<Record<number, string>>({});
+  const [confirmReleaseOrder, setConfirmReleaseOrder] = useState<any>(null);
+  const [releasingTrustOrder, setReleasingTrustOrder] = useState(false);
   const [offers, setOffers] = useState<any[]>([]);
   const [priceEditAd, setPriceEditAd] = useState<any>(null);
   const [whatsappShareAd, setWhatsappShareAd] = useState<any>(null);
@@ -217,6 +219,8 @@ function SellerDashboardContent() {
     if (
       initialTab === 'trust' ||
       initialTab === 'messages' ||
+      initialTab === 'offers' ||
+      initialTab === 'callbacks' ||
       initialTab === 'requests' ||
       initialTab === 'my-requests'
     ) {
@@ -494,8 +498,12 @@ function SellerDashboardContent() {
 
   const filteredAds = ads.filter((ad) => {
     if (statusFilter === 'Available') return ad.status === 'Available';
-    if (statusFilter === 'Sold') return ad.status === 'Sold';
-    if (statusFilter === 'VIP') return Boolean(ad.is_vip);
+    if (statusFilter === 'Sold') {
+      return ['Sold', 'Out of Stock', 'Unavailable'].includes(String(ad.status || ''));
+    }
+    if (statusFilter === 'VIP') {
+      return Boolean(ad.is_vip) || featuredAdIds.includes(Number(ad.id));
+    }
     return true;
   });
 
@@ -1079,8 +1087,8 @@ function SellerDashboardContent() {
                       <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => handleTrustConfirm(ord.id)}
-                          className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-black"
+                          onClick={() => setConfirmReleaseOrder(ord)}
+                          className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-black cursor-pointer"
                         >
                           ✓ Confirm Receipt &amp; Release Funds
                         </button>
@@ -1108,6 +1116,102 @@ function SellerDashboardContent() {
                 </div>
               );
             })
+          )}
+        </div>
+      )}
+
+      {/* TAB 1A-2: CHATS & CUSTOM QUOTES LEDGER */}
+      {activeTab === 'messages' && (
+        <div className="bg-white rounded-2xl border border-gray-200 shadow-sm divide-y divide-gray-100">
+          <div className="p-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-bold text-gray-900 text-base flex items-center gap-2">
+                <MessageCircle className="w-5 h-5 text-brand-orange" />
+                Chats &amp; Custom Quotes ({chatQuotes.length})
+              </h2>
+              <p className="text-xs text-gray-500 mt-0.5">
+                Track custom price quotes and open your live chat inbox with buyers and sellers.
+              </p>
+            </div>
+            <Link
+              href="/messages"
+              className="px-4 py-2 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black inline-flex items-center gap-1.5 shadow-sm transition"
+            >
+              <MessageCircle className="w-4 h-4" /> Open Live Messages Inbox
+            </Link>
+          </div>
+
+          {chatQuotes.length === 0 && chatThreads.length === 0 ? (
+            <div className="p-10 text-center space-y-2">
+              <p className="text-xs text-gray-500">
+                No conversations or custom quotes yet.
+              </p>
+              <Link
+                href="/messages"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-orange hover:underline"
+              >
+                Go to Messages →
+              </Link>
+            </div>
+          ) : (
+            <div className="divide-y divide-gray-100">
+              {chatQuotes.map((q) => (
+                <div
+                  key={`quote-${q.id}`}
+                  className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-gray-50/70 transition"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-sm text-gray-900">
+                        Quote #{q.id} — {q.ad_title || `Ad #${q.ad_id}`}
+                      </span>
+                      <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-orange-50 text-brand-orange border border-orange-200">
+                        {String(q.status || 'pending').replace(/_/g, ' ')}
+                      </span>
+                    </div>
+                    <p className="text-xs text-gray-600">
+                      Total:{' '}
+                      <strong className="text-emerald-700">
+                        ₦{Number(q.total_amount || 0).toLocaleString('en-NG')}
+                      </strong>{' '}
+                      (Qty {q.quantity || 1} × ₦{Number(q.unit_price || 0).toLocaleString('en-NG')}) •
+                      Buyer: <strong>{q.buyer_name || 'Buyer'}</strong>
+                    </p>
+                    {q.specifications && (
+                      <p className="text-[11px] text-gray-500">{q.specifications}</p>
+                    )}
+                  </div>
+                  <Link
+                    href={`/messages?thread=${q.thread_id}`}
+                    className="px-3.5 py-2 bg-gray-900 hover:bg-brand-orange text-white rounded-lg text-xs font-bold shrink-0 text-center transition"
+                  >
+                    Open Thread →
+                  </Link>
+                </div>
+              ))}
+              {chatQuotes.length === 0 &&
+                chatThreads.slice(0, 10).map((t) => (
+                  <div
+                    key={`thread-${t.id}`}
+                    className="p-4 flex items-center justify-between gap-3 hover:bg-gray-50/70 transition"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-bold text-sm text-gray-900 truncate">
+                        {t.ad_title || `Conversation #${t.id}`}
+                      </p>
+                      <p className="text-xs text-gray-500 truncate mt-0.5">
+                        {t.last_message || 'Open conversation'}
+                      </p>
+                    </div>
+                    <Link
+                      href={`/messages?thread=${t.id}`}
+                      className="px-3.5 py-2 bg-gray-900 hover:bg-brand-orange text-white rounded-lg text-xs font-bold shrink-0 transition"
+                    >
+                      Reply →
+                    </Link>
+                  </div>
+                ))}
+            </div>
           )}
         </div>
       )}
@@ -1679,6 +1783,63 @@ function SellerDashboardContent() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {confirmReleaseOrder && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-gray-950/70 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-200 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-black text-gray-900">
+                  Release Escrow Funds to Seller?
+                </h3>
+                <p className="text-xs text-gray-600 mt-1 leading-relaxed">
+                  Only confirm after you have physically received and thoroughly inspected{' '}
+                  <strong>{confirmReleaseOrder.ad_title || confirmReleaseOrder.reference}</strong>.
+                  Releasing{' '}
+                  <strong>
+                    ₦{Number(confirmReleaseOrder.item_amount || 0).toLocaleString('en-NG')}
+                  </strong>{' '}
+                  is permanent and cannot be undone.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={releasingTrustOrder}
+                onClick={() => setConfirmReleaseOrder(null)}
+                className="px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={releasingTrustOrder}
+                onClick={async () => {
+                  setReleasingTrustOrder(true);
+                  try {
+                    await handleTrustConfirm(confirmReleaseOrder.id);
+                  } finally {
+                    setReleasingTrustOrder(false);
+                    setConfirmReleaseOrder(null);
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+              >
+                {releasingTrustOrder && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Yes, Confirm Receipt &amp; Release
+              </button>
+            </div>
           </div>
         </div>
       )}

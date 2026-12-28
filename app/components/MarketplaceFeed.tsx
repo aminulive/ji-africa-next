@@ -102,10 +102,11 @@ function FeedContent({
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const searchQuery = searchParams.get('search') || '';
+  const searchQuery = searchParams.get('search') || searchParams.get('q') || '';
   const regionId = searchParams.get('region_id') || '';
   const subRegionId = searchParams.get('sub_region_id') || '';
   const locationLabel = searchParams.get('location') || 'All Nigeria';
+  const urlBrand = searchParams.get('brand') || '';
 
   // 4-Level Category Drilldown Params
   const selectedCategory = searchParams.get('category') || 'all';
@@ -114,13 +115,13 @@ function FeedContent({
   const selectedLevel4 = searchParams.get('sub_sub_subcategory') || '';
 
   // Refinement, Brand, Type, Model & Price Range States
-  const [minPrice, setMinPrice] = useState('');
-  const [maxPrice, setMaxPrice] = useState('');
-  const [conditionFilter, setConditionFilter] = useState('all');
-  const [jiTrustOnly, setJiTrustOnly] = useState(false);
-  const [brandFilter, setBrandFilter] = useState('all');
-  const [typeFilter, setTypeFilter] = useState('all');
-  const [modelFilter, setModelFilter] = useState('');
+  const [minPrice, setMinPrice] = useState(searchParams.get('min_price') || '');
+  const [maxPrice, setMaxPrice] = useState(searchParams.get('max_price') || '');
+  const [conditionFilter, setConditionFilter] = useState(searchParams.get('condition') || 'all');
+  const [jiTrustOnly, setJiTrustOnly] = useState(searchParams.get('ji_trust') === '1');
+  const [brandFilter, setBrandFilter] = useState(urlBrand || 'all');
+  const [typeFilter, setTypeFilter] = useState(searchParams.get('type') || 'all');
+  const [modelFilter, setModelFilter] = useState(searchParams.get('model') || '');
   const [sortBy, setSortBy] = useState<'trending' | 'newest' | 'price_asc' | 'price_desc'>('trending');
   const [showFilters, setShowFilters] = useState(false);
   const [inlineSearch, setInlineSearch] = useState(searchQuery);
@@ -137,12 +138,12 @@ function FeedContent({
     }
   }, [searchQuery, selectedCategory, selectedSubcategory, locationLabel]);
 
-  // Reset industry-specific brand/type/model when switching main category
+  // Reset industry-specific brand/type/model when switching main category (respecting ?brand= deep link)
   useEffect(() => {
-    setBrandFilter('all');
+    setBrandFilter(urlBrand || 'all');
     setTypeFilter('all');
     setModelFilter('');
-  }, [selectedCategory]);
+  }, [selectedCategory, urlBrand]);
 
   const hasLocationFilter = Boolean(
     regionId || subRegionId || (locationLabel && locationLabel !== 'All Nigeria')

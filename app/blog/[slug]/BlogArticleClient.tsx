@@ -138,7 +138,7 @@ export default function BlogArticleClient({
   }
 
   const cta = getContextualCta(post);
-  const searchHref = cta.query ? `/?q=${encodeURIComponent(cta.query)}` : "/";
+  const searchHref = cta.query ? `/?search=${encodeURIComponent(cta.query)}` : "/";
 
   return (
     <article className="max-w-3xl mx-auto pb-16 space-y-6">

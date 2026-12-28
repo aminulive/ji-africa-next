@@ -160,7 +160,13 @@ export default function AdminDashboardPage() {
   // Moderation State
   const [ads, setAds] = useState<any[]>([]);
   const [reports, setReports] = useState<any[]>([]);
+  const [chatReports, setChatReports] = useState<any[]>([]);
   const [adFilter, setAdFilter] = useState<'all' | 'Flagged' | 'Available' | 'Rejected'>('all');
+  const [pendingTrustAction, setPendingTrustAction] = useState<{
+    order: any;
+    action: 'release_to_seller' | 'refund_buyer' | 'mark_paid_out';
+  } | null>(null);
+  const [resolvingTrustModal, setResolvingTrustModal] = useState(false);
 
   // Users & KYC State
   const [users, setUsers] = useState<any[]>([]);
@@ -268,11 +274,18 @@ export default function AdminDashboardPage() {
 
       // 2. Lazy per-tab loading — only fetch data needed for the active tab (cuts initial load from 13 calls -> 3)
       if (tabToFetch === 'moderation' && can('ads.moderate')) {
-        const adsRes = await fetch(`${API_URL}/admin/ads?status=${adFilter}`, { headers });
+        const [adsRes, chatRepRes] = await Promise.all([
+          fetch(`${API_URL}/admin/ads?status=${adFilter}`, { headers }),
+          fetch(`${API_URL}/chat/admin/reports`, { headers }),
+        ]);
         if (adsRes.ok) {
           const d = await adsRes.json();
           setAds(d.ads || []);
           setReports(d.reports || []);
+        }
+        if (chatRepRes.ok) {
+          const cr = await chatRepRes.json();
+          setChatReports(cr.reports || []);
         }
       } else if (tabToFetch === 'users' && can('users.view')) {
         const usersRes = await fetch(`${API_URL}/admin/users?search=${encodeURIComponent(userSearch)}`, { headers });
@@ -1341,6 +1354,85 @@ export default function AdminDashboardPage() {
             </div>
           )}
 
+          {/* Chat Safety Reports Queue (Apple Guideline 1.2 UGC Moderation) */}
+          {chatReports.filter((r) => r.status === 'open').length > 0 && (
+            <div className="bg-white rounded-2xl border border-amber-200 shadow-sm overflow-hidden">
+              <div className="p-4 bg-amber-50/70 border-b border-amber-100 flex items-center justify-between">
+                <h2 className="font-bold text-amber-900 text-sm flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-600" />
+                  Open Chat Safety Reports ({chatReports.filter((r) => r.status === 'open').length})
+                </h2>
+              </div>
+              <div className="divide-y divide-gray-100">
+                {chatReports
+                  .filter((r) => r.status === 'open')
+                  .map((cr) => (
+                    <div
+                      key={cr.id}
+                      className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="space-y-1 text-xs">
+                        <p className="font-bold text-gray-900">
+                          {cr.reason} — Thread #{cr.thread_id} ({cr.ad_title || 'Conversation'})
+                        </p>
+                        <p className="text-gray-600">
+                          Reported user:{' '}
+                          <strong>{cr.reported_user_shop || cr.reported_user_name || `User #${cr.reported_user_id}`}</strong>{' '}
+                          ({cr.reported_user_email || '—'}) • Reporter:{' '}
+                          <strong>{cr.reporter_name || `User #${cr.reporter_id}`}</strong>
+                        </p>
+                        {cr.details && <p className="text-gray-500 italic">&ldquo;{cr.details}&rdquo;</p>}
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const res = await fetch(`${API_URL}/chat/admin/reports/${cr.id}/resolve`, {
+                              method: 'PUT',
+                              headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+                              body: JSON.stringify({ status: 'resolved' }),
+                            });
+                            if (res.ok) {
+                              setChatReports((prev) =>
+                                prev.map((item) =>
+                                  item.id === cr.id ? { ...item, status: 'resolved' } : item
+                                )
+                              );
+                              notify('Chat safety report resolved.');
+                            }
+                          }}
+                          className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold cursor-pointer"
+                        >
+                          Mark Resolved
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const res = await fetch(`${API_URL}/chat/admin/reports/${cr.id}/resolve`, {
+                              method: 'PUT',
+                              headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+                              body: JSON.stringify({ status: 'dismissed' }),
+                            });
+                            if (res.ok) {
+                              setChatReports((prev) =>
+                                prev.map((item) =>
+                                  item.id === cr.id ? { ...item, status: 'dismissed' } : item
+                                )
+                              );
+                              notify('Chat safety report dismissed.');
+                            }
+                          }}
+                          className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-xs font-bold cursor-pointer"
+                        >
+                          Dismiss
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          )}
+
           <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
             <div className="p-5 border-b border-gray-100 flex flex-wrap items-center justify-between gap-3">
               <h2 className="font-bold text-gray-900 text-base">Marketplace Listings Queue</h2>
@@ -1794,15 +1886,19 @@ export default function AdminDashboardPage() {
                     <>
                       <button
                         type="button"
-                        onClick={() => handleResolveTrust(ord.id, "release_to_seller")}
-                        className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold"
+                        onClick={() =>
+                          setPendingTrustAction({ order: ord, action: "release_to_seller" })
+                        }
+                        className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold cursor-pointer"
                       >
                         Release to Seller
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleResolveTrust(ord.id, "refund_buyer")}
-                        className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold"
+                        onClick={() =>
+                          setPendingTrustAction({ order: ord, action: "refund_buyer" })
+                        }
+                        className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold cursor-pointer"
                       >
                         Refund Buyer
                       </button>
@@ -1811,8 +1907,10 @@ export default function AdminDashboardPage() {
                   {ord.status === "released" && (
                     <button
                       type="button"
-                      onClick={() => handleResolveTrust(ord.id, "mark_paid_out")}
-                      className="px-3.5 py-1.5 bg-gray-900 hover:bg-gray-800 text-white rounded-lg text-xs font-bold"
+                      onClick={() =>
+                        setPendingTrustAction({ order: ord, action: "mark_paid_out" })
+                      }
+                      className="px-3.5 py-1.5 bg-gray-900 hover:bg-gray-800 text-white rounded-lg text-xs font-bold cursor-pointer"
                     >
                       Mark Bank Payout Sent
                     </button>
@@ -3626,6 +3724,73 @@ export default function AdminDashboardPage() {
               </div>
             ))
           )}
+        </div>
+      )}
+
+      {/* High-Stakes Escrow Resolution Confirmation Modal */}
+      {pendingTrustAction && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-gray-950/70 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-200 space-y-4">
+            <h3 className="text-base font-black text-gray-900">
+              {pendingTrustAction.action === 'release_to_seller'
+                ? 'Confirm Release to Seller?'
+                : pendingTrustAction.action === 'refund_buyer'
+                ? 'Confirm Refund to Buyer?'
+                : 'Confirm Bank Payout Disbursed?'}
+            </h3>
+            <p className="text-xs text-gray-600 leading-relaxed">
+              Order <strong>{pendingTrustAction.order.reference}</strong> (
+              <strong>
+                ₦{Number(pendingTrustAction.order.item_amount || 0).toLocaleString('en-NG')}
+              </strong>
+              ) —{' '}
+              {pendingTrustAction.action === 'release_to_seller'
+                ? `Unlock ₦${Number(pendingTrustAction.order.seller_payout_amount || 0).toLocaleString('en-NG')} for seller payout?`
+                : pendingTrustAction.action === 'refund_buyer'
+                ? `Approve full buyer refund to ${pendingTrustAction.order.buyer_name}?`
+                : `Mark seller payout for ${pendingTrustAction.order.seller_shop_name || pendingTrustAction.order.seller_name} as disbursed?`}
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={resolvingTrustModal}
+                onClick={() => setPendingTrustAction(null)}
+                className="px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={resolvingTrustModal}
+                onClick={async () => {
+                  setResolvingTrustModal(true);
+                  try {
+                    await handleResolveTrust(
+                      pendingTrustAction.order.id,
+                      pendingTrustAction.action
+                    );
+                  } finally {
+                    setResolvingTrustModal(false);
+                    setPendingTrustAction(null);
+                  }
+                }}
+                className={`px-4 py-2 rounded-xl text-white text-xs font-black inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer ${
+                  pendingTrustAction.action === 'refund_buyer'
+                    ? 'bg-red-600 hover:bg-red-700'
+                    : pendingTrustAction.action === 'release_to_seller'
+                    ? 'bg-emerald-600 hover:bg-emerald-700'
+                    : 'bg-gray-900 hover:bg-black'
+                }`}
+              >
+                {resolvingTrustModal && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Confirm Action
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

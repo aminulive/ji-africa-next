@@ -35,6 +35,7 @@ import {
 import { slugifyAdTitle } from "../lib/adUrl";
 import { withAssetVersion } from "../lib/branding";
 import { useSiteBranding } from "../components/SiteBrandingProvider";
+import TurnstileWidget, { useTurnstileSiteKey } from "../components/TurnstileWidget";
 import {
   DEFAULT_PHOTO_TRANSFORM,
   extractImagePalette,
@@ -231,6 +232,8 @@ function FlyerStudioInner() {
   const [adSearchQuery, setAdSearchQuery] = useState("");
   const [categories, setCategories] = useState<CategoryRecord[]>([]);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>("");
+  const [turnstileToken, setTurnstileToken] = useState<string>("");
+  const { configured: turnstileRequired } = useTurnstileSiteKey();
 
   const [mode, setMode] = useState<"editor" | "existing">("editor");
   const [activeTab, setActiveTab] = useState<EditorTab>("photo");
@@ -822,27 +825,70 @@ function FlyerStudioInner() {
       return;
     }
 
+    const chosenCatId = Number(selectedCategoryId || categories[0]?.id || 0);
+    if (!chosenCatId) {
+      setStatusMsg("Please pick a Category in the Details tab before publishing.");
+      setMode("editor");
+      setActiveTab("details");
+      return;
+    }
+
+    const userRole = String((user as { role?: string })?.role || "user").toLowerCase();
+    const isStaff = ["super_admin", "admin", "moderator"].includes(userRole);
+    if (turnstileRequired && !isStaff && !turnstileToken) {
+      setStatusMsg("Please complete the quick security check below before publishing your ad.");
+      return;
+    }
+
     setPublishingAndDownloading(true);
     setStatusMsg("");
     try {
-      const uploadList = [imageDataUrl, ...extraImages].filter(Boolean);
+      const formData = new FormData();
+      formData.append("title", title.trim());
+      formData.append("price", String(numericPrice));
+      formData.append("category_id", String(chosenCatId));
+      formData.append("condition", condition);
+      formData.append(
+        "description",
+        `${title.trim()}${tagline.trim() ? ` — ${tagline.trim()}` : ""}. Available in ${displayLocation}. Contact ${displayPhone || user.phone || "seller"}.`
+      );
+      formData.append("shop_address", displayLocation);
+      formData.append("is_negotiable", isNegotiable ? "true" : "false");
+      formData.append("ji_trust_enabled", jiTrustBadge ? "true" : "false");
+      if (turnstileToken) {
+        formData.append("turnstile_token", turnstileToken);
+      }
+
+      // Convert product photos (or rendered flyer canvas fallback) into real multipart files
+      const rawSources = [imageDataUrl, ...extraImages].filter(Boolean);
+      let attachedFiles = 0;
+      for (let i = 0; i < rawSources.length && attachedFiles < 5; i++) {
+        try {
+          const blobRes = await fetch(rawSources[i]);
+          if (blobRes.ok) {
+            const blob = await blobRes.blob();
+            if (blob.size > 0) {
+              formData.append("images", blob, `flyer-product-${i + 1}.jpg`);
+              attachedFiles += 1;
+            }
+          }
+        } catch {}
+      }
+      if (attachedFiles === 0 && canvasRef.current) {
+        const canvasBlob = await new Promise<Blob | null>((resolve) =>
+          canvasRef.current?.toBlob((b) => resolve(b), "image/jpeg", 0.9)
+        );
+        if (canvasBlob && canvasBlob.size > 0) {
+          formData.append("images", canvasBlob, "ji-africa-flyer.jpg");
+        }
+      }
+
       const res = await fetch(`${API_URL}/ads`, {
         method: "POST",
         headers: {
-          "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({
-          title: title.trim(),
-          price: numericPrice,
-          category_id: Number(selectedCategoryId || categories[0]?.id || 1),
-          condition,
-          description: `${title.trim()}${tagline.trim() ? ` — ${tagline.trim()}` : ""}. Available in ${displayLocation}. Contact ${displayPhone || user.phone || "seller"}.`,
-          shop_address: displayLocation,
-          is_negotiable: isNegotiable,
-          ji_trust_enabled: jiTrustBadge,
-          images: uploadList,
-        }),
+        body: formData,
       });
       const data = (await res.json().catch(() => ({}))) as { adId?: number; error?: string };
       if (res.ok && data.adId) {
@@ -1470,6 +1516,25 @@ function FlyerStudioInner() {
                           className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm outline-none focus:border-brand-orange"
                         />
                       </div>
+
+                      {categories.length > 0 && !linkedAdId && (
+                        <div className="sm:col-span-2">
+                          <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
+                            Marketplace Category (for publishing ad)
+                          </label>
+                          <select
+                            value={selectedCategoryId || String(categories[0]?.id || "")}
+                            onChange={(e) => setSelectedCategoryId(e.target.value)}
+                            className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm outline-none focus:border-brand-orange"
+                          >
+                            {categories.map((cat) => (
+                              <option key={cat.id} value={String(cat.id)}>
+                                {cat.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
 
                       <div>
                         <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
@@ -2144,19 +2209,27 @@ function FlyerStudioInner() {
                   </div>
 
                   {!linkedAdId && (
-                    <button
-                      type="button"
-                      disabled={publishingAndDownloading}
-                      onClick={() => void handlePublishAndDownload()}
-                      className="w-full py-3 px-4 bg-gray-900 hover:bg-black text-white rounded-xl text-xs font-black flex items-center justify-center gap-2 shadow-sm transition disabled:opacity-60 cursor-pointer"
-                    >
-                      {publishingAndDownloading ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <Sparkles className="w-4 h-4 text-amber-400" />
+                    <div className="space-y-2">
+                      {user && !["super_admin", "admin", "moderator"].includes(String((user as { role?: string }).role || "").toLowerCase()) && (
+                        <TurnstileWidget
+                          action="flyer_publish_ad"
+                          onToken={setTurnstileToken}
+                        />
                       )}
-                      Publish Free Ad on ji.africa &amp; Download Flyer
-                    </button>
+                      <button
+                        type="button"
+                        disabled={publishingAndDownloading}
+                        onClick={() => void handlePublishAndDownload()}
+                        className="w-full py-3 px-4 bg-gray-900 hover:bg-black text-white rounded-xl text-xs font-black flex items-center justify-center gap-2 shadow-sm transition disabled:opacity-60 cursor-pointer"
+                      >
+                        {publishingAndDownloading ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Sparkles className="w-4 h-4 text-amber-400" />
+                        )}
+                        Publish Free Ad on ji.africa &amp; Download Flyer
+                      </button>
+                    </div>
                   )}
                 </div>
               </div>

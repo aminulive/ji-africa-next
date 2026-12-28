@@ -560,6 +560,16 @@ function SellFormContent() {
     setExistingImages((prev) => prev.filter((_, idx) => idx !== index));
   };
 
+  const [selectedFilePreviews, setSelectedFilePreviews] = useState<string[]>([]);
+
+  useEffect(() => {
+    const urls = selectedFiles.map((f) => URL.createObjectURL(f));
+    setSelectedFilePreviews(urls);
+    return () => {
+      urls.forEach((u) => URL.revokeObjectURL(u));
+    };
+  }, [selectedFiles]);
+
   const setPrimaryImage = (index: number) => {
     setSelectedFiles((prev) => {
       const copy = [...prev];
@@ -1021,10 +1031,12 @@ function SellFormContent() {
             <input
               type="text"
               value={smartCaption}
-              onChange={(e) => {
-                const val = e.target.value;
-                setSmartCaption(val);
-                if (val.trim().length >= 8) handleSmartCaptionAutoFill(val);
+              onChange={(e) => setSmartCaption(e.target.value)}
+              onPaste={(e) => {
+                const pasted = e.clipboardData?.getData('text') || '';
+                if (pasted.trim().length >= 8) {
+                  setTimeout(() => handleSmartCaptionAutoFill(pasted), 0);
+                }
               }}
               placeholder="e.g. UK used iPhone 14 Pro Max 256GB clean 950k Wuse 2 negotiable"
               className="flex-1 px-3.5 py-2.5 bg-white border border-orange-200 rounded-xl text-xs font-medium outline-none focus:border-brand-orange"
@@ -1183,35 +1195,33 @@ function SellFormContent() {
               <div
                 key={`existing-${idx}`}
                 className={`w-24 h-24 border-2 ${
-                  idx === 0 ? 'border-brand-orange scale-105' : 'border-gray-200'
-                } rounded-xl overflow-hidden relative group shrink-0 transition`}
+                  idx === 0 ? 'border-brand-orange' : 'border-gray-200'
+                } rounded-xl overflow-hidden relative shrink-0 transition`}
               >
                 <img src={imgUrl} alt="Existing" className="w-full h-full object-cover" />
-                {idx === 0 && (
-                  <span className="absolute top-1 left-1 bg-brand-orange text-white text-[8px] font-bold px-1.5 py-0.5 rounded shadow">
-                    Title
+                {idx === 0 ? (
+                  <span className="absolute top-1 left-1 bg-brand-orange text-white text-[8px] font-black px-1.5 py-0.5 rounded shadow">
+                    Cover
                   </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setPrimaryExistingImage(idx)}
+                    className="absolute bottom-1 left-1 bg-gray-900/80 hover:bg-brand-orange text-white text-[9px] px-1.5 py-0.5 rounded font-bold shadow cursor-pointer"
+                  >
+                    Set Cover
+                  </button>
                 )}
-                <div className="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 transition flex flex-col items-center justify-center gap-1.5">
-                  {idx !== 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setPrimaryExistingImage(idx)}
-                      className="text-[9px] bg-white text-gray-800 px-2 py-1 rounded shadow font-bold hover:bg-orange-50"
-                    >
-                      Set Title
-                    </button>
-                  )}
-                  {(existingImages.length + selectedFiles.length > 1) && (
-                    <button
-                      type="button"
-                      onClick={() => removeExistingImage(idx)}
-                      className="text-[9px] bg-red-500 text-white px-2 py-1 rounded shadow font-bold hover:bg-red-600"
-                    >
-                      Remove
-                    </button>
-                  )}
-                </div>
+                {existingImages.length + selectedFiles.length > 1 && (
+                  <button
+                    type="button"
+                    aria-label="Remove photo"
+                    onClick={() => removeExistingImage(idx)}
+                    className="absolute top-1 right-1 w-5 h-5 rounded-full bg-red-600/90 hover:bg-red-700 text-white flex items-center justify-center shadow cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
               </div>
             ))}
 
@@ -1229,40 +1239,41 @@ function SellFormContent() {
             )}
 
             {selectedFiles.map((file, index) => {
-              const previewUrl = URL.createObjectURL(file);
+              const previewUrl = selectedFilePreviews[index] || '';
+              const isCover = index === 0 && existingImages.length === 0;
               return (
                 <div
-                  key={`${file.name}-${index}`}
+                  key={`${file.name}-${file.size}-${index}`}
                   className={`w-24 h-24 border-2 ${
-                    index === 0 && existingImages.length === 0
-                      ? 'border-brand-orange scale-105'
-                      : 'border-gray-200'
-                  } rounded-xl overflow-hidden relative group shrink-0 transition`}
+                    isCover ? 'border-brand-orange' : 'border-gray-200'
+                  } rounded-xl overflow-hidden relative shrink-0 transition`}
                 >
-                  <img src={previewUrl} alt="Preview" className="w-full h-full object-cover" />
-                  {index === 0 && existingImages.length === 0 && (
-                    <span className="absolute top-1 left-1 bg-brand-orange text-white text-[8px] font-bold px-1.5 py-0.5 rounded shadow">
-                      Title
-                    </span>
+                  {previewUrl && (
+                    <img src={previewUrl} alt="Preview" className="w-full h-full object-cover" />
                   )}
-                  <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition flex flex-col items-center justify-center gap-1.5">
-                    {index !== 0 && (
+                  {isCover ? (
+                    <span className="absolute top-1 left-1 bg-brand-orange text-white text-[8px] font-black px-1.5 py-0.5 rounded shadow">
+                      Cover
+                    </span>
+                  ) : (
+                    index !== 0 && (
                       <button
                         type="button"
                         onClick={() => setPrimaryImage(index)}
-                        className="text-[9px] bg-white text-gray-800 px-2 py-1 rounded shadow font-bold hover:bg-orange-50"
+                        className="absolute bottom-1 left-1 bg-gray-900/80 hover:bg-brand-orange text-white text-[9px] px-1.5 py-0.5 rounded font-bold shadow cursor-pointer"
                       >
-                        Set Title
+                        Set Cover
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => removePreviewImage(index)}
-                      className="text-[9px] bg-red-500 text-white px-2 py-1 rounded shadow font-bold hover:bg-red-600"
-                    >
-                      Delete
-                    </button>
-                  </div>
+                    )
+                  )}
+                  <button
+                    type="button"
+                    aria-label="Delete photo"
+                    onClick={() => removePreviewImage(index)}
+                    className="absolute top-1 right-1 w-5 h-5 rounded-full bg-red-600/90 hover:bg-red-700 text-white flex items-center justify-center shadow cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
                 </div>
               );
             })}

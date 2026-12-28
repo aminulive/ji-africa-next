@@ -25,6 +25,7 @@ interface BackendSubRegion {
 interface BackendRegion {
   id: number;
   name: string;
+  subRegions?: BackendSubRegion[];
   sub_regions?: BackendSubRegion[];
   SubRegions?: BackendSubRegion[];
 }
@@ -44,8 +45,9 @@ export default function LocationModal({
   const [selectedState, setSelectedState] = useState<GeoStateItem | null>(null);
   const [backendRegions, setBackendRegions] = useState<BackendRegion[]>([]);
 
-  // Build complete 36 States + FCT & 774 LGAs list locally for zero-latency browsing
+  // Build complete 36 States + FCT & 774 LGAs list lazily only when modal is opened
   const allNigeriaStates: GeoStateItem[] = useMemo(() => {
+    if (!isOpen) return [];
     const rawStates = getStates() || [];
     return rawStates
       .map((st: { id: string; name: string }) => {
@@ -64,40 +66,61 @@ export default function LocationModal({
         };
       })
       .sort((a: GeoStateItem, b: GeoStateItem) => a.name.localeCompare(b.name));
-  }, []);
+  }, [isOpen]);
 
   // Fetch PostgreSQL Region/SubRegion IDs so URL filters match database IDs
   useEffect(() => {
-    if (!isOpen) return;
-    fetch('https://ji-africa-backend.onrender.com/api/regions')
+    if (!isOpen || backendRegions.length > 0) return;
+    fetch('https://ji-africa-backend.onrender.com/api/locations/countries/1/regions')
       .then((res) => (res.ok ? res.json() : []))
       .then((data) => {
         if (Array.isArray(data)) setBackendRegions(data);
         else if (Array.isArray(data?.regions)) setBackendRegions(data.regions);
       })
       .catch(() => {});
-  }, [isOpen]);
+  }, [isOpen, backendRegions.length]);
 
   useEffect(() => {
     if (!isOpen) {
-      setSearchTerm('');
-      setSelectedState(null);
+      const t = setTimeout(() => {
+        setSearchTerm('');
+        setSelectedState(null);
+      }, 0);
+      return () => clearTimeout(t);
     }
   }, [isOpen]);
 
   if (!isOpen) return null;
 
+  const normGeo = (val: string) =>
+    String(val || '')
+      .trim()
+      .toLowerCase()
+      .replace(/\s+state$/i, '')
+      .replace(/\s*\(fct\)$/i, '')
+      .replace(/\s+/g, ' ');
+
   const findDbIds = (stateName: string, lgaName?: string) => {
+    const targetState = normGeo(stateName);
     const matchedRegion = backendRegions.find(
-      (r) => r.name.trim().toLowerCase() === stateName.trim().toLowerCase()
+      (r) =>
+        normGeo(r.name) === targetState ||
+        r.name.trim().toLowerCase() === stateName.trim().toLowerCase()
     );
     const regionId = matchedRegion ? String(matchedRegion.id) : '';
     let subRegionId = '';
 
     if (matchedRegion && lgaName) {
-      const subs = matchedRegion.sub_regions || matchedRegion.SubRegions || [];
+      const targetLga = lgaName.trim().toLowerCase();
+      const subs =
+        matchedRegion.subRegions ||
+        matchedRegion.sub_regions ||
+        matchedRegion.SubRegions ||
+        [];
       const matchedSub = subs.find(
-        (s) => s.name.trim().toLowerCase() === lgaName.trim().toLowerCase()
+        (s) =>
+          s.name.trim().toLowerCase() === targetLga ||
+          s.name.trim().toLowerCase().includes(targetLga)
       );
       if (matchedSub) subRegionId = String(matchedSub.id);
     }
