@@ -1528,16 +1528,17 @@ function getLogoPixelSize(size: LogoSize, scaleFactor: number): number {
 
 // --- Main High-DPI Renderer ---
 
+// Monotonic per-canvas sequence counter so overlapping async renders never paint stale frames out of order
+const canvasRenderSeq = new WeakMap<HTMLCanvasElement, number>();
+
 export async function renderFlyerToCanvas(
   canvas: HTMLCanvasElement,
   config: FlyerRenderConfig
 ): Promise<void> {
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
+  const renderSeq = (canvasRenderSeq.get(canvas) || 0) + 1;
+  canvasRenderSeq.set(canvas, renderSeq);
 
   const { width: W, height: H } = FLYER_ASPECT_DIMENSIONS[config.aspect];
-  if (canvas.width !== W) canvas.width = W;
-  if (canvas.height !== H) canvas.height = H;
 
   const palette = resolveActivePalette(config);
   const isCompactH = H <= 1100;
@@ -1611,6 +1612,15 @@ export async function renderFlyerToCanvas(
     preferredPlatformLogo ? loadCanvasImage(preferredPlatformLogo) : Promise.resolve(null),
     config.sellerLogoUrl ? loadCanvasImage(config.sellerLogoUrl) : Promise.resolve(null),
   ]);
+
+  // Drop stale async render if a newer frame was requested while images were loading
+  if (canvasRenderSeq.get(canvas) !== renderSeq) return;
+
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  if (canvas.width !== W) canvas.width = W;
+  if (canvas.height !== H) canvas.height = H;
 
   const photoImgs = [productImg1, productImg2, productImg3, productImg4, productImg5];
 

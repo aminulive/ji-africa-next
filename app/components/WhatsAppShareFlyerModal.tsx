@@ -75,7 +75,7 @@ export default function WhatsAppShareFlyerModal({
   const [copiedText, setCopiedText] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
-  // Sync live site branding on open so any recent logo change is immediately reflected on the flyer
+  // Sync live site branding once on modal open so any recent logo change is reflected without re-triggering renders
   useEffect(() => {
     let cancelled = false;
     fetch(`${API_BASE}/api/branding`, { cache: "no-store" })

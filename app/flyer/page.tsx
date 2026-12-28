@@ -490,21 +490,27 @@ function FlyerStudioInner() {
     [resetAllSlotTransforms]
   );
 
-  // Initial load: live site branding, saved studio prefs, fresh user profile, categories, seller ads, and ?ad=<id>
+  // 0. Sync live site branding strictly once on mount (isolated from form/ad hydration so it can never re-trigger edits)
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`${API_URL}/branding`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled && data) {
+          setBranding(normalizeBranding(data));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [setBranding]);
+
+  // Initial load: saved studio prefs, fresh user profile, categories, seller ads, and ?ad=<id>
   useEffect(() => {
     let cancelled = false;
 
     const hydrate = async () => {
-      // 0. Always pull live site branding so any logo updates in Admin Site Branding appear immediately
-      fetch(`${API_URL}/branding`, { cache: "no-store" })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((data) => {
-          if (!cancelled && data) {
-            setBranding(normalizeBranding(data));
-          }
-        })
-        .catch(() => {});
-
       // 1. Restore saved preferences
       try {
         const rawPrefs = localStorage.getItem(FLYER_PREFS_KEY);
@@ -544,7 +550,7 @@ function FlyerStudioInner() {
       } catch {}
       if (!cancelled) setPrefsLoaded(true);
 
-      // 2. Load cached user immediately
+      // 2. Load cached user immediately (only pre-fill contact/trust defaults when creating a brand-new flyer without ?ad= so ad data never flickers)
       const token = localStorage.getItem("ji_token");
       const storedUser = localStorage.getItem("ji_user");
       let parsedUser: StoredUser | null = null;
@@ -554,10 +560,12 @@ function FlyerStudioInner() {
           parsedUser = JSON.parse(storedUser) as StoredUser;
           if (!cancelled && parsedUser) {
             setUser(parsedUser);
-            if (parsedUser.phone) setPhoneOnFlyer(String(parsedUser.phone));
-            if (parsedUser.shop_address) setLocation(String(parsedUser.shop_address));
-            if (parsedUser.shop_name) setSellerShopName(String(parsedUser.shop_name));
-            if (parsedUser.ji_trust_enrolled) setJiTrustBadge(true);
+            if (!initialAdParam) {
+              if (parsedUser.phone) setPhoneOnFlyer((prev) => prev || String(parsedUser?.phone || ""));
+              if (parsedUser.shop_address) setLocation((prev) => prev || String(parsedUser?.shop_address || ""));
+              if (parsedUser.shop_name) setSellerShopName((prev) => prev || String(parsedUser?.shop_name || ""));
+              if (parsedUser.ji_trust_enrolled) setJiTrustBadge(true);
+            }
           }
         } catch {}
       }
@@ -572,9 +580,11 @@ function FlyerStudioInner() {
             if (cancelled || !data?.user) return;
             const fresh = data.user;
             setUser(fresh);
-            setPhoneOnFlyer((prev) => prev || String(fresh.phone || ""));
-            setLocation((prev) => prev || String(fresh.shop_address || ""));
-            setSellerShopName((prev) => prev || String(fresh.shop_name || ""));
+            if (!initialAdParam) {
+              setPhoneOnFlyer((prev) => prev || String(fresh.phone || ""));
+              setLocation((prev) => prev || String(fresh.shop_address || ""));
+              setSellerShopName((prev) => prev || String(fresh.shop_name || ""));
+            }
             try {
               const prevStored = JSON.parse(localStorage.getItem("ji_user") || "{}") as Record<
                 string,
@@ -691,7 +701,7 @@ function FlyerStudioInner() {
       cancelled = true;
       clearTimeout(t);
     };
-  }, [initialAdParam, applyAdToStudio, setBranding]);
+  }, [initialAdParam, applyAdToStudio]);
 
   // Persist user's favorite studio preferences automatically
   useEffect(() => {

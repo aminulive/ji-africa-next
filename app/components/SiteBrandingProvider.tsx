@@ -1,12 +1,25 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_BRANDING,
   SiteBranding,
   getResolvedFaviconHref,
   normalizeBranding,
 } from '../lib/branding';
+
+function isSameBranding(a: SiteBranding, b: SiteBranding): boolean {
+  return (
+    a.siteName === b.siteName &&
+    a.logoLightUrl === b.logoLightUrl &&
+    a.logoDarkUrl === b.logoDarkUrl &&
+    a.faviconUrl === b.faviconUrl &&
+    a.faviconMime === b.faviconMime &&
+    a.logoMaxHeight === b.logoMaxHeight &&
+    a.version === b.version &&
+    a.updatedAt === b.updatedAt
+  );
+}
 
 interface SiteBrandingContextValue {
   branding: SiteBranding;
@@ -64,12 +77,20 @@ export function SiteBrandingProvider({
   const [branding, setBrandingState] = useState<SiteBranding>(() =>
     initialBranding ? normalizeBranding(initialBranding) : DEFAULT_BRANDING
   );
+  const brandingRef = useRef<SiteBranding>(branding);
+
+  useEffect(() => {
+    brandingRef.current = branding;
+  }, [branding]);
 
   useEffect(() => {
     if (initialBranding) {
       const normalized = normalizeBranding(initialBranding);
-      setBrandingState(normalized);
-      syncFaviconLinks(normalized);
+      if (!isSameBranding(brandingRef.current, normalized)) {
+        brandingRef.current = normalized;
+        setBrandingState(normalized);
+        syncFaviconLinks(normalized);
+      }
     }
   }, [initialBranding]);
 
@@ -78,6 +99,8 @@ export function SiteBrandingProvider({
       const custom = ev as CustomEvent<SiteBranding>;
       if (!custom?.detail) return;
       const normalized = normalizeBranding(custom.detail);
+      if (isSameBranding(brandingRef.current, normalized)) return;
+      brandingRef.current = normalized;
       setBrandingState(normalized);
       syncFaviconLinks(normalized);
     };
@@ -86,17 +109,26 @@ export function SiteBrandingProvider({
     return () => window.removeEventListener('ji_branding_updated', handleBrandingEvent);
   }, []);
 
-  const setBranding = (next: SiteBranding) => {
+  const setBranding = useCallback((next: SiteBranding) => {
     const normalized = normalizeBranding(next);
+    if (isSameBranding(brandingRef.current, normalized)) {
+      return;
+    }
+    brandingRef.current = normalized;
     setBrandingState(normalized);
     syncFaviconLinks(normalized);
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('ji_branding_updated', { detail: normalized }));
     }
-  };
+  }, []);
+
+  const contextValue = useMemo(
+    () => ({ branding, setBranding }),
+    [branding, setBranding]
+  );
 
   return (
-    <SiteBrandingContext.Provider value={{ branding, setBranding }}>
+    <SiteBrandingContext.Provider value={contextValue}>
       {children}
     </SiteBrandingContext.Provider>
   );
