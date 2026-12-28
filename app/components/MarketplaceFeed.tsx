@@ -790,7 +790,7 @@ function FeedContent({
               heading={cms.homepageSections.featuredAdsHeading || 'Featured Ads'}
               subtitle={
                 cms.homepageSections.featuredAdsSubtitle ||
-                'Ji.Africa Featured Ads, Click to View All'
+                'Ji.Africa Featured Ads'
               }
             />
           )}

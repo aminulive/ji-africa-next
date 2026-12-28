@@ -152,8 +152,8 @@ export const DEFAULT_SITE_CMS: SiteCmsConfig = {
     {
       id: "flyer",
       enabled: true,
-      title: "WhatsApp Flyer",
-      subtitle: "Free status studio",
+      title: "Create Flyer",
+      subtitle: "And Post on WhatsApp",
       url: "/flyer",
       icon: "sparkles",
       action: "link",
@@ -219,7 +219,7 @@ export const DEFAULT_SITE_CMS: SiteCmsConfig = {
     showLatestGuides: true,
     showBuyerRequestCta: true,
     featuredAdsHeading: "Featured Ads",
-    featuredAdsSubtitle: "Ji.Africa Featured Ads, Click to View All",
+    featuredAdsSubtitle: "Ji.Africa Featured Ads",
     popularCategoriesHeading: "Browse Popular Categories",
     popularCategoriesSubtitle: "Ranked by live marketplace demand • Scroll to explore",
     buyerRequestBadge: "Verified Merchant Sourcing",
@@ -293,10 +293,22 @@ export function normalizeSiteCms(raw: unknown): SiteCmsConfig {
       ? src.shortcuts
       : DEFAULT_SITE_CMS.shortcuts;
 
-  const normalizedShortcuts = rawShortcuts.map((card) => ({
-    ...card,
-    url: normalizeCmsHref(card.url, "/"),
-  }));
+  const normalizedShortcuts = rawShortcuts.map((card) => {
+    const isLegacyFlyerCard =
+      card.id === "flyer" &&
+      (/^whatsapp flyer$/i.test(String(card.title || "").trim()) ||
+        /^free status (card|studio)$/i.test(String(card.subtitle || "").trim()));
+    return {
+      ...card,
+      title: isLegacyFlyerCard && /^whatsapp flyer$/i.test(String(card.title || "").trim())
+        ? "Create Flyer"
+        : card.title,
+      subtitle: isLegacyFlyerCard && /^free status (card|studio)$/i.test(String(card.subtitle || "").trim())
+        ? "And Post on WhatsApp"
+        : card.subtitle,
+      url: normalizeCmsHref(card.url, "/"),
+    };
+  });
   const isLegacyShortcutOrder =
     normalizedShortcuts.length === 4 &&
     normalizedShortcuts[0].id === "sell" &&
@@ -318,7 +330,8 @@ export function normalizeSiteCms(raw: unknown): SiteCmsConfig {
   };
   if (
     !mergedSections.featuredAdsSubtitle ||
-    /handpicked top listings/i.test(mergedSections.featuredAdsSubtitle)
+    /handpicked top listings/i.test(mergedSections.featuredAdsSubtitle) ||
+    /^ji\.africa featured ads,\s*click to view all$/i.test(mergedSections.featuredAdsSubtitle.trim())
   ) {
     mergedSections.featuredAdsSubtitle = DEFAULT_SITE_CMS.homepageSections.featuredAdsSubtitle;
   }

@@ -926,6 +926,185 @@ export default function SiteCmsPanel({
             </div>
           </div>
 
+          {/* Buyer Safety Tips & JI Trust Explainer Modals */}
+          <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-sm space-y-4">
+            <div>
+              <h3 className="font-black text-gray-900 text-sm">
+                Buyer Safety Tips &amp; JI Trust Modal Copy
+              </h3>
+              <p className="text-[11px] text-gray-500 mt-0.5">
+                Safety tips appear in the Homepage Hero &ldquo;Safety Tips&rdquo; modal and on every individual Ad Detail page.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Buyer Safety Tips (Hero Modal + Every Ad Page) */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-[11px] font-black text-amber-700 uppercase">
+                    Buyer Safety Tips ({siteForm.modals.safetyTips.length}/8)
+                  </label>
+                  <button
+                    type="button"
+                    disabled={siteForm.modals.safetyTips.length >= 8}
+                    onClick={() =>
+                      setSiteForm({
+                        ...siteForm,
+                        modals: {
+                          ...siteForm.modals,
+                          safetyTips: [
+                            ...siteForm.modals.safetyTips,
+                            { title: "", body: "" },
+                          ],
+                        },
+                      })
+                    }
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold disabled:opacity-40 cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" /> Add Tip
+                  </button>
+                </div>
+
+                <input
+                  type="text"
+                  value={siteForm.modals.safetyTitle}
+                  onChange={(e) =>
+                    setSiteForm({
+                      ...siteForm,
+                      modals: { ...siteForm.modals, safetyTitle: e.target.value },
+                    })
+                  }
+                  placeholder="Section heading (e.g. Safety Tips for Buyers)"
+                  className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-xs font-bold"
+                />
+
+                {siteForm.modals.safetyTips.map((tip, idx) => (
+                  <div key={idx} className="p-2.5 bg-gray-50 rounded-xl border border-gray-100 space-y-1.5">
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={tip.title}
+                        placeholder={`Tip #${idx + 1} heading (optional)`}
+                        onChange={(e) => {
+                          const next = siteForm.modals.safetyTips.map((item, i) =>
+                            i === idx ? { ...item, title: e.target.value } : item
+                          );
+                          setSiteForm({ ...siteForm, modals: { ...siteForm.modals, safetyTips: next } });
+                        }}
+                        className="flex-1 px-2.5 py-1 bg-white border border-gray-200 rounded text-xs font-bold"
+                      />
+                      <button
+                        type="button"
+                        disabled={siteForm.modals.safetyTips.length <= 1}
+                        onClick={() => {
+                          const next = siteForm.modals.safetyTips.filter((_, i) => i !== idx);
+                          setSiteForm({ ...siteForm, modals: { ...siteForm.modals, safetyTips: next } });
+                        }}
+                        title="Remove safety tip"
+                        className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded disabled:opacity-30 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={tip.body}
+                      placeholder="Write a clear safety instruction for buyers..."
+                      onChange={(e) => {
+                        const next = siteForm.modals.safetyTips.map((item, i) =>
+                          i === idx ? { ...item, body: e.target.value } : item
+                        );
+                        setSiteForm({ ...siteForm, modals: { ...siteForm.modals, safetyTips: next } });
+                      }}
+                      className="w-full px-2.5 py-1 bg-white border border-gray-200 rounded text-xs"
+                    />
+                  </div>
+                ))}
+              </div>
+
+              {/* JI Trust Explainer Modal Steps */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-[11px] font-black text-emerald-700 uppercase">
+                    JI Trust Modal Steps ({siteForm.modals.trustSteps.length}/6)
+                  </label>
+                  <button
+                    type="button"
+                    disabled={siteForm.modals.trustSteps.length >= 6}
+                    onClick={() =>
+                      setSiteForm({
+                        ...siteForm,
+                        modals: {
+                          ...siteForm.modals,
+                          trustSteps: [
+                            ...siteForm.modals.trustSteps,
+                            { title: "", body: "" },
+                          ],
+                        },
+                      })
+                    }
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold disabled:opacity-40 cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" /> Add Step
+                  </button>
+                </div>
+
+                <input
+                  type="text"
+                  value={siteForm.modals.trustTitle}
+                  onChange={(e) =>
+                    setSiteForm({ ...siteForm, modals: { ...siteForm.modals, trustTitle: e.target.value } })
+                  }
+                  placeholder="JI Trust modal heading"
+                  className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-xs font-bold"
+                />
+
+                {siteForm.modals.trustSteps.map((st, idx) => (
+                  <div key={idx} className="p-2.5 bg-gray-50 rounded-xl border border-gray-100 space-y-1.5">
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={st.title}
+                        placeholder={`Step #${idx + 1} heading`}
+                        onChange={(e) => {
+                          const next = siteForm.modals.trustSteps.map((item, i) =>
+                            i === idx ? { ...item, title: e.target.value } : item
+                          );
+                          setSiteForm({ ...siteForm, modals: { ...siteForm.modals, trustSteps: next } });
+                        }}
+                        className="flex-1 px-2.5 py-1 bg-white border border-gray-200 rounded text-xs font-bold"
+                      />
+                      <button
+                        type="button"
+                        disabled={siteForm.modals.trustSteps.length <= 1}
+                        onClick={() => {
+                          const next = siteForm.modals.trustSteps.filter((_, i) => i !== idx);
+                          setSiteForm({ ...siteForm, modals: { ...siteForm.modals, trustSteps: next } });
+                        }}
+                        title="Remove step"
+                        className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded disabled:opacity-30 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={st.body}
+                      placeholder="Explain this step..."
+                      onChange={(e) => {
+                        const next = siteForm.modals.trustSteps.map((item, i) =>
+                          i === idx ? { ...item, body: e.target.value } : item
+                        );
+                        setSiteForm({ ...siteForm, modals: { ...siteForm.modals, trustSteps: next } });
+                      }}
+                      className="w-full px-2.5 py-1 bg-white border border-gray-200 rounded text-xs"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
           <div className="flex justify-end">
             <button
               type="button"
@@ -1484,93 +1663,23 @@ export default function SiteCmsPanel({
             </div>
           </div>
 
-          {/* JI Trust & Safety Tips Modals */}
-          <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-sm space-y-4">
-            <h3 className="font-black text-gray-900 text-sm">JI Trust Explainer &amp; Buyer Safety Modals</h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-2.5">
-                <label className="block text-[11px] font-black text-emerald-700 uppercase">
-                  JI Trust Modal Steps
-                </label>
-                <input
-                  type="text"
-                  value={siteForm.modals.trustTitle}
-                  onChange={(e) =>
-                    setSiteForm({ ...siteForm, modals: { ...siteForm.modals, trustTitle: e.target.value } })
-                  }
-                  className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-xs font-bold"
-                />
-                {siteForm.modals.trustSteps.map((st, idx) => (
-                  <div key={idx} className="p-2.5 bg-gray-50 rounded-xl space-y-1.5">
-                    <input
-                      type="text"
-                      value={st.title}
-                      onChange={(e) => {
-                        const next = siteForm.modals.trustSteps.map((item, i) =>
-                          i === idx ? { ...item, title: e.target.value } : item
-                        );
-                        setSiteForm({ ...siteForm, modals: { ...siteForm.modals, trustSteps: next } });
-                      }}
-                      className="w-full px-2.5 py-1 bg-white border border-gray-200 rounded text-xs font-bold"
-                    />
-                    <textarea
-                      rows={2}
-                      value={st.body}
-                      onChange={(e) => {
-                        const next = siteForm.modals.trustSteps.map((item, i) =>
-                          i === idx ? { ...item, body: e.target.value } : item
-                        );
-                        setSiteForm({ ...siteForm, modals: { ...siteForm.modals, trustSteps: next } });
-                      }}
-                      className="w-full px-2.5 py-1 bg-white border border-gray-200 rounded text-xs"
-                    />
-                  </div>
-                ))}
-              </div>
-
-              <div className="space-y-2.5">
-                <label className="block text-[11px] font-black text-gray-700 uppercase">
-                  Buyer Safety Tips Modal
-                </label>
-                <input
-                  type="text"
-                  value={siteForm.modals.safetyTitle}
-                  onChange={(e) =>
-                    setSiteForm({
-                      ...siteForm,
-                      modals: { ...siteForm.modals, safetyTitle: e.target.value },
-                    })
-                  }
-                  className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-xs font-bold"
-                />
-                {siteForm.modals.safetyTips.map((tip, idx) => (
-                  <div key={idx} className="p-2.5 bg-gray-50 rounded-xl space-y-1.5">
-                    <input
-                      type="text"
-                      value={tip.title}
-                      onChange={(e) => {
-                        const next = siteForm.modals.safetyTips.map((item, i) =>
-                          i === idx ? { ...item, title: e.target.value } : item
-                        );
-                        setSiteForm({ ...siteForm, modals: { ...siteForm.modals, safetyTips: next } });
-                      }}
-                      className="w-full px-2.5 py-1 bg-white border border-gray-200 rounded text-xs font-bold"
-                    />
-                    <textarea
-                      rows={2}
-                      value={tip.body}
-                      onChange={(e) => {
-                        const next = siteForm.modals.safetyTips.map((item, i) =>
-                          i === idx ? { ...item, body: e.target.value } : item
-                        );
-                        setSiteForm({ ...siteForm, modals: { ...siteForm.modals, safetyTips: next } });
-                      }}
-                      className="w-full px-2.5 py-1 bg-white border border-gray-200 rounded text-xs"
-                    />
-                  </div>
-                ))}
-              </div>
+          {/* Quick pointer to Safety Tips & Modals now located in Home & Hero */}
+          <div className="bg-amber-50/70 p-4 rounded-2xl border border-amber-200/80 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-black text-amber-900">
+                Looking for Buyer Safety Tips or JI Trust Modal copy?
+              </p>
+              <p className="text-[11px] text-amber-800/80 mt-0.5">
+                They are now right inside the Home &amp; Hero tab and sync to both the Hero modal and all Ad Detail pages.
+              </p>
             </div>
+            <button
+              type="button"
+              onClick={() => setSubTab("home")}
+              className="px-3.5 py-1.5 bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-xl text-xs font-bold cursor-pointer transition"
+            >
+              Open Safety Tips Editor →
+            </button>
           </div>
 
           <div className="flex justify-end">

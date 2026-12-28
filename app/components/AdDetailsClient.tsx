@@ -29,6 +29,7 @@ import {
   PlusCircle,
 } from 'lucide-react';
 import ProductCard from './ProductCard';
+import { useSiteCms } from './SiteCmsProvider';
 
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
 
@@ -66,6 +67,7 @@ export default function AdDetailsClient({
   similarAds: any[];
 }) {
   const router = useRouter();
+  const { cms } = useSiteCms();
   const resumedActionRef = useRef(false);
   const reviewTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -1418,16 +1420,26 @@ export default function AdDetailsClient({
             </div>
           </div>
 
-          {/* CARD 5: Clean Safety Tips */}
+          {/* CARD 5: Clean Safety Tips (CMS-driven, editable by Super Admin) */}
           <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-xs space-y-2">
             <h3 className="text-xs font-black text-gray-900 flex items-center gap-1.5">
-              <ShieldAlert className="w-4 h-4 text-amber-500" /> Safety tips
+              <ShieldAlert className="w-4 h-4 text-amber-500 shrink-0" />{' '}
+              {cms.modals.safetyTitle || 'Safety tips'}
             </h3>
             <ul className="text-[11px] text-gray-600 space-y-1.5 list-disc pl-4 marker:text-gray-400">
-              <li>Avoid sending money upfront before inspecting your item.</li>
-              <li>Meet the seller at a safe, open public location.</li>
-              <li>Inspect the item thoroughly to confirm it matches the ad.</li>
-              <li>Use JI Trust Escrow when buying from verified sellers.</li>
+              {(cms.modals.safetyTips && cms.modals.safetyTips.length > 0
+                ? cms.modals.safetyTips
+                : [
+                    { title: 'Inspect before paying:', body: 'Avoid sending money upfront before inspecting your item.' },
+                    { title: 'Meet in a public place:', body: 'Meet the seller at a safe, open public location.' },
+                    { title: 'Use JI Trust Escrow:', body: 'Buy safely from verified sellers with 72-hour protection.' },
+                  ]
+              ).map((tip, idx) => (
+                <li key={idx} className="leading-relaxed">
+                  {tip.title && <strong className="text-gray-800">{tip.title} </strong>}
+                  <span>{tip.body}</span>
+                </li>
+              ))}
             </ul>
           </div>
 
