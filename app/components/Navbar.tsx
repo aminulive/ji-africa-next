@@ -26,6 +26,9 @@ import { recordSearchBehavior, saveUserLocation } from '../utils/activity';
 import { getCategoryVisualMeta } from '../lib/categoryThumbs';
 import { API_URL } from '../lib/api';
 
+let lastRemoteWishlistSync = 0;
+let lastRemoteWishlistToken = "";
+
 const LocationModal = dynamic(() => import('./LocationModal'), { ssr: false });
 
 function NavbarContent() {
@@ -123,6 +126,14 @@ function NavbarContent() {
 
     const token = localStorage.getItem("ji_token");
     if (!token || !fetchRemote) return;
+    if (
+      lastRemoteWishlistToken === token &&
+      Date.now() - lastRemoteWishlistSync < 60_000
+    ) {
+      return;
+    }
+    lastRemoteWishlistToken = token;
+    lastRemoteWishlistSync = Date.now();
     try {
       const res = await fetch(`${API_URL}/users/wishlist`, {
         headers: { Authorization: `Bearer ${token}` },

@@ -147,14 +147,36 @@ function ensureUrl(url: string) {
   return url.startsWith("http://") || url.startsWith("https://") ? url : `https://${url}`;
 }
 
-function ShopContent() {
-  const params = useParams();
-  const sellerIdentifier = decodeURIComponent(String(params?.id || ""));
+export interface InitialShopPayload {
+  user?: ShopProfileUser | null;
+  ads?: ShopAdRecord[];
+  reviews?: ShopReviewRecord[];
+}
 
-  const [loading, setLoading] = useState(true);
-  const [shopUser, setShopUser] = useState<ShopProfileUser | null>(null);
-  const [ads, setAds] = useState<ShopAdRecord[]>([]);
-  const [reviews, setReviews] = useState<ShopReviewRecord[]>([]);
+interface ShopClientProps {
+  initialShopData?: InitialShopPayload | null;
+  initialIdentifier?: string;
+}
+
+function ShopContent({ initialShopData, initialIdentifier }: ShopClientProps) {
+  const params = useParams();
+  const sellerIdentifier = decodeURIComponent(String(params?.id || initialIdentifier || ""));
+  const hasMatchingInitial = Boolean(
+    initialShopData?.user &&
+      (!initialIdentifier || initialIdentifier === sellerIdentifier)
+  );
+
+  const [loading, setLoading] = useState(!hasMatchingInitial);
+  const [shopUser, setShopUser] = useState<ShopProfileUser | null>(
+    hasMatchingInitial ? initialShopData?.user || null : null
+  );
+  const [ads, setAds] = useState<ShopAdRecord[]>(
+    hasMatchingInitial && Array.isArray(initialShopData?.ads) ? initialShopData.ads : []
+  );
+  const [reviews, setReviews] = useState<ShopReviewRecord[]>(
+    hasMatchingInitial && Array.isArray(initialShopData?.reviews) ? initialShopData.reviews : []
+  );
+  const hydratedIdRef = useRef<string | null>(hasMatchingInitial ? sellerIdentifier : null);
   const [currentUser, setCurrentUser] = useState<CurrentSessionUser | null>(null);
   const [wishlistIds, setWishlistIds] = useState<string[]>([]);
 
@@ -217,7 +239,12 @@ function ShopContent() {
 
   useEffect(() => {
     if (!sellerIdentifier) return;
+    if (hydratedIdRef.current === sellerIdentifier) {
+      hydratedIdRef.current = null;
+      return;
+    }
     let cancelled = false;
+    setLoading(true);
 
     async function fetchShop() {
       try {
@@ -1612,7 +1639,10 @@ function ShopContent() {
   );
 }
 
-export default function ShopClient() {
+export default function ShopClient({
+  initialShopData,
+  initialIdentifier,
+}: ShopClientProps = {}) {
   return (
     <Suspense
       fallback={
@@ -1621,7 +1651,10 @@ export default function ShopClient() {
         </div>
       }
     >
-      <ShopContent />
+      <ShopContent
+        initialShopData={initialShopData}
+        initialIdentifier={initialIdentifier}
+      />
     </Suspense>
   );
 }

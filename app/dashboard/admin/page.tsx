@@ -8,12 +8,14 @@ import AuditLogPanel from '../../components/admin/AuditLogPanel';
 import MediaLibraryPanel from '../../components/admin/MediaLibraryPanel';
 import MediaLibraryModal from '../../components/admin/MediaLibraryModal';
 import FeaturedAdsPanel from '../../components/admin/FeaturedAdsPanel';
+import DisputeChatInspectorModal, { DisputeChatTarget } from '../../components/admin/DisputeChatInspectorModal';
 import { AdminAccessInfo, canPerm, getRoleBadgeMeta } from '../../lib/adminRbac';
 import { getAdPath } from '../../lib/adUrl';
 import {
   useState,
   useEffect,
   useCallback,
+  useMemo,
   useRef,
 } from 'react';
 import { useRouter } from 'next/navigation';
@@ -143,6 +145,10 @@ export default function AdminDashboardPage() {
   const [adminReviews, setAdminReviews] = useState<any[]>([]);
   const [feedbackSummary, setFeedbackSummary] = useState({ total: 0, newCount: 0 });
   const [loading, setLoading] = useState(true);
+  const [tabLoading, setTabLoading] = useState(false);
+  const [usersSearching, setUsersSearching] = useState(false);
+  const [inspectChatTarget, setInspectChatTarget] = useState<DisputeChatTarget | null>(null);
+  const [trustRefInput, setTrustRefInput] = useState('');
   const [toast, setToast] = useState('');
 
   // Stats
@@ -176,7 +182,7 @@ export default function AdminDashboardPage() {
   const [adFilter, setAdFilter] = useState<'all' | 'Flagged' | 'Available' | 'Rejected'>('all');
   const [pendingTrustAction, setPendingTrustAction] = useState<{
     order: any;
-    action: 'release_to_seller' | 'refund_buyer' | 'mark_paid_out';
+    action: 'release_to_seller' | 'refund_buyer' | 'mark_paid_out' | 'mark_refund_sent';
   } | null>(null);
   const [resolvingTrustModal, setResolvingTrustModal] = useState(false);
 
@@ -242,14 +248,195 @@ export default function AdminDashboardPage() {
     campaignSegmentRef.current = campaignSegment;
   }, [campaignSegment]);
 
+  const accessRef = useRef<AdminAccessInfo | null>(null);
+  const tabCacheTimeRef = useRef<Record<string, number>>({});
+  const activeTabRef = useRef(activeTab);
+  const adFilterRef = useRef(adFilter);
+  const usersAbortRef = useRef<AbortController | null>(null);
+  const initialBootDoneRef = useRef(false);
+  const keywordsLoadedRef = useRef(false);
+
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
+
+  useEffect(() => {
+    adFilterRef.current = adFilter;
+  }, [adFilter]);
+
   useEffect(() => {
     const t = setTimeout(() => {
       setDebouncedUserSearch(userSearch);
-    }, 350);
+    }, 220);
     return () => clearTimeout(t);
   }, [userSearch]);
 
-  const loadAdminData = useCallback(async (targetTab?: string) => {
+  const refreshStats = useCallback(
+    async (fresh = false) => {
+      try {
+        const res = await fetch(`${API_URL}/admin/stats${fresh ? '?fresh=1' : ''}`, {
+          headers: getAuthHeaders(),
+        });
+        if (res.ok) setStats(await res.json());
+      } catch {}
+    },
+    [getAuthHeaders]
+  );
+
+  const fetchTabData = useCallback(
+    async (
+      tabToFetch: string,
+      opts: { force?: boolean; access?: AdminAccessInfo | null; statusFilter?: string; search?: string; kyc?: string } = {}
+    ) => {
+      const currentAccess = opts.access !== undefined ? opts.access : accessRef.current;
+      const can = (perm: string) => (!currentAccess ? true : canPerm(currentAccess, perm));
+      const headers = getAuthHeaders();
+
+      // Self-managed tabs fetch inside their own component
+      if (['featured', 'cms', 'media', 'branding', 'audit'].includes(tabToFetch)) {
+        return;
+      }
+
+      const cacheKey =
+        tabToFetch === 'moderation'
+          ? `moderation:${opts.statusFilter || adFilterRef.current}`
+          : tabToFetch;
+      const lastFetched = tabCacheTimeRef.current[cacheKey] || 0;
+      const isFreshEnough = Date.now() - lastFetched < 30_000;
+
+      if (!opts.force && isFreshEnough) {
+        return;
+      }
+
+      const showInlineSpinner = lastFetched === 0;
+      if (showInlineSpinner) setTabLoading(true);
+
+      try {
+        const freshQ = opts.force ? 'fresh=1' : '';
+        if (tabToFetch === 'moderation' && can('ads.moderate')) {
+          const st = opts.statusFilter || adFilterRef.current;
+          const [adsRes, chatRepRes, kwRes] = await Promise.all([
+            fetch(`${API_URL}/admin/ads?status=${encodeURIComponent(st)}`, { headers }),
+            fetch(`${API_URL}/chat/admin/reports`, { headers }),
+            can('keywords.manage') && !keywordsLoadedRef.current
+              ? fetch(`${API_URL}/admin/moderation/keywords`, { headers }).catch(() => null)
+              : Promise.resolve(null),
+          ]);
+          if (adsRes.ok) {
+            const d = await adsRes.json();
+            setAds(d.ads || []);
+            setReports(d.reports || []);
+          }
+          if (chatRepRes.ok) {
+            const cr = await chatRepRes.json();
+            setChatReports(cr.reports || []);
+          }
+          if (kwRes && kwRes.ok) {
+            const kwData = await kwRes.json().catch(() => ({}));
+            if (Array.isArray(kwData.keywords)) {
+              keywordsLoadedRef.current = true;
+              setModerationKeywordsText(kwData.keywords.join(', '));
+            }
+          }
+        } else if (tabToFetch === 'users' && can('users.view')) {
+          const qs = new URLSearchParams();
+          if (opts.search) qs.set('search', opts.search);
+          if (opts.kyc && opts.kyc !== 'all') qs.set('filter', opts.kyc);
+          if (opts.force) qs.set('fresh', '1');
+          const qStr = qs.toString();
+          const usersRes = await fetch(`${API_URL}/admin/users${qStr ? `?${qStr}` : ''}`, { headers });
+          if (usersRes.ok) setUsers(await usersRes.json());
+        } else if (tabToFetch === 'categories' && can('categories.view')) {
+          const catsRes = await fetch(`${API_URL}/admin/categories${freshQ ? `?${freshQ}` : ''}`, { headers });
+          if (catsRes.ok) setCategories(await catsRes.json());
+        } else if (tabToFetch === 'blog' && can('blog.view')) {
+          const blogRes = await fetch(`${API_URL}/admin/blog`, { headers });
+          if (blogRes.ok) setPosts(await blogRes.json());
+        } else if (tabToFetch === 'messages' && can('messages.view')) {
+          const msgRes = await fetch(`${API_URL}/admin/messages`, { headers });
+          if (msgRes.ok) setMessages(await msgRes.json());
+        } else if (tabToFetch === 'reviews' && can('reviews.moderate')) {
+          const revRes = await fetch(`${API_URL}/admin/reviews`, { headers });
+          if (revRes.ok) setAdminReviews(await revRes.json());
+        } else if (tabToFetch === 'trust' && can('trust.view')) {
+          const trustRes = await fetch(`${API_URL}/admin/trust`, { headers });
+          if (trustRes.ok) {
+            const tJson = await trustRes.json();
+            setTrustOrders(tJson.orders || []);
+            setTrustSellers(tJson.enrolledSellers || []);
+          }
+        } else if (tabToFetch === 'requests' && can('requests.view')) {
+          const reqRes = await fetch(`${API_URL}/buyer-requests/admin/all`, { headers });
+          if (reqRes.ok) {
+            const rJson = await reqRes.json();
+            setAdminBuyerRequests(rJson.requests || []);
+          }
+        } else if (tabToFetch === 'intelligence' && can('intelligence.view')) {
+          const intelRes = await fetch(`${API_URL}/admin/intelligence${freshQ ? `?${freshQ}` : ''}`, { headers });
+          if (intelRes.ok) {
+            const intelJson = await intelRes.json();
+            setMarketIntel(intelJson || {});
+          }
+        } else if (tabToFetch === 'chat-quotes' && can('chat.quotes_audit')) {
+          const chatQuotesRes = await fetch(`${API_URL}/chat/admin/quotes`, { headers });
+          if (chatQuotesRes.ok) {
+            const cqJson = await chatQuotesRes.json();
+            setAdminChatQuotes(cqJson.quotes || []);
+          }
+        } else if (tabToFetch === 'feedback' && can('feedback.view')) {
+          const feedbackRes = await fetch(`${API_URL}/feedback/admin`, { headers }).catch(() => null);
+          if (feedbackRes?.ok) {
+            const fbJson = await feedbackRes.json().catch(() => ({}));
+            const s = fbJson.summary || {};
+            setFeedbackSummary({
+              total: Number(s.total || 0),
+              newCount: Number(s.newCount || 0),
+            });
+          }
+        } else if (tabToFetch === 'newsletter' && can('newsletter.view')) {
+          const newsRes = await fetch(`${API_URL}/newsletter/admin/overview`, { headers });
+          if (newsRes.ok) {
+            const nJson = await newsRes.json();
+            const subs = nJson.subscribers || [];
+            const deals = nJson.hotDeals || [];
+            setNewsletterData({
+              stats: nJson.stats || { totalActive: 0, fromSignup: 0, fromFooter: 0, verifiedSellers: 0 },
+              subscribers: subs,
+              campaigns: nJson.campaigns || [],
+              hotDeals: deals,
+              availableAds: nJson.availableAds || deals,
+            });
+            setSelectedCampaignDeals((prev) => (prev.length > 0 ? prev : deals));
+            setEditableRecipients(computeSegmentEmails(subs, campaignSegmentRef.current));
+          }
+        }
+        tabCacheTimeRef.current[cacheKey] = Date.now();
+      } catch (err) {
+        console.error('Admin tab load error:', err);
+      } finally {
+        if (showInlineSpinner) setTabLoading(false);
+      }
+    },
+    [computeSegmentEmails, getAuthHeaders]
+  );
+
+  // Mutation helper: refreshes ONLY the active (or specified) tab + stats in parallel (never /admin/me!)
+  const loadAdminData = useCallback(
+    async (targetTab?: string) => {
+      const tab = targetTab || activeTabRef.current;
+      await Promise.all([
+        fetchTabData(tab, { force: true }),
+        refreshStats(true),
+      ]);
+    },
+    [fetchTabData, refreshStats]
+  );
+
+  // One-time initial boot: verify admin session + fetch stats + fetch initial tab IN PARALLEL
+  useEffect(() => {
+    if (initialBootDoneRef.current) return;
+    initialBootDoneRef.current = true;
+
     const token = localStorage.getItem('ji_token');
     const rawUser = localStorage.getItem('ji_user');
     if (!token || !rawUser) {
@@ -268,146 +455,142 @@ export default function AdminDashboardPage() {
       return;
     }
 
-    try {
-      const headers = getAuthHeaders();
-
-      // 1. Always verify live DB-backed tier & permissions + overview stats
-      const [meRes, statsRes] = await Promise.all([
-        fetch(`${API_URL}/admin/me`, { headers }),
-        fetch(`${API_URL}/admin/stats`, { headers }),
-      ]);
-
-      if (meRes.status === 401 || meRes.status === 403) {
-        router.push('/dashboard/seller');
-        return;
-      }
-
-      let currentAccess: AdminAccessInfo | null = null;
-      if (meRes.ok) {
-        currentAccess = (await meRes.json()) as AdminAccessInfo;
-        setAdminAccess(currentAccess);
-      }
-      if (statsRes.ok) setStats(await statsRes.json());
-
-      const tabToFetch = targetTab || activeTab;
-      const can = (perm: string) => canPerm(currentAccess, perm);
-
-      // 2. Lazy per-tab loading — only fetch data needed for the active tab (cuts initial load from 13 calls -> 3)
-      if (tabToFetch === 'moderation' && can('ads.moderate')) {
-        const [adsRes, chatRepRes, kwRes] = await Promise.all([
-          fetch(`${API_URL}/admin/ads?status=${adFilter}`, { headers }),
-          fetch(`${API_URL}/chat/admin/reports`, { headers }),
-          can('keywords.manage')
-            ? fetch(`${API_URL}/admin/moderation/keywords`, { headers }).catch(() => null)
-            : Promise.resolve(null),
-        ]);
-        if (adsRes.ok) {
-          const d = await adsRes.json();
-          setAds(d.ads || []);
-          setReports(d.reports || []);
-        }
-        if (chatRepRes.ok) {
-          const cr = await chatRepRes.json();
-          setChatReports(cr.reports || []);
-        }
-        if (kwRes && kwRes.ok) {
-          const kwData = await kwRes.json().catch(() => ({}));
-          if (Array.isArray(kwData.keywords)) {
-            setModerationKeywordsText(kwData.keywords.join(', '));
-          }
-        }
-      } else if (tabToFetch === 'users' && can('users.view')) {
-        const usersRes = await fetch(`${API_URL}/admin/users?search=${encodeURIComponent(debouncedUserSearch)}`, { headers });
-        if (usersRes.ok) setUsers(await usersRes.json());
-      } else if (tabToFetch === 'categories' && can('categories.view')) {
-        const catsRes = await fetch(`${API_URL}/admin/categories`, { headers });
-        if (catsRes.ok) setCategories(await catsRes.json());
-      } else if (tabToFetch === 'blog' && can('blog.view')) {
-        const blogRes = await fetch(`${API_URL}/admin/blog`, { headers });
-        if (blogRes.ok) setPosts(await blogRes.json());
-      } else if (tabToFetch === 'messages' && can('messages.view')) {
-        const msgRes = await fetch(`${API_URL}/admin/messages`, { headers });
-        if (msgRes.ok) setMessages(await msgRes.json());
-      } else if (tabToFetch === 'reviews' && can('reviews.moderate')) {
-        const revRes = await fetch(`${API_URL}/admin/reviews`, { headers });
-        if (revRes.ok) setAdminReviews(await revRes.json());
-      } else if (tabToFetch === 'trust' && can('trust.view')) {
-        const trustRes = await fetch(`${API_URL}/admin/trust`, { headers });
-        if (trustRes.ok) {
-          const tJson = await trustRes.json();
-          setTrustOrders(tJson.orders || []);
-          setTrustSellers(tJson.enrolledSellers || []);
-        }
-      } else if (tabToFetch === 'requests' && can('requests.view')) {
-        const reqRes = await fetch(`${API_URL}/buyer-requests/admin/all`, { headers });
-        if (reqRes.ok) {
-          const rJson = await reqRes.json();
-          setAdminBuyerRequests(rJson.requests || []);
-        }
-      } else if (tabToFetch === 'intelligence' && can('intelligence.view')) {
-        const intelRes = await fetch(`${API_URL}/admin/intelligence`, { headers });
-        if (intelRes.ok) {
-          const intelJson = await intelRes.json();
-          setMarketIntel(intelJson || {});
-        }
-      } else if (tabToFetch === 'chat-quotes' && can('chat.quotes_audit')) {
-        const chatQuotesRes = await fetch(`${API_URL}/chat/admin/quotes`, { headers });
-        if (chatQuotesRes.ok) {
-          const cqJson = await chatQuotesRes.json();
-          setAdminChatQuotes(cqJson.quotes || []);
-        }
-      } else if (tabToFetch === 'feedback' && can('feedback.view')) {
-        const feedbackRes = await fetch(`${API_URL}/feedback/admin`, { headers }).catch(() => null);
-        if (feedbackRes?.ok) {
-          const fbJson = await feedbackRes.json().catch(() => ({}));
-          const s = fbJson.summary || {};
-          setFeedbackSummary({
-            total: Number(s.total || 0),
-            newCount: Number(s.newCount || 0),
-          });
-        }
-      } else if (tabToFetch === 'newsletter' && can('newsletter.view')) {
-        const newsRes = await fetch(`${API_URL}/newsletter/admin/overview`, { headers });
-        if (newsRes.ok) {
-          const nJson = await newsRes.json();
-          const subs = nJson.subscribers || [];
-          const deals = nJson.hotDeals || [];
-          setNewsletterData({
-            stats: nJson.stats || { totalActive: 0, fromSignup: 0, fromFooter: 0, verifiedSellers: 0 },
-            subscribers: subs,
-            campaigns: nJson.campaigns || [],
-            hotDeals: deals,
-            availableAds: nJson.availableAds || deals,
-          });
-          setSelectedCampaignDeals((prev) => (prev.length > 0 ? prev : deals));
-          setEditableRecipients(computeSegmentEmails(subs, campaignSegmentRef.current));
-        }
-      }
-    } catch (err) {
-      console.error('Admin load error:', err);
-    } finally {
-      setLoading(false);
-    }
-  }, [router, activeTab, adFilter, debouncedUserSearch, computeSegmentEmails, getAuthHeaders]);
-
-  useEffect(() => {
+    let initialTab: typeof activeTab = 'moderation';
+    let openNewBlog = false;
     if (typeof window !== 'undefined') {
       const sp = new URLSearchParams(window.location.search);
       const tabParam = sp.get('tab');
       if (tabParam === 'reports') {
-        setActiveTab('moderation');
+        initialTab = 'moderation';
       } else if (
         tabParam &&
         ['moderation', 'featured', 'cms', 'media', 'users', 'trust', 'chat-quotes', 'intelligence', 'reviews', 'categories', 'blog', 'messages', 'requests', 'newsletter', 'branding', 'feedback', 'audit'].includes(tabParam)
       ) {
-        setActiveTab(tabParam as any);
+        initialTab = tabParam as typeof activeTab;
       }
       if (sp.get('new') === '1') {
-        setActiveTab('blog');
-        setShowBlogEditor(true);
+        initialTab = 'blog';
+        openNewBlog = true;
       }
     }
-  }, []);
+
+    activeTabRef.current = initialTab;
+    const headers = getAuthHeaders();
+    (async () => {
+      try {
+        // Fire /admin/me, /admin/stats, AND initial tab data in ONE parallel roundtrip!
+        const [meRes, statsRes] = await Promise.all([
+          fetch(`${API_URL}/admin/me`, { headers }),
+          fetch(`${API_URL}/admin/stats`, { headers }),
+          fetchTabData(initialTab, { force: true }),
+        ]);
+
+        if (meRes.status === 401 || meRes.status === 403) {
+          router.push('/dashboard/seller');
+          return;
+        }
+        if (meRes.ok) {
+          const accessJson = (await meRes.json()) as AdminAccessInfo;
+          accessRef.current = accessJson;
+          setAdminAccess(accessJson);
+        }
+        if (statsRes.ok) {
+          setStats(await statsRes.json());
+        }
+        if (initialTab !== 'moderation') {
+          setActiveTab(initialTab);
+        }
+        if (openNewBlog) {
+          setShowBlogEditor(true);
+        }
+      } catch (err) {
+        console.error('Admin boot error:', err);
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, [router, getAuthHeaders, fetchTabData]);
+
+  // Fast tab switching: ONLY fetches the newly selected tab if not cached (0 extra /me or /stats calls!)
+  useEffect(() => {
+    if (loading) return;
+    void fetchTabData(activeTab);
+  }, [activeTab, loading, fetchTabData]);
+
+  // Ad moderation filter switch: ONLY refreshes ads list
+  useEffect(() => {
+    if (loading || activeTab !== 'moderation') return;
+    void fetchTabData('moderation', { statusFilter: adFilter });
+  }, [adFilter, activeTab, loading, fetchTabData]);
+
+  // Lightweight background server search for Users & KYC (never blocks typing or re-fetches /me or /stats!)
+  useEffect(() => {
+    if (loading || activeTab !== 'users') return;
+    const trimmed = debouncedUserSearch.trim();
+    const isDefaultUnfiltered = !trimmed && kycFilter === 'all';
+    if (isDefaultUnfiltered && users.length > 0 && (tabCacheTimeRef.current.users || 0) > 0) {
+      return;
+    }
+
+    if (usersAbortRef.current) {
+      usersAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    usersAbortRef.current = controller;
+    setUsersSearching(true);
+
+    const qs = new URLSearchParams();
+    if (trimmed) qs.set('search', trimmed);
+    if (kycFilter !== 'all') qs.set('filter', kycFilter);
+    const qStr = qs.toString();
+
+    fetch(`${API_URL}/admin/users${qStr ? `?${qStr}` : ''}`, {
+      headers: getAuthHeaders(),
+      signal: controller.signal,
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (Array.isArray(data)) {
+          setUsers(data);
+          if (isDefaultUnfiltered) {
+            tabCacheTimeRef.current.users = Date.now();
+          }
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (usersAbortRef.current === controller) {
+          setUsersSearching(false);
+        }
+      });
+
+    return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedUserSearch, kycFilter, activeTab, loading]);
+
+  // Instant 0ms client-side filtering of loaded users as the admin types
+  const filteredUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    return users.filter((u) => {
+      if (kycFilter === 'pending' && u.kyc_status !== 'pending') return false;
+      if (kycFilter === 'verified' && !u.is_verified) return false;
+      if (
+        kycFilter === 'staff' &&
+        !['super_admin', 'admin', 'moderator', 'country_manager'].includes(u.role)
+      ) {
+        return false;
+      }
+      if (kycFilter === 'suspended' && !u.is_suspended) return false;
+      if (!q) return true;
+      return (
+        String(u.full_name || '').toLowerCase().includes(q) ||
+        String(u.email || '').toLowerCase().includes(q) ||
+        String(u.shop_name || '').toLowerCase().includes(q) ||
+        String(u.username || '').toLowerCase().includes(q) ||
+        String(u.phone || '').toLowerCase().includes(q)
+      );
+    });
+  }, [users, kycFilter, userSearch]);
 
   const handleSaveModerationKeywords = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -460,10 +643,6 @@ export default function AdminDashboardPage() {
       setRestoringDefaultCats(false);
     }
   };
-
-  useEffect(() => {
-    loadAdminData();
-  }, [loadAdminData]);
 
   // Category Tree Handlers
   const handleCreateMainCategory = async (e: React.FormEvent) => {
@@ -677,19 +856,32 @@ export default function AdminDashboardPage() {
     } catch {}
   };
 
-  const handleResolveTrust = async (orderId: number, action: "release_to_seller" | "mark_paid_out" | "refund_buyer") => {
+  const handleResolveTrust = async (
+    orderId: number,
+    action: "release_to_seller" | "mark_paid_out" | "refund_buyer" | "mark_refund_sent",
+    referenceNote?: string
+  ) => {
     try {
+      const refClean = String(referenceNote || "").trim();
+      const bodyPayload: Record<string, string> = { action };
+      if (action === "mark_paid_out" && refClean) bodyPayload.payout_reference = refClean;
+      if (action === "mark_refund_sent" && refClean) bodyPayload.refund_reference = refClean;
+
       const res = await fetch(`${API_URL}/admin/trust/${orderId}/resolve`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", ...getAuthHeaders() },
-        body: JSON.stringify({ action }),
+        body: JSON.stringify(bodyPayload),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         notify(data.message || "Escrow updated");
-        loadAdminData();
+        loadAdminData('trust');
+      } else {
+        notify(data.error || "Could not update escrow order");
       }
-    } catch {}
+    } catch {
+      notify("Network error updating escrow order");
+    }
   };
 
   const handleRoleChange = async (userId: number, role: string) => {
@@ -1074,13 +1266,23 @@ export default function AdminDashboardPage() {
 
       {/* Grouped Clickable Command Overview (4 Clear Sections, Real Live Counts) */}
       <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-sm space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <p className="text-[11px] font-black uppercase tracking-wider text-gray-500">
             Command Overview — Tap any card to open section
           </p>
-          <span className="text-[11px] font-bold text-gray-400">
-            {adminAccess ? `Tier ${adminAccess.tier} Access` : 'Loading access...'}
-          </span>
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => void loadAdminData(activeTab)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-orange-50 text-gray-600 hover:text-brand-orange text-[11px] font-bold transition cursor-pointer"
+              title="Refresh live counts and current section"
+            >
+              <RotateCcw className={`w-3 h-3 ${tabLoading ? 'animate-spin' : ''}`} /> Refresh
+            </button>
+            <span className="text-[11px] font-bold text-gray-400">
+              {adminAccess ? `Tier ${adminAccess.tier} Access` : 'Loading access...'}
+            </span>
+          </div>
         </div>
 
         {(
@@ -1377,6 +1579,13 @@ export default function AdminDashboardPage() {
 
       <div id="admin-section-panel" className="scroll-mt-4" />
 
+      {tabLoading && (
+        <div className="bg-white border border-orange-200 rounded-2xl px-4 py-3 flex items-center gap-2.5 text-xs font-bold text-gray-700 shadow-2xs">
+          <Loader2 className="w-4 h-4 animate-spin text-brand-orange shrink-0" />
+          <span>Loading section data...</span>
+        </div>
+      )}
+
       {activeTab === 'branding' && (
         <BrandingSettingsPanel
           apiUrl={API_URL}
@@ -1505,7 +1714,26 @@ export default function AdminDashboardPage() {
                         </p>
                         {cr.details && <p className="text-gray-500 italic">&ldquo;{cr.details}&rdquo;</p>}
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {canPerm(adminAccess, 'chat.dispute_inspect') && cr.thread_id && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setInspectChatTarget({
+                                mode: 'thread',
+                                threadId: Number(cr.thread_id),
+                                contextType: 'chat_report',
+                                contextRef: `Chat Safety Report #${cr.id}`,
+                                title: `Chat Safety Report — ${cr.reason}`,
+                                subtitle: `Reported: ${cr.reported_user_shop || cr.reported_user_name || `User #${cr.reported_user_id}`} • Reporter: ${cr.reporter_name || `User #${cr.reporter_id}`}`,
+                                defaultReason: `Investigating Chat Safety Report #${cr.id}: ${cr.reason}`,
+                              })
+                            }
+                            className="px-3 py-1.5 bg-gray-900 hover:bg-brand-orange text-white rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" /> Inspect Chat
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={async () => {
@@ -1726,14 +1954,28 @@ export default function AdminDashboardPage() {
                 ))}
               </div>
               <div className="relative w-full sm:w-64">
-                <Search className="w-4 h-4 text-gray-400 absolute left-3 top-2.5" />
+                {usersSearching ? (
+                  <Loader2 className="w-4 h-4 text-brand-orange animate-spin absolute left-3 top-2.5" />
+                ) : (
+                  <Search className="w-4 h-4 text-gray-400 absolute left-3 top-2.5" />
+                )}
                 <input
                   type="text"
                   value={userSearch}
                   onChange={(e) => setUserSearch(e.target.value)}
-                  placeholder="Search name, email, or shop..."
-                  className="w-full pl-9 pr-3 py-2 border border-gray-200 rounded-lg text-xs outline-none focus:border-brand-orange"
+                  placeholder="Search name, email, phone, shop..."
+                  className="w-full pl-9 pr-7 py-2 border border-gray-200 rounded-lg text-xs outline-none focus:border-brand-orange"
                 />
+                {userSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setUserSearch('')}
+                    aria-label="Clear user search"
+                    className="absolute right-2 top-2 text-gray-400 hover:text-gray-700 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -1751,17 +1993,16 @@ export default function AdminDashboardPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 text-xs">
-                {users
-                  .filter((u) => {
-                    if (kycFilter === "pending") return u.kyc_status === "pending";
-                    if (kycFilter === "verified") return Boolean(u.is_verified);
-                    if (kycFilter === "staff") {
-                      return ["super_admin", "admin", "moderator", "country_manager"].includes(u.role);
-                    }
-                    if (kycFilter === "suspended") return Boolean(u.is_suspended);
-                    return true;
-                  })
-                  .map((u) => {
+                {filteredUsers.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-10 px-4 text-center text-xs text-gray-500">
+                      {usersSearching || tabLoading
+                        ? 'Searching accounts...'
+                        : 'No matching accounts found.'}
+                    </td>
+                  </tr>
+                ) : (
+                  filteredUsers.map((u) => {
                     const docHref = resolveDocUrl(u.kyc_doc_url);
                     const roleMeta = getRoleBadgeMeta(u.role);
                     return (
@@ -1875,7 +2116,8 @@ export default function AdminDashboardPage() {
                         </td>
                       </tr>
                     );
-                  })}
+                  })
+                )}
               </tbody>
             </table>
           </div>
@@ -2009,10 +2251,20 @@ export default function AdminDashboardPage() {
                           ? "bg-red-100 text-red-700"
                           : ord.status === "released" || ord.status === "paid_out"
                           ? "bg-emerald-100 text-emerald-800"
+                          : ord.status === "refunded"
+                          ? "bg-purple-100 text-purple-800"
+                          : ord.status === "refund_sent"
+                          ? "bg-indigo-100 text-indigo-800"
                           : "bg-amber-100 text-amber-800"
                       }`}
                     >
-                      {ord.status}
+                      {ord.status === "paid_out"
+                        ? "Paid Out"
+                        : ord.status === "refund_sent"
+                        ? "Bank Refund Sent"
+                        : ord.status === "refunded"
+                        ? "Refund Approved"
+                        : ord.status}
                     </span>
                   </div>
                   <p className="text-gray-800">
@@ -2030,45 +2282,103 @@ export default function AdminDashboardPage() {
                     </strong>
                   </p>
                   <p className="text-gray-600">
-                    Buyer: <strong>{ord.buyer_name}</strong> ({ord.buyer_phone})
+                    Buyer: <strong>{ord.buyer_name}</strong> ({ord.buyer_phone}
+                    {ord.buyer_email ? ` • ${ord.buyer_email}` : ""})
                   </p>
+                  {ord.payout_reference && (
+                    <p className="text-emerald-700 font-bold">
+                      Payout Ref: <span className="font-mono">{ord.payout_reference}</span>
+                    </p>
+                  )}
+                  {ord.refund_reference && (
+                    <p className="text-indigo-700 font-bold">
+                      Refund Ref: <span className="font-mono">{ord.refund_reference}</span>
+                    </p>
+                  )}
                   {ord.dispute_reason && (
                     <p className="text-red-600 font-bold">Dispute: {ord.dispute_reason}</p>
                   )}
                 </div>
 
                 <div className="flex flex-wrap items-start gap-2 shrink-0">
-                  {ord.status === "disputed" && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setPendingTrustAction({ order: ord, action: "release_to_seller" })
-                        }
-                        className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold cursor-pointer"
-                      >
-                        Release to Seller
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setPendingTrustAction({ order: ord, action: "refund_buyer" })
-                        }
-                        className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold cursor-pointer"
-                      >
-                        Refund Buyer
-                      </button>
-                    </>
-                  )}
-                  {ord.status === "released" && (
+                  {canPerm(adminAccess, "chat.dispute_inspect") && (
                     <button
                       type="button"
                       onClick={() =>
-                        setPendingTrustAction({ order: ord, action: "mark_paid_out" })
+                        setInspectChatTarget({
+                          mode: ord.chat_thread_id ? "thread" : "lookup",
+                          threadId: ord.chat_thread_id ? Number(ord.chat_thread_id) : null,
+                          adId: Number(ord.ad_id || 0),
+                          buyerId: Number(ord.buyer_id || 0),
+                          sellerId: Number(ord.seller_id || 0),
+                          contextType: "escrow_dispute",
+                          contextRef: `Escrow ${ord.reference}`,
+                          title: `Escrow Chat Inspection — ${ord.ad_title || `Order #${ord.id}`}`,
+                          subtitle: `Buyer: ${ord.buyer_name} ↔ Seller: ${ord.seller_shop_name || ord.seller_name}`,
+                          defaultReason: ord.dispute_reason
+                            ? `JI Trust Escrow dispute mediation (${ord.reference}): ${String(ord.dispute_reason).slice(0, 120)}`
+                            : `JI Trust Escrow order review (${ord.reference})`,
+                        })
                       }
+                      className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      View Chat
+                      {ord.chat_thread_id ? (
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" title="In-app chat exists" />
+                      ) : null}
+                    </button>
+                  )}
+
+                  {canPerm(adminAccess, "trust.resolve") &&
+                    ["disputed", "funded", "dispatched"].includes(ord.status) && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTrustRefInput("");
+                            setPendingTrustAction({ order: ord, action: "release_to_seller" });
+                          }}
+                          className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold cursor-pointer"
+                        >
+                          Release to Seller
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTrustRefInput("");
+                            setPendingTrustAction({ order: ord, action: "refund_buyer" });
+                          }}
+                          className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold cursor-pointer"
+                        >
+                          Mark as Refunded
+                        </button>
+                      </>
+                    )}
+
+                  {canPerm(adminAccess, "trust.resolve") && ord.status === "released" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTrustRefInput("");
+                        setPendingTrustAction({ order: ord, action: "mark_paid_out" });
+                      }}
                       className="px-3.5 py-1.5 bg-gray-900 hover:bg-gray-800 text-white rounded-lg text-xs font-bold cursor-pointer"
                     >
                       Mark Bank Payout Sent
+                    </button>
+                  )}
+
+                  {canPerm(adminAccess, "trust.resolve") && ord.status === "refunded" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTrustRefInput("");
+                        setPendingTrustAction({ order: ord, action: "mark_refund_sent" });
+                      }}
+                      className="px-3.5 py-1.5 bg-indigo-700 hover:bg-indigo-800 text-white rounded-lg text-xs font-bold cursor-pointer"
+                    >
+                      Mark Bank Refund Sent
                     </button>
                   )}
                 </div>
@@ -3178,21 +3488,50 @@ export default function AdminDashboardPage() {
                       </div>
                     )}
 
-                    {q.escrow_reference && (
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-1">
-                        <span className="font-bold text-emerald-700">
-                          Linked JI Trust Escrow: {q.escrow_reference} ({q.escrow_status || 'funded'}) • Net Seller Payout: ₦
-                          {Number(q.escrow_seller_payout || 0).toLocaleString('en-NG')}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab('trust')}
-                          className="text-xs font-black text-brand-orange hover:underline"
-                        >
-                          Open in JI Trust Tab &rarr;
-                        </button>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-1">
+                      <div>
+                        {q.escrow_reference ? (
+                          <span className="font-bold text-emerald-700">
+                            Linked JI Trust Escrow: {q.escrow_reference} ({q.escrow_status || 'funded'}) • Net Seller Payout: ₦
+                            {Number(q.escrow_seller_payout || 0).toLocaleString('en-NG')}
+                          </span>
+                        ) : (
+                          <span className="text-[11px] text-gray-400 font-medium">
+                            Thread #{q.thread_id}
+                          </span>
+                        )}
                       </div>
-                    )}
+                      <div className="flex flex-wrap items-center gap-2">
+                        {canPerm(adminAccess, 'chat.dispute_inspect') && q.thread_id && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setInspectChatTarget({
+                                mode: 'thread',
+                                threadId: Number(q.thread_id),
+                                contextType: 'chat_quote',
+                                contextRef: `Quote #${q.id}`,
+                                title: `Quote Audit Chat — ${q.ad_title || `Quote #${q.id}`}`,
+                                subtitle: `Buyer: ${q.buyer_name} ↔ Seller: ${q.seller_shop_name || q.seller_name}`,
+                                defaultReason: `Verifying agreed custom quote & delivery terms for Quote #${q.id}`,
+                              })
+                            }
+                            className="px-2.5 py-1 bg-gray-900 hover:bg-brand-orange text-white rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition"
+                          >
+                            <MessageCircle className="w-3 h-3" /> Inspect Chat
+                          </button>
+                        )}
+                        {q.escrow_reference && (
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('trust')}
+                            className="text-xs font-black text-brand-orange hover:underline cursor-pointer"
+                          >
+                            Open in JI Trust Tab &rarr;
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 ))}
             </div>
@@ -3906,7 +4245,9 @@ export default function AdminDashboardPage() {
               {pendingTrustAction.action === 'release_to_seller'
                 ? 'Confirm Release to Seller?'
                 : pendingTrustAction.action === 'refund_buyer'
-                ? 'Confirm Refund to Buyer?'
+                ? 'Approve & Mark as Refunded?'
+                : pendingTrustAction.action === 'mark_refund_sent'
+                ? 'Confirm Bank Refund Sent to Buyer?'
                 : 'Confirm Bank Payout Disbursed?'}
             </h3>
             <p className="text-xs text-gray-600 leading-relaxed">
@@ -3918,14 +4259,38 @@ export default function AdminDashboardPage() {
               {pendingTrustAction.action === 'release_to_seller'
                 ? `Unlock ₦${Number(pendingTrustAction.order.seller_payout_amount || 0).toLocaleString('en-NG')} for seller payout?`
                 : pendingTrustAction.action === 'refund_buyer'
-                ? `Approve full buyer refund to ${pendingTrustAction.order.buyer_name}?`
+                ? `Approve full buyer refund for ${pendingTrustAction.order.buyer_name} and queue for bank transfer?`
+                : pendingTrustAction.action === 'mark_refund_sent'
+                ? `Confirm that ₦${Number(pendingTrustAction.order.item_amount || 0).toLocaleString('en-NG')} has been refunded to ${pendingTrustAction.order.buyer_name}'s bank account?`
                 : `Mark seller payout for ${pendingTrustAction.order.seller_shop_name || pendingTrustAction.order.seller_name} as disbursed?`}
             </p>
+            {(pendingTrustAction.action === 'mark_paid_out' ||
+              pendingTrustAction.action === 'mark_refund_sent') && (
+              <div>
+                <label className="block text-[11px] font-bold text-gray-600 uppercase mb-1">
+                  Bank Transfer Reference (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={trustRefInput}
+                  onChange={(e) => setTrustRefInput(e.target.value)}
+                  placeholder={
+                    pendingTrustAction.action === 'mark_refund_sent'
+                      ? 'e.g. NIP-REFUND-20261228...'
+                      : 'e.g. NIP-PAYOUT-20261228...'
+                  }
+                  className="w-full px-3 py-2 border border-gray-300 rounded-xl text-xs font-mono outline-none focus:border-brand-orange"
+                />
+              </div>
+            )}
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 disabled={resolvingTrustModal}
-                onClick={() => setPendingTrustAction(null)}
+                onClick={() => {
+                  setPendingTrustAction(null);
+                  setTrustRefInput('');
+                }}
                 className="px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold cursor-pointer"
               >
                 Cancel
@@ -3938,16 +4303,20 @@ export default function AdminDashboardPage() {
                   try {
                     await handleResolveTrust(
                       pendingTrustAction.order.id,
-                      pendingTrustAction.action
+                      pendingTrustAction.action,
+                      trustRefInput
                     );
                   } finally {
                     setResolvingTrustModal(false);
                     setPendingTrustAction(null);
+                    setTrustRefInput('');
                   }
                 }}
                 className={`px-4 py-2 rounded-xl text-white text-xs font-black inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer ${
                   pendingTrustAction.action === 'refund_buyer'
                     ? 'bg-red-600 hover:bg-red-700'
+                    : pendingTrustAction.action === 'mark_refund_sent'
+                    ? 'bg-indigo-700 hover:bg-indigo-800'
                     : pendingTrustAction.action === 'release_to_seller'
                     ? 'bg-emerald-600 hover:bg-emerald-700'
                     : 'bg-gray-900 hover:bg-black'
@@ -3960,6 +4329,14 @@ export default function AdminDashboardPage() {
           </div>
         </div>
       )}
+
+      {/* Audited Read-Only Dispute Chat Inspector Modal (Tier 1 & Tier 2 ONLY) */}
+      <DisputeChatInspectorModal
+        target={inspectChatTarget}
+        apiUrl={API_URL}
+        getAuthHeaders={getAuthHeaders}
+        onClose={() => setInspectChatTarget(null)}
+      />
     </div>
   );
 }

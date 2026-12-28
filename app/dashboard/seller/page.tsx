@@ -150,6 +150,76 @@ function SellerDashboardContent() {
     Authorization: `Bearer ${localStorage.getItem('ji_token') || ''}`,
   });
 
+  const refreshCoreListings = useCallback(async () => {
+    try {
+      const [res, collabRes] = await Promise.all([
+        fetch(`${API_URL}/dashboard/seller`, { headers: getAuthHeaders(), cache: 'no-store' }),
+        fetch(`${API_URL}/dashboard/featured-collab/my`, { headers: getAuthHeaders() }),
+      ]);
+      if (res.ok) {
+        const data = await res.json();
+        setAds(data.ads || []);
+        setCallbacks(data.callbacks || []);
+      }
+      if (collabRes?.ok) {
+        const cData = await collabRes.json();
+        setCollabRequests(cData.requests || []);
+        setFeaturedAdIds((cData.featuredAdIds || []).map(Number));
+      }
+    } catch (err) {
+      console.error('Seller core load error:', err);
+    }
+  }, []);
+
+  const refreshTrustOrders = useCallback(async () => {
+    try {
+      const trustRes = await fetch(`${API_URL}/payments/trust/orders`, { headers: getAuthHeaders() });
+      if (trustRes?.ok) {
+        const tData = await trustRes.json();
+        setTrustOrders(tData.orders || []);
+      }
+    } catch {}
+  }, []);
+
+  const refreshOffers = useCallback(async () => {
+    try {
+      const offersRes = await fetch(`${API_URL}/dashboard/offers`, { headers: getAuthHeaders() });
+      if (offersRes?.ok) {
+        const oData = await offersRes.json();
+        setOffers(oData.offers || []);
+      }
+    } catch {}
+  }, []);
+
+  const refreshRequests = useCallback(async () => {
+    try {
+      const [leadsRes, myReqRes] = await Promise.all([
+        fetch(`${API_URL}/buyer-requests/feed`, { headers: getAuthHeaders() }),
+        fetch(`${API_URL}/buyer-requests/mine`, { headers: getAuthHeaders() }),
+      ]);
+      if (leadsRes?.ok) {
+        const lData = await leadsRes.json();
+        setBuyerLeads(lData.requests || []);
+        setIsVerifiedMerchant(Boolean(lData.isVerifiedSeller));
+      }
+      if (myReqRes?.ok) {
+        const mrData = await myReqRes.json();
+        setMyRequests(mrData.requests || []);
+      }
+    } catch {}
+  }, []);
+
+  const refreshChats = useCallback(async () => {
+    try {
+      const chatRes = await fetch(`${API_URL}/chat/threads?include_quotes=1`, { headers: getAuthHeaders() });
+      if (chatRes?.ok) {
+        const chData = await chatRes.json();
+        setChatThreads(chData.threads || []);
+        setChatQuotes(chData.quotes || []);
+      }
+    } catch {}
+  }, []);
+
   const loadDashboard = useCallback(async () => {
     const token = localStorage.getItem('ji_token');
     const rawUser = localStorage.getItem('ji_user');
@@ -170,53 +240,20 @@ function SellerDashboardContent() {
     }
 
     try {
-      const [res, offersRes, trustRes, leadsRes, myReqRes, collabRes, chatRes] = await Promise.all([
-        fetch(`${API_URL}/dashboard/seller`, { headers: getAuthHeaders(), cache: 'no-store' }),
-        fetch(`${API_URL}/dashboard/offers`, { headers: getAuthHeaders() }),
-        fetch(`${API_URL}/payments/trust/orders`, { headers: getAuthHeaders() }),
-        fetch(`${API_URL}/buyer-requests/feed`, { headers: getAuthHeaders() }),
-        fetch(`${API_URL}/buyer-requests/mine`, { headers: getAuthHeaders() }),
-        fetch(`${API_URL}/dashboard/featured-collab/my`, { headers: getAuthHeaders() }),
-        fetch(`${API_URL}/chat/threads?include_quotes=1`, { headers: getAuthHeaders() }),
-      ]);
-      if (res.ok) {
-        const data = await res.json();
-        setAds(data.ads || []);
-        setCallbacks(data.callbacks || []);
-      }
-      if (offersRes?.ok) {
-        const oData = await offersRes.json();
-        setOffers(oData.offers || []);
-      }
-      if (trustRes?.ok) {
-        const tData = await trustRes.json();
-        setTrustOrders(tData.orders || []);
-      }
-      if (leadsRes?.ok) {
-        const lData = await leadsRes.json();
-        setBuyerLeads(lData.requests || []);
-        setIsVerifiedMerchant(Boolean(lData.isVerifiedSeller));
-      }
-      if (myReqRes?.ok) {
-        const mrData = await myReqRes.json();
-        setMyRequests(mrData.requests || []);
-      }
-      if (collabRes?.ok) {
-        const cData = await collabRes.json();
-        setCollabRequests(cData.requests || []);
-        setFeaturedAdIds((cData.featuredAdIds || []).map(Number));
-      }
-      if (chatRes?.ok) {
-        const chData = await chatRes.json();
-        setChatThreads(chData.threads || []);
-        setChatQuotes(chData.quotes || []);
-      }
-    } catch (err) {
-      console.error('Seller dashboard error:', err);
+      // Unblock first paint immediately once core listings + callbacks load!
+      await refreshCoreListings();
     } finally {
       setLoading(false);
     }
-  }, [router]);
+
+    // Hydrate secondary tabs quietly in the background without blocking initial UI
+    void Promise.all([
+      refreshOffers(),
+      refreshTrustOrders(),
+      refreshRequests(),
+      refreshChats(),
+    ]);
+  }, [router, refreshCoreListings, refreshOffers, refreshTrustOrders, refreshRequests, refreshChats]);
 
   // Verify returning JI Trust Escrow redirect
   useEffect(() => {
@@ -265,7 +302,8 @@ function SellerDashboardContent() {
       });
       if (res.ok) {
         notify(`Listing marked as ${nextStatus}`);
-        loadDashboard();
+        setAds((prev) => prev.map((it) => (Number(it.id) === Number(ad.id) ? { ...it, status: nextStatus } : it)));
+        void refreshCoreListings();
       }
     } catch {}
   };
@@ -279,7 +317,7 @@ function SellerDashboardContent() {
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         notify(data.message || "Advert bumped to the top!");
-        loadDashboard();
+        void refreshCoreListings();
       } else {
         notify(data.error || "Free bump cooldown active");
       }
@@ -309,7 +347,7 @@ function SellerDashboardContent() {
               : item
           )
         );
-        await loadDashboard();
+        await refreshCoreListings();
         router.refresh();
         notify(data.message || "Price updated!");
         setPriceEditAd(null);
@@ -332,7 +370,7 @@ function SellerDashboardContent() {
       });
       if (res.ok) {
         notify(`Offer ${status}!`);
-        loadDashboard();
+        void refreshOffers();
         if (status === "accepted" && offer.buyer_phone) {
           const cleanPhone = String(offer.buyer_phone).replace(/[^0-9]/g, "").replace(/^0/, "234");
           const msg = encodeURIComponent(
@@ -354,7 +392,7 @@ function SellerDashboardContent() {
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         notify(data.message || "Marked dispatched!");
-        loadDashboard();
+        void refreshTrustOrders();
       } else {
         notify(data.error || "Could not update order");
       }
@@ -370,7 +408,7 @@ function SellerDashboardContent() {
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         notify(data.message || "Receipt confirmed!");
-        loadDashboard();
+        void refreshTrustOrders();
       } else {
         notify(data.error || "Could not confirm receipt");
       }
@@ -392,7 +430,7 @@ function SellerDashboardContent() {
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         notify(data.message || "Dispute submitted");
-        loadDashboard();
+        void refreshTrustOrders();
       } else {
         notify(data.error || "Could not open dispute");
       }
@@ -420,7 +458,7 @@ function SellerDashboardContent() {
         setQuotePrice('');
         setQuoteMessage('');
         setQuoteAdId('');
-        loadDashboard();
+        void refreshRequests();
       } else {
         notify(data.error || 'Could not send quote');
       }
@@ -440,7 +478,7 @@ function SellerDashboardContent() {
       });
       if (res.ok) {
         notify(`Request marked as ${status}`);
-        loadDashboard();
+        void refreshRequests();
       }
     } catch {}
   };
@@ -454,8 +492,9 @@ function SellerDashboardContent() {
       });
       if (res.ok) {
         notify('Advert deleted');
+        setAds((prev) => prev.filter((it) => Number(it.id) !== Number(adId)));
         setDeleteConfirmAd(null);
-        loadDashboard();
+        void refreshCoreListings();
       } else {
         notify('Could not delete advert');
       }
@@ -1080,10 +1119,18 @@ function SellerDashboardContent() {
                             ? "bg-emerald-100 text-emerald-800"
                             : ord.status === "disputed"
                             ? "bg-red-100 text-red-700"
+                            : ord.status === "refunded"
+                            ? "bg-purple-100 text-purple-800"
+                            : ord.status === "refund_sent"
+                            ? "bg-indigo-100 text-indigo-800"
                             : "bg-amber-100 text-amber-800"
                         }`}
                       >
-                        {ord.status.replace("_", " ")}
+                        {ord.status === "refund_sent"
+                          ? "Bank Refund Sent"
+                          : ord.status === "refunded"
+                          ? "Refund Approved"
+                          : String(ord.status || "").replace(/_/g, " ")}
                       </span>
                     </div>
                     <div className="text-right">
@@ -1108,6 +1155,16 @@ function SellerDashboardContent() {
                     </p>
                     {ord.waybill_info && (
                       <p className="text-blue-700 font-medium">Dispatch Info: {ord.waybill_info}</p>
+                    )}
+                    {ord.payout_reference && (
+                      <p className="text-emerald-700 font-bold">
+                        Payout Ref: <span className="font-mono">{ord.payout_reference}</span>
+                      </p>
+                    )}
+                    {ord.refund_reference && (
+                      <p className="text-indigo-700 font-bold">
+                        Refund Ref: <span className="font-mono">{ord.refund_reference}</span>
+                      </p>
                     )}
                     {ord.auto_release_at && ord.status === "dispatched" && (
                       <p className="text-amber-700 font-bold">

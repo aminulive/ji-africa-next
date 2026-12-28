@@ -15,7 +15,9 @@ const FALLBACK_TERMS: CmsPageRecord = {
 <h2>3. Buyer Safety Rules</h2>
 <p>Always meet sellers in secure, public daylight locations. Inspect items thoroughly before releasing cash or bank transfers, or use JI Trust Escrow when buying remotely.</p>
 <h2>4. JI Trust Physical Goods Escrow &amp; Featured Collaborations</h2>
-<p>JI Trust Escrow applies exclusively to physical goods and real-world inspection, holding buyer funds safely until delivery and a 72-hour inspection window are completed. Posting listings and applying for editorial Homepage Featured Collaborations on ji.africa are completely free.</p>`,
+<p>JI Trust Escrow applies exclusively to physical goods and real-world inspection, holding buyer funds safely until delivery and a 72-hour inspection window are completed. Posting listings and applying for editorial Homepage Featured Collaborations on ji.africa are completely free.</p>
+<h2>5. In-App Messaging &amp; Audited Dispute Review</h2>
+<p>In-app conversations and custom quotes between buyers and sellers are private during normal use. However, when a JI Trust Escrow dispute, fraud complaint, or user safety report is opened, authorized ji.africa administrators (Tier 1 Super Admin and Tier 2 Operations Admin) may conduct a strictly read-only review of the relevant conversation transcript and attached quotes solely to resolve the dispute or enforce safety rules. Every access requires a recorded reason and is permanently logged in our internal audit trail.</p>`,
   status: "published",
   is_system: true,
   footer_column: "about",
