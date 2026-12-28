@@ -1,26 +1,61 @@
 "use client";
 
-import { getAdUrl } from '../lib/adUrl';
-import { useState, useEffect, useRef } from "react";
-import { Download, Copy, MessageCircle, Check, X, ShieldCheck } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import {
+  Check,
+  Copy,
+  Download,
+  ExternalLink,
+  MessageCircle,
+  ShieldCheck,
+  Sparkles,
+  X,
+} from "lucide-react";
+import { getAdUrl } from "../lib/adUrl";
+import { withAssetVersion } from "../lib/branding";
+import { useSiteBranding } from "./SiteBrandingProvider";
+import {
+  DEFAULT_PHOTO_TRANSFORM,
+  extractImagePalette,
+  renderFlyerToCanvas,
+  type ExtractedPalette,
+  type FlyerTemplate,
+} from "../lib/flyerRenderer";
 
 const API_BASE = "https://ji-africa-backend.onrender.com";
 
-function resolveImg(path: string) {
+function resolveImg(path: string): string {
   if (!path) return "";
   return path.startsWith("http") || path.startsWith("data:")
     ? path
     : `${API_BASE}${path}`;
 }
 
-function getFirstImage(imageField: any): string {
+function getFirstImage(imageField: unknown): string {
   if (!imageField) return "";
-  if (Array.isArray(imageField)) return resolveImg(imageField[0] || "");
+  if (Array.isArray(imageField)) return resolveImg(String(imageField[0] || ""));
   try {
-    const parsed = JSON.parse(String(imageField));
-    if (Array.isArray(parsed) && parsed[0]) return resolveImg(parsed[0]);
+    const parsed = JSON.parse(String(imageField)) as unknown;
+    if (Array.isArray(parsed) && parsed[0]) return resolveImg(String(parsed[0]));
   } catch {}
   return resolveImg(String(imageField));
+}
+
+interface ModalAdLike {
+  id: number | string;
+  slug?: string;
+  title?: string;
+  price?: number | string;
+  shop_address?: string;
+  condition?: string;
+  seller_phone?: string;
+  seller_shop_name?: string;
+  seller_shop_image?: string;
+  seller_image?: string;
+  is_negotiable?: boolean;
+  ji_trust_enabled?: boolean;
+  image?: unknown;
 }
 
 export default function WhatsAppShareFlyerModal({
@@ -28,22 +63,31 @@ export default function WhatsAppShareFlyerModal({
   sellerPhoneFallback,
   onClose,
 }: {
-  ad: any;
+  ad: ModalAdLike;
   sellerPhoneFallback?: string;
   onClose: () => void;
 }) {
+  const { branding } = useSiteBranding();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [flyerDataUrl, setFlyerDataUrl] = useState<string>("");
+  const [template, setTemplate] = useState<FlyerTemplate>("editorial");
+  const [showPlatformLogo, setShowPlatformLogo] = useState(true);
+  const [extractedPalette, setExtractedPalette] = useState<ExtractedPalette | null>(null);
   const [copiedText, setCopiedText] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
   const adUrl = getAdUrl(ad);
-  const formattedPrice = "₦" + Number(ad.price || 0).toLocaleString("en-NG");
+  const numericPrice = Number(ad.price || 0);
+  const formattedPrice = "₦" + Math.round(numericPrice).toLocaleString("en-NG");
   const locationText = ad.shop_address || "Nigeria";
   const sellerPhone = String(ad.seller_phone || sellerPhoneFallback || "").trim();
+  const productImageUrl = useMemo(() => getFirstImage(ad.image), [ad.image]);
+  const sellerLogoUrl = useMemo(() => {
+    const raw = ad.seller_shop_image || ad.seller_image || "";
+    return raw ? resolveImg(raw) : null;
+  }, [ad.seller_shop_image, ad.seller_image]);
 
   const whatsappGroupCaption = [
-    `🔥 *${ad.title}*`,
+    `🔥 *${ad.title || "Item for Sale"}*`,
     `💰 *Price:* ${formattedPrice}${ad.is_negotiable ? " (Negotiable)" : ""}`,
     `📍 *Location:* ${locationText}`,
     sellerPhone ? `📞 *Call / WhatsApp:* ${sellerPhone}` : "",
@@ -56,178 +100,83 @@ export default function WhatsAppShareFlyerModal({
   const whatsappDirectShareUrl = `https://wa.me/?text=${encodeURIComponent(whatsappGroupCaption)}`;
 
   useEffect(() => {
+    if (!productImageUrl) return;
     let cancelled = false;
-
-    async function renderFlyer() {
-      const canvas = canvasRef.current;
-      if (!canvas) return;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-
-      const W = 1080;
-      const H = 1920;
-      canvas.width = W;
-      canvas.height = H;
-
-      // Crisp Dark Slate/Charcoal Background (Zero Brown Tones)
-      const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
-      bgGrad.addColorStop(0, "#111827");
-      bgGrad.addColorStop(0.55, "#1F2937");
-      bgGrad.addColorStop(1, "#0B0F19");
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, W, H);
-
-      // Top Brand Header Bar (Platform Brand Orange #EA580C)
-      ctx.fillStyle = "#EA580C";
-      ctx.beginPath();
-      ctx.roundRect(70, 72, 108, 108, 24);
-      ctx.fill();
-
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = "900 64px sans-serif";
-      ctx.fillText("ji", 96, 148);
-
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = "900 54px sans-serif";
-      ctx.fillText(".africa", 196, 146);
-
-      // JI Trust Badge Pill (Top Right)
-      if (ad.ji_trust_enabled) {
-        ctx.fillStyle = "#059669";
-        ctx.beginPath();
-        ctx.roundRect(620, 88, 390, 76, 38);
-        ctx.fill();
-        ctx.fillStyle = "#FFFFFF";
-        ctx.font = "800 28px sans-serif";
-        ctx.fillText("🛡️ JI TRUST PROTECTED", 655, 136);
-      }
-
-      // Product Photo Frame
-      const imgX = 70;
-      const imgY = 220;
-      const imgW = 940;
-      const imgH = 880;
-
-      ctx.fillStyle = "#374151";
-      ctx.beginPath();
-      ctx.roundRect(imgX, imgY, imgW, imgH, 36);
-      ctx.fill();
-
-      const imgSrc = getFirstImage(ad.image);
-      if (imgSrc) {
-        try {
-          const img = new Image();
-          img.crossOrigin = "anonymous";
-          await new Promise<void>((resolve, reject) => {
-            img.onload = () => resolve();
-            img.onerror = () => reject();
-            img.src = imgSrc;
-          });
-          ctx.save();
-          ctx.beginPath();
-          ctx.roundRect(imgX, imgY, imgW, imgH, 36);
-          ctx.clip();
-          const scale = Math.max(imgW / img.width, imgH / img.height);
-          const drawW = img.width * scale;
-          const drawH = img.height * scale;
-          ctx.drawImage(
-            img,
-            imgX + (imgW - drawW) / 2,
-            imgY + (imgH - drawH) / 2,
-            drawW,
-            drawH
-          );
-          ctx.restore();
-        } catch {}
-      }
-
-      // Price Badge Overlay (Platform Brand Orange #EA580C)
-      ctx.fillStyle = "#EA580C";
-      ctx.beginPath();
-      ctx.roundRect(70, 1140, 940, 136, 28);
-      ctx.fill();
-
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = "900 70px sans-serif";
-      ctx.fillText(formattedPrice, 110, 1230);
-
-      if (ad.is_negotiable) {
-        ctx.fillStyle = "#FEF08A";
-        ctx.font = "800 28px sans-serif";
-        ctx.fillText("NEGOTIABLE", 765, 1220);
-      }
-
-      // Advert Title (up to 2 lines)
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = "900 48px sans-serif";
-      const words = String(ad.title || "Item for Sale").split(" ");
-      let line1 = "";
-      let line2 = "";
-      for (const w of words) {
-        if ((line1 + " " + w).trim().length <= 32) {
-          line1 = (line1 + " " + w).trim();
-        } else if ((line2 + " " + w).trim().length <= 32) {
-          line2 = (line2 + " " + w).trim();
-        }
-      }
-      ctx.fillText(line1, 75, 1352);
-      if (line2) ctx.fillText(line2, 75, 1412);
-
-      // Location & Condition
-      ctx.fillStyle = "#D1D5DB";
-      ctx.font = "700 32px sans-serif";
-      ctx.fillText(`📍 ${locationText}   •   ${ad.condition || "Available"}`, 75, 1482);
-
-      // Bold Seller Phone Callout Banner
-      if (sellerPhone) {
-        ctx.fillStyle = "#1E293B";
-        ctx.strokeStyle = "#EA580C";
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.roundRect(70, 1525, 940, 108, 24);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = "#FB923C";
-        ctx.font = "800 26px sans-serif";
-        ctx.fillText("CALL / WHATSAPP SELLER:", 110, 1570);
-
-        ctx.fillStyle = "#FFFFFF";
-        ctx.font = "900 44px sans-serif";
-        ctx.fillText(`📞 ${sellerPhone}`, 110, 1616);
-      }
-
-      // Bottom Call-To-Action Strip
-      ctx.fillStyle = "#25D366";
-      ctx.beginPath();
-      ctx.roundRect(70, 1670, 940, 145, 28);
-      ctx.fill();
-
-      ctx.fillStyle = "#052E16";
-      ctx.font = "900 32px sans-serif";
-      ctx.fillText("ORDER SAFELY ON JI.AFRICA:", 110, 1732);
-      ctx.font = "900 34px sans-serif";
-      ctx.fillText(adUrl.replace("https://www.", ""), 110, 1784);
-
-      if (!cancelled) {
-        try {
-          setFlyerDataUrl(canvas.toDataURL("image/png"));
-        } catch {}
-      }
-    }
-
-    renderFlyer();
+    void extractImagePalette(productImageUrl).then((pal) => {
+      if (!cancelled && pal) setExtractedPalette(pal);
+    });
     return () => {
       cancelled = true;
     };
-  }, [ad, adUrl, formattedPrice, locationText, sellerPhone]);
+  }, [productImageUrl]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    let cancelled = false;
+    const raf = requestAnimationFrame(() => {
+      if (cancelled) return;
+      void renderFlyerToCanvas(canvas, {
+        template,
+        aspect: "story",
+        fontStyle: "modern",
+        themePresetId: "auto",
+        customAccentColor: "#C2410C",
+        extractedPalette,
+        imageUrl: productImageUrl,
+        transform: DEFAULT_PHOTO_TRANSFORM,
+        title: String(ad.title || "Item for Sale"),
+        tagline: "",
+        promoTag: "",
+        price: numericPrice,
+        oldPrice: 0,
+        showPrice: numericPrice > 0,
+        isNegotiable: Boolean(ad.is_negotiable),
+        location: locationText,
+        showLocation: Boolean(locationText),
+        condition: String(ad.condition || "Available"),
+        showCondition: Boolean(ad.condition),
+        phone: sellerPhone,
+        showPhone: Boolean(sellerPhone),
+        showJiTrust: Boolean(ad.ji_trust_enabled),
+        showPlatformLogo,
+        platformSiteName: branding.siteName || "Ji.Africa",
+        platformLogoLightUrl: withAssetVersion(branding.logoLightUrl, branding.version),
+        platformLogoDarkUrl: withAssetVersion(branding.logoDarkUrl, branding.version),
+        platformLinkText: adUrl.replace(/^https?:\/\/(www\.)?/, ""),
+        sellerLogoUrl,
+        sellerLogoShape: "circle",
+        sellerShopName: String(ad.seller_shop_name || ""),
+      });
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+    };
+  }, [
+    ad,
+    adUrl,
+    branding,
+    extractedPalette,
+    locationText,
+    numericPrice,
+    productImageUrl,
+    sellerLogoUrl,
+    sellerPhone,
+    showPlatformLogo,
+    template,
+  ]);
 
   const handleDownloadFlyer = () => {
-    if (!flyerDataUrl) return;
-    const a = document.createElement("a");
-    a.href = flyerDataUrl;
-    a.download = `ji-africa-status-${ad.id}.png`;
-    a.click();
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    try {
+      const dataUrl = canvas.toDataURL("image/png");
+      const a = document.createElement("a");
+      a.href = dataUrl;
+      a.download = `flyer-status-${ad.id}.png`;
+      a.click();
+    } catch {}
   };
 
   const handleCopyCaption = () => {
@@ -245,47 +194,82 @@ export default function WhatsAppShareFlyerModal({
   return (
     <div className="fixed inset-0 bg-gray-900/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
       <div className="bg-white w-full max-w-2xl rounded-2xl overflow-hidden shadow-2xl border border-gray-200 text-gray-900">
-        <div className="p-4 bg-[#075E54] text-white flex items-center justify-between">
+        <div className="p-4 bg-gray-950 text-white flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <MessageCircle className="w-5 h-5 text-[#25D366]" />
+            <Sparkles className="w-5 h-5 text-amber-400" />
             <div>
-              <h3 className="font-black text-sm">WhatsApp Status &amp; Group Kit</h3>
-              <p className="text-[11px] text-emerald-100">
-                Download your branded Status flyer or post directly to WhatsApp Groups
+              <h3 className="font-black text-sm">WhatsApp Status &amp; Group Flyer Kit</h3>
+              <p className="text-[11px] text-gray-300">
+                Auto-styled to match your photo — download or customize further in Flyer Studio
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-emerald-100 hover:text-white p-1"
+            className="text-gray-300 hover:text-white p-1 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-5 items-center max-h-[82vh] overflow-y-auto">
-          <div className="flex flex-col items-center">
-            <canvas ref={canvasRef} className="hidden" />
-            <div className="w-48 aspect-[9/16] rounded-2xl overflow-hidden border-2 border-gray-200 shadow-lg bg-gray-900 flex items-center justify-center">
-              {flyerDataUrl ? (
-                <img
-                  src={flyerDataUrl}
-                  alt="WhatsApp Status Flyer"
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <span className="text-xs text-orange-200 font-bold">Generating Flyer...</span>
-              )}
+        <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-5 items-center max-h-[84vh] overflow-y-auto">
+          <div className="flex flex-col items-center space-y-2.5">
+            <div className="w-52 aspect-[9/16] rounded-2xl overflow-hidden border border-gray-200 shadow-lg bg-gray-950">
+              <canvas ref={canvasRef} className="w-full h-full block" />
             </div>
+
+            {/* Quick 4-Template Switcher */}
+            <div className="flex flex-wrap justify-center gap-1">
+              {(
+                [
+                  { id: "editorial", label: "Editorial" },
+                  { id: "boutique", label: "Boutique" },
+                  { id: "luxe", label: "Luxe" },
+                  { id: "showcase", label: "Showcase" },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setTemplate(t.id)}
+                  className={`px-2 py-1 rounded-lg text-[10px] font-extrabold border transition cursor-pointer ${
+                    template === t.id
+                      ? "bg-brand-orange text-white border-brand-orange"
+                      : "bg-gray-50 text-gray-700 border-gray-200 hover:border-brand-orange"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            <label className="flex items-center gap-1.5 text-[11px] font-bold text-gray-600 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={showPlatformLogo}
+                onChange={(e) => setShowPlatformLogo(e.target.checked)}
+                className="accent-brand-orange"
+              />
+              <span>Include {branding.siteName || "ji.africa"} logo</span>
+            </label>
+
             <button
               type="button"
               onClick={handleDownloadFlyer}
-              disabled={!flyerDataUrl}
-              className="mt-3 w-full max-w-[210px] py-2.5 px-3 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black flex items-center justify-center gap-1.5 shadow transition disabled:opacity-50"
+              className="w-full max-w-[220px] py-2.5 px-3 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black flex items-center justify-center gap-1.5 shadow transition cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5" /> Download Status Flyer
+              <Download className="w-3.5 h-3.5" /> Download High-Res Flyer
             </button>
+
+            <Link
+              href={`/flyer?ad=${ad.id}`}
+              onClick={onClose}
+              className="text-[11px] font-extrabold text-gray-700 hover:text-brand-orange inline-flex items-center gap-1"
+            >
+              <span>Crop, Zoom &amp; Customize in Flyer Studio</span>
+              <ExternalLink className="w-3 h-3" />
+            </Link>
           </div>
 
           <div className="space-y-3.5 text-xs">
@@ -305,15 +289,15 @@ export default function WhatsAppShareFlyerModal({
               <button
                 type="button"
                 onClick={handleCopyCaption}
-                className="py-2.5 px-3 bg-orange-50 hover:bg-orange-100 text-brand-orange border border-orange-200 rounded-xl font-bold flex items-center justify-center gap-1.5 transition"
+                className="py-2.5 px-3 bg-gray-900 hover:bg-black text-white rounded-xl font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
               >
                 {copiedText ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                {copiedText ? "Caption Copied!" : "Copy Caption"}
+                {copiedText ? "Copied!" : "Copy Caption"}
               </button>
               <button
                 type="button"
                 onClick={handleCopyLink}
-                className="py-2.5 px-3 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl font-bold flex items-center justify-center gap-1.5 transition"
+                className="py-2.5 px-3 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
               >
                 {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                 {copiedLink ? "Link Copied!" : "Copy Ad Link"}
@@ -324,18 +308,16 @@ export default function WhatsAppShareFlyerModal({
               href={whatsappDirectShareUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full py-3 bg-[#25D366] hover:bg-[#128C7E] text-white rounded-xl text-xs font-black shadow-md flex items-center justify-center gap-2 transition"
+              className="w-full py-3 px-4 bg-[#25D366] hover:bg-[#1da851] text-white rounded-xl font-black flex items-center justify-center gap-2 shadow transition"
             >
-              <MessageCircle className="w-4 h-4" /> Send to WhatsApp Contacts / Groups
+              <MessageCircle className="w-4 h-4" /> Share Directly to WhatsApp
             </a>
 
             {ad.ji_trust_enabled && (
-              <p className="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg p-2.5 flex items-start gap-1.5">
-                <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>
-                  Buyers clicking your link from WhatsApp can pay immediately via <strong>JI Trust Escrow</strong>.
-                </span>
-              </p>
+              <div className="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold">
+                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>JI Trust Escrow badge is featured on this flyer.</span>
+              </div>
             )}
           </div>
         </div>
