@@ -28,6 +28,7 @@ import {
   Eye,
   Tag,
   PlusCircle,
+  Sparkles,
 } from 'lucide-react';
 import ProductCard from './ProductCard';
 import { useSiteCms } from './SiteCmsProvider';
@@ -46,6 +47,7 @@ function formatPhoneNG(phone: string) {
 
 function resolveImg(path: string, width = 1200) {
   if (!path) return '';
+  const safeWidth = typeof width === 'number' && width >= 60 ? width : 1200;
   const full =
     path.startsWith('http') || path.startsWith('data:')
       ? path
@@ -55,7 +57,7 @@ function resolveImg(path: string, width = 1200) {
     full.includes('/upload/') &&
     !full.includes('/upload/w_')
   ) {
-    return full.replace('/upload/', `/upload/w_${width},c_limit,q_auto:good,f_auto/`);
+    return full.replace('/upload/', `/upload/w_${safeWidth},c_limit,q_auto:good,f_auto/`);
   }
   return full;
 }
@@ -247,7 +249,7 @@ export default function AdDetailsClient({
   try {
     const parsed = JSON.parse(ad.image);
     if (Array.isArray(parsed) && parsed.length > 0) {
-      images = parsed.map(resolveImg);
+      images = parsed.map((item: string) => resolveImg(item));
     } else if (typeof ad.image === 'string' && ad.image.length > 0) {
       images = [resolveImg(ad.image)];
     }
@@ -767,6 +769,12 @@ export default function AdDetailsClient({
   ].filter(Boolean) as { label: string; value: string }[];
 
   const adPath = getAdPath(ad);
+  const flyerHref = `/flyer?ad=${encodeURIComponent(String(ad.slug || ad.id || ''))}`;
+  const stashAdForFlyer = () => {
+    try {
+      sessionStorage.setItem('ji_flyer_preload_ad', JSON.stringify(ad));
+    } catch {}
+  };
 
   return (
     <div className="max-w-6xl mx-auto pb-12">
@@ -933,6 +941,16 @@ export default function AdDetailsClient({
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
+                <Link
+                  href={flyerHref}
+                  onClick={stashAdForFlyer}
+                  aria-label="Create Flyer"
+                  title="Create WhatsApp Flyer for this item"
+                  className="px-2.5 py-2 bg-orange-50 hover:bg-orange-100 text-brand-orange border border-orange-200 rounded-lg text-[11px] font-black inline-flex items-center gap-1 transition"
+                >
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  <span>Flyer</span>
+                </Link>
                 <button
                   type="button"
                   onClick={handleToggleSave}
@@ -1403,8 +1421,17 @@ export default function AdDetailsClient({
             </div>
           )}
 
-          {/* CARD 4: Compact Share Strip + Jiji-Style 2-Column Governance Bar */}
+          {/* CARD 4: Create Flyer + Compact Share Strip + Governance Bar */}
           <div className="bg-white rounded-xl border border-gray-200 p-3.5 shadow-xs space-y-2.5">
+            <Link
+              href={flyerHref}
+              onClick={stashAdForFlyer}
+              className="w-full py-2.5 px-3 bg-orange-50 hover:bg-orange-100 border border-orange-200 text-brand-orange rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition"
+            >
+              <Sparkles className="w-4 h-4 shrink-0" />
+              <span>Create Flyer for This Item</span>
+            </Link>
+
             <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"

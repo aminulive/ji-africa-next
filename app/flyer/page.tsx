@@ -85,6 +85,8 @@ interface SellerAdRecord {
   is_negotiable?: boolean;
   ji_trust_enabled?: boolean;
   seller_phone?: string;
+  seller_shop_name?: string;
+  seller_name?: string;
 }
 
 interface CategoryRecord {
@@ -325,6 +327,10 @@ function FlyerStudioInner() {
       setJiTrustBadge(Boolean(ad.ji_trust_enabled));
       const phone = String(ad.seller_phone || fallbackUser?.phone || "").trim();
       if (phone) setPhoneOnFlyer(phone);
+      const shopLabel = String(
+        ad.seller_shop_name || ad.seller_name || fallbackUser?.shop_name || ""
+      ).trim();
+      if (shopLabel) setSellerShopName(shopLabel);
     },
     []
   );
@@ -442,19 +448,38 @@ function FlyerStudioInner() {
           });
       }
 
-      // 6. Optional ?ad=<id> deep-link
+      // 6. Optional ?ad=<id-or-slug> deep-link (works for ANY visitor, owner or non-owner)
       if (initialAdParam) {
-        fetch(`${API_URL}/ads/${encodeURIComponent(initialAdParam)}`)
-          .then((r) => (r.ok ? r.json() : null))
-          .then((data: { ad?: SellerAdRecord } | SellerAdRecord | null) => {
-            if (cancelled || !data) return;
-            const adObj =
-              "ad" in data && data.ad ? data.ad : "id" in data ? (data as SellerAdRecord) : null;
-            if (adObj) {
-              applyAdToStudio(adObj, parsedUser);
+        let preloaded = false;
+        try {
+          const rawPreload = sessionStorage.getItem("ji_flyer_preload_ad");
+          if (rawPreload) {
+            const parsedPreload = JSON.parse(rawPreload) as SellerAdRecord;
+            if (
+              parsedPreload &&
+              (String(parsedPreload.id) === String(initialAdParam) ||
+                String(parsedPreload.slug || "") === String(initialAdParam))
+            ) {
+              applyAdToStudio(parsedPreload, parsedUser);
+              preloaded = true;
             }
-          })
-          .catch(() => {});
+            sessionStorage.removeItem("ji_flyer_preload_ad");
+          }
+        } catch {}
+
+        if (!preloaded) {
+          fetch(`${API_URL}/ads/${encodeURIComponent(initialAdParam)}`)
+            .then((r) => (r.ok ? r.json() : null))
+            .then((data: { ad?: SellerAdRecord } | SellerAdRecord | null) => {
+              if (cancelled || !data) return;
+              const adObj =
+                "ad" in data && data.ad ? data.ad : "id" in data ? (data as SellerAdRecord) : null;
+              if (adObj) {
+                applyAdToStudio(adObj, parsedUser);
+              }
+            })
+            .catch(() => {});
+        }
       }
     };
 

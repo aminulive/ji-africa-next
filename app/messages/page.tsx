@@ -859,9 +859,9 @@ function MessagesWorkspace() {
   );
 
   return (
-    <div className="max-w-7xl mx-auto pb-10">
+    <div className="max-w-7xl mx-auto pb-24 md:pb-10">
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 bg-gray-900 text-white px-4 py-3 rounded-xl shadow-xl text-xs font-bold">
+        <div className="fixed bottom-20 md:bottom-5 right-4 md:right-5 z-50 flex items-center gap-2 bg-gray-900 text-white px-4 py-3 rounded-xl shadow-xl text-xs font-bold">
           <CheckCircle2 className="w-4 h-4 text-brand-orange shrink-0" />
           <span>{toast}</span>
         </div>
@@ -1183,7 +1183,7 @@ function MessagesWorkspace() {
               {/* Messages Stream */}
               <div
                 ref={messagesContainerRef}
-                className="flex-1 overflow-y-auto p-4 space-y-2.5 bg-gray-50/50 dark:bg-neutral-950 max-h-[60vh]"
+                className="flex-1 overflow-y-auto p-4 space-y-2.5 bg-gray-50/50 dark:bg-neutral-950 max-h-[52vh] md:max-h-[60vh]"
               >
                 {hasMoreMessages && !loadingMessages && (
                   <div className="text-center pb-2">

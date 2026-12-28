@@ -64,14 +64,15 @@ export default function MobileBottomNav() {
     };
   }, [syncWishlist, syncChatUnread]);
 
-  // Auto-hide where dedicated fixed bottom bars exist (Ad buyer CTA bar, Chat composer)
-  if (pathname.startsWith("/ad/") || pathname.startsWith("/messages")) {
+  // Auto-hide only on /ad/* where the dedicated fixed buyer CTA bar sits
+  if (pathname.startsWith("/ad/")) {
     return null;
   }
 
   const isHome = pathname === "/" || pathname.startsWith("/category/");
   const isSaved = pathname === "/wishlist";
   const isSell = pathname === "/sell";
+  const isChats = pathname.startsWith("/messages");
   const isAccount =
     pathname.startsWith("/dashboard") ||
     pathname.startsWith("/profile") ||
@@ -137,7 +138,11 @@ export default function MobileBottomNav() {
 
         <Link
           href="/messages"
-          className="flex flex-col items-center justify-center gap-0.5 h-full text-gray-500 dark:text-neutral-400 hover:text-brand-orange transition relative"
+          className={`flex flex-col items-center justify-center gap-0.5 h-full transition relative ${
+            isChats
+              ? "text-brand-orange"
+              : "text-gray-500 dark:text-neutral-400 hover:text-brand-orange"
+          }`}
         >
           <span className="relative">
             <MessageSquare className="w-5 h-5" />
