@@ -1,14 +1,31 @@
 "use client";
 
-export type FlyerTemplate = "editorial" | "boutique" | "luxe" | "showcase";
+export type FlyerTemplate =
+  | "editorial"
+  | "boutique"
+  | "luxe"
+  | "showcase"
+  | "gallery"
+  | "promo";
+
 export type FlyerAspect = "story" | "post" | "square";
 export type FlyerFontStyle = "modern" | "classic";
 export type FlyerFitMode = "cover" | "contain";
+export type FlyerPhotoLayout = "single" | "split2" | "grid3";
 export type SellerLogoShape = "clean" | "rounded" | "circle";
+export type LogoPlacement =
+  | "footer-right"
+  | "header-bar"
+  | "photo-tl"
+  | "photo-tr"
+  | "photo-bl"
+  | "photo-br";
+export type LogoSize = "sm" | "md" | "lg";
+export type LogoBackdrop = "auto" | "pill" | "none";
 
 export interface FlyerPhotoTransform {
   fitMode: FlyerFitMode;
-  zoom: number; // 0.8 - 3.0
+  zoom: number; // 0.75 - 3.0
   offsetX: number; // -1 to 1
   offsetY: number; // -1 to 1
   rotation: 0 | 90 | 180 | 270;
@@ -99,21 +116,21 @@ export const FLYER_ASPECT_DIMENSIONS: Record<
     width: 1080,
     height: 1920,
     label: "WhatsApp Status / IG Story (9:16)",
-    shortLabel: "Status 9:16",
+    shortLabel: "9:16 Status",
     ratioClass: "aspect-[9/16]",
   },
   post: {
     width: 1080,
     height: 1350,
     label: "WhatsApp Group / Feed Post (4:5)",
-    shortLabel: "Post 4:5",
+    shortLabel: "4:5 Post",
     ratioClass: "aspect-[4/5]",
   },
   square: {
     width: 1080,
     height: 1080,
     label: "Square Catalog (1:1)",
-    shortLabel: "Square 1:1",
+    shortLabel: "1:1 Square",
     ratioClass: "aspect-square",
   },
 };
@@ -137,11 +154,14 @@ export interface FlyerRenderConfig {
   extractedPalette: ExtractedPalette | null;
 
   imageUrl: string;
+  extraImageUrls?: string[];
+  photoLayout?: FlyerPhotoLayout;
   transform: FlyerPhotoTransform;
 
   title: string;
   tagline: string;
   promoTag: string;
+  ctaText?: string;
   price: number;
   oldPrice: number;
   showPrice: boolean;
@@ -155,16 +175,21 @@ export interface FlyerRenderConfig {
   showPhone: boolean;
   showJiTrust: boolean;
 
-  // Branding
+  // Platform Branding (strictly footer-only, never hijacks seller logo slot)
   showPlatformLogo: boolean;
   platformSiteName: string;
   platformLogoLightUrl: string | null;
   platformLogoDarkUrl: string | null;
   platformLinkText: string;
 
+  // Seller Branding (strictly opt-in, safe placement by default)
   sellerLogoUrl: string | null;
   sellerLogoShape: SellerLogoShape;
   sellerShopName: string;
+  showSellerShopName?: boolean;
+  logoPlacement?: LogoPlacement;
+  logoSize?: LogoSize;
+  logoBackdrop?: LogoBackdrop;
 }
 
 // --- Color Math Helpers ---
@@ -259,7 +284,7 @@ export function derivePaletteFromAccent(accentHex: string): {
   softBg: string;
 } {
   const accent = /^#[0-9a-f]{6}$/i.test(accentHex) ? accentHex : "#EA580C";
-  const deepBg = mixHex(accent, "#0B0F17", 0.78);
+  const deepBg = mixHex(accent, "#0B0F17", 0.76);
   const softBg = mixHex(accent, "#FAF9F6", 0.92);
   return { accent, deepBg, softBg };
 }
@@ -281,7 +306,7 @@ export function loadCanvasImage(src: string): Promise<HTMLImageElement | null> {
       img.crossOrigin = "anonymous";
     }
     img.onload = () => {
-      if (loadedImageCache.size > 40) {
+      if (loadedImageCache.size > 50) {
         const firstKey = loadedImageCache.keys().next().value;
         if (firstKey) loadedImageCache.delete(firstKey);
       }
@@ -329,11 +354,9 @@ export async function extractImagePalette(src: string): Promise<ExtractedPalette
       const b = data[i + 2];
 
       const brightness = (r + g + b) / 3;
-      // Ignore pure white studio backdrops and pure black margins
       if (brightness > 236 || brightness < 18) continue;
 
       const sat = getSaturation({ r, g, b });
-      // Slight preference for mid-brightness colorful product pixels over flat grey shadows
       if (sat < 0.08 && (brightness > 205 || brightness < 45)) continue;
 
       const key = `${Math.floor(r / step)},${Math.floor(g / step)},${Math.floor(b / step)}`;
@@ -426,7 +449,6 @@ function wrapLines(
         lines.push(current);
         current = word;
       } else {
-        // Long single word truncation
         let cut = word;
         while (cut.length > 3 && ctx.measureText(`${cut}…`).width > maxWidth) {
           cut = cut.slice(0, -1);
@@ -546,13 +568,14 @@ function drawShieldCheckVector(
   ctx.restore();
 }
 
-function drawTransformedProductImage(
+function drawSinglePhotoRect(
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement | null,
   rect: { x: number; y: number; w: number; h: number; radius: number },
   transform: FlyerPhotoTransform,
   fallbackBg: string,
-  emptyLabelColor: string
+  emptyLabelColor: string,
+  placeholderText = "Upload a product photo to preview"
 ) {
   const { x, y, w, h, radius } = rect;
   ctx.save();
@@ -568,16 +591,24 @@ function drawTransformedProductImage(
     ctx.strokeStyle = hexToRgba(emptyLabelColor, 0.25);
     ctx.lineWidth = 3;
     ctx.setLineDash([14, 14]);
+    const inset = Math.min(32, Math.round(Math.min(w, h) * 0.08));
     ctx.beginPath();
-    ctx.roundRect(x + 36, y + 36, w - 72, h - 72, Math.max(16, radius - 8));
+    ctx.roundRect(
+      x + inset,
+      y + inset,
+      Math.max(20, w - inset * 2),
+      Math.max(20, h - inset * 2),
+      Math.max(12, radius - 6)
+    );
     ctx.stroke();
     ctx.setLineDash([]);
 
-    ctx.fillStyle = hexToRgba(emptyLabelColor, 0.65);
-    ctx.font = `600 34px ${resolveFontFamily("modern", false)}`;
+    ctx.fillStyle = hexToRgba(emptyLabelColor, 0.6);
+    const fontSize = Math.max(22, Math.min(34, Math.round(w * 0.036)));
+    ctx.font = `600 ${fontSize}px ${resolveFontFamily("modern", false)}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("Upload a product photo to preview", x + w / 2, y + h / 2);
+    ctx.fillText(placeholderText, x + w / 2, y + h / 2);
     ctx.restore();
     return;
   }
@@ -587,7 +618,6 @@ function drawTransformedProductImage(
   const effW = swapped ? img.naturalHeight : img.naturalWidth;
   const effH = swapped ? img.naturalWidth : img.naturalHeight;
 
-  // In contain mode on dark/colored frames, paint a subtle soft blurred backdrop behind the crisp photo
   if (transform.fitMode === "contain") {
     ctx.save();
     ctx.filter = "blur(28px) brightness(0.92)";
@@ -632,6 +662,103 @@ function drawTransformedProductImage(
     img.naturalHeight * scale
   );
   ctx.restore();
+  ctx.restore();
+}
+
+function drawPhotoStage(
+  ctx: CanvasRenderingContext2D,
+  imgs: Array<HTMLImageElement | null>,
+  photoLayout: FlyerPhotoLayout,
+  rect: { x: number; y: number; w: number; h: number; radius: number },
+  transform: FlyerPhotoTransform,
+  fallbackBg: string,
+  emptyLabelColor: string,
+  gutterColor: string
+) {
+  const { x, y, w, h, radius } = rect;
+  const primary = imgs[0] || null;
+  const secondary = imgs[1] || null;
+  const tertiary = imgs[2] || null;
+
+  if (photoLayout === "single") {
+    drawSinglePhotoRect(ctx, primary, rect, transform, fallbackBg, emptyLabelColor);
+    return;
+  }
+
+  const secondaryTransform: FlyerPhotoTransform = {
+    ...DEFAULT_PHOTO_TRANSFORM,
+    fitMode: transform.fitMode,
+    brightness: transform.brightness,
+    contrast: transform.contrast,
+  };
+
+  ctx.save();
+  ctx.beginPath();
+  if (radius > 0) ctx.roundRect(x, y, w, h, radius);
+  else ctx.rect(x, y, w, h);
+  ctx.clip();
+
+  ctx.fillStyle = gutterColor;
+  ctx.fillRect(x, y, w, h);
+
+  const gap = 10;
+
+  if (photoLayout === "split2") {
+    const colW = Math.floor((w - gap) / 2);
+    drawSinglePhotoRect(
+      ctx,
+      primary,
+      { x, y, w: colW, h, radius: 0 },
+      transform,
+      fallbackBg,
+      emptyLabelColor,
+      "Photo 1"
+    );
+    drawSinglePhotoRect(
+      ctx,
+      secondary,
+      { x: x + colW + gap, y, w: w - colW - gap, h, radius: 0 },
+      secondaryTransform,
+      fallbackBg,
+      emptyLabelColor,
+      "Add Photo 2"
+    );
+  } else {
+    // grid3: Hero 60% left + two stacked 40% right cells
+    const leftW = Math.round(w * 0.59) - Math.floor(gap / 2);
+    const rightX = x + leftW + gap;
+    const rightW = w - leftW - gap;
+    const topH = Math.floor((h - gap) / 2);
+    const botH = h - topH - gap;
+
+    drawSinglePhotoRect(
+      ctx,
+      primary,
+      { x, y, w: leftW, h, radius: 0 },
+      transform,
+      fallbackBg,
+      emptyLabelColor,
+      "Main Photo"
+    );
+    drawSinglePhotoRect(
+      ctx,
+      secondary,
+      { x: rightX, y, w: rightW, h: topH, radius: 0 },
+      secondaryTransform,
+      fallbackBg,
+      emptyLabelColor,
+      "Add Photo 2"
+    );
+    drawSinglePhotoRect(
+      ctx,
+      tertiary,
+      { x: rightX, y: y + topH + gap, w: rightW, h: botH, radius: 0 },
+      secondaryTransform,
+      fallbackBg,
+      emptyLabelColor,
+      "Add Photo 3"
+    );
+  }
 
   ctx.restore();
 }
@@ -647,7 +774,7 @@ function drawBrandLogo(
   fallbackName: string,
   inkColor: string,
   accentColor: string
-): number {
+): { width: number; height: number } {
   if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
     const scale = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
     const dw = img.naturalWidth * scale;
@@ -655,12 +782,12 @@ function drawBrandLogo(
     const dx = align === "right" ? x - dw : x;
     const dy = y + (maxH - dh) / 2;
     ctx.drawImage(img, dx, dy, dw, dh);
-    return dw;
+    return { width: dw, height: dh };
   }
 
-  // Clean modern wordmark fallback (never the old orange square)
   ctx.save();
-  ctx.font = `800 ${Math.round(maxH * 0.62)}px ${resolveFontFamily("modern", false)}`;
+  const fontSize = Math.round(maxH * 0.68);
+  ctx.font = `800 ${fontSize}px ${resolveFontFamily("modern", false)}`;
   ctx.textBaseline = "middle";
   const label = fallbackName || "Ji.Africa";
   const dotIdx = label.indexOf(".");
@@ -683,24 +810,113 @@ function drawBrandLogo(
     ctx.fillText(label, startX, midY);
   }
   ctx.restore();
-  return totalW;
+  return { width: totalW, height: fontSize };
 }
 
-function drawSellerIdentity(
+function measureSellerBrand(
   ctx: CanvasRenderingContext2D,
   sellerImg: HTMLImageElement | null,
   shape: SellerLogoShape,
   shopName: string,
-  x: number,
-  y: number,
   size: number,
-  inkColor: string,
-  borderColor: string
-): number {
-  let cursorX = x;
-  const midY = y + size / 2;
+  textFontSize: number
+): { width: number; height: number; imgW: number; textW: number } {
+  let imgW = 0;
+  if (sellerImg && sellerImg.naturalWidth > 0 && sellerImg.naturalHeight > 0) {
+    if (shape === "clean") {
+      const maxLogoW = size * 2.5;
+      const s = Math.min(maxLogoW / sellerImg.naturalWidth, size / sellerImg.naturalHeight);
+      imgW = sellerImg.naturalWidth * s;
+    } else {
+      imgW = size;
+    }
+  }
+
+  let textW = 0;
+  const cleanName = shopName.trim().slice(0, 26);
+  if (cleanName) {
+    ctx.save();
+    ctx.font = `700 ${textFontSize}px ${resolveFontFamily("modern", false)}`;
+    textW = ctx.measureText(cleanName).width;
+    ctx.restore();
+  }
+
+  const gap = imgW > 0 && textW > 0 ? 14 : 0;
+  return {
+    width: imgW + gap + textW,
+    height: Math.max(imgW > 0 ? size : 0, textW > 0 ? textFontSize + 10 : 0),
+    imgW,
+    textW,
+  };
+}
+
+function drawSellerIdentityBadge(
+  ctx: CanvasRenderingContext2D,
+  opts: {
+    sellerImg: HTMLImageElement | null;
+    shape: SellerLogoShape;
+    shopName: string;
+    anchorX: number;
+    anchorY: number;
+    align: "left" | "right";
+    size: number;
+    textFontSize: number;
+    inkColor: string;
+    borderColor: string;
+    pillBg: string | null;
+    pillBorder?: string | null;
+  }
+): { width: number; height: number } {
+  const {
+    sellerImg,
+    shape,
+    shopName,
+    anchorX,
+    anchorY,
+    align,
+    size,
+    textFontSize,
+    inkColor,
+    borderColor,
+    pillBg,
+    pillBorder,
+  } = opts;
+
+  const cleanName = shopName.trim().slice(0, 26);
+  const measured = measureSellerBrand(ctx, sellerImg, shape, cleanName, size, textFontSize);
+  if (measured.width <= 0) return { width: 0, height: 0 };
+
+  const padH = pillBg ? 18 : 0;
+  const padV = pillBg ? 10 : 0;
+  const totalW = measured.width + padH * 2;
+  const totalH = Math.max(size, textFontSize + 10) + padV * 2;
+
+  const boxX = align === "right" ? anchorX - totalW : anchorX;
+  const boxY = anchorY;
+
+  if (pillBg) {
+    ctx.save();
+    ctx.fillStyle = pillBg;
+    ctx.shadowColor = "rgba(0,0,0,0.12)";
+    ctx.shadowBlur = 18;
+    ctx.shadowOffsetY = 4;
+    ctx.beginPath();
+    ctx.roundRect(boxX, boxY, totalW, totalH, totalH / 2);
+    ctx.fill();
+    if (pillBorder) {
+      ctx.shadowColor = "transparent";
+      ctx.strokeStyle = pillBorder;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  let cursorX = boxX + padH;
+  const midY = boxY + totalH / 2;
 
   if (sellerImg && sellerImg.naturalWidth > 0 && sellerImg.naturalHeight > 0) {
+    const imgTopY = midY - size / 2;
     ctx.save();
     if (shape === "circle") {
       ctx.beginPath();
@@ -710,28 +926,7 @@ function drawSellerIdentity(
       ctx.drawImage(
         sellerImg,
         cursorX + (size - sellerImg.naturalWidth * s) / 2,
-        y + (size - sellerImg.naturalHeight * s) / 2,
-        sellerImg.naturalWidth * s,
-        sellerImg.naturalHeight * s
-      );
-      ctx.restore();
-      ctx.save();
-      ctx.strokeStyle = borderColor;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(cursorX + size / 2, midY, size / 2, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-      cursorX += size + 18;
-    } else if (shape === "rounded") {
-      ctx.beginPath();
-      ctx.roundRect(cursorX, y, size, size, 18);
-      ctx.clip();
-      const s = Math.max(size / sellerImg.naturalWidth, size / sellerImg.naturalHeight);
-      ctx.drawImage(
-        sellerImg,
-        cursorX + (size - sellerImg.naturalWidth * s) / 2,
-        y + (size - sellerImg.naturalHeight * s) / 2,
+        imgTopY + (size - sellerImg.naturalHeight * s) / 2,
         sellerImg.naturalWidth * s,
         sellerImg.naturalHeight * s
       );
@@ -740,61 +935,79 @@ function drawSellerIdentity(
       ctx.strokeStyle = borderColor;
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.roundRect(cursorX, y, size, size, 18);
+      ctx.arc(cursorX + size / 2, midY, size / 2, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
-      cursorX += size + 18;
+      cursorX += size + 14;
+    } else if (shape === "rounded") {
+      const r = Math.max(10, Math.round(size * 0.24));
+      ctx.beginPath();
+      ctx.roundRect(cursorX, imgTopY, size, size, r);
+      ctx.clip();
+      const s = Math.max(size / sellerImg.naturalWidth, size / sellerImg.naturalHeight);
+      ctx.drawImage(
+        sellerImg,
+        cursorX + (size - sellerImg.naturalWidth * s) / 2,
+        imgTopY + (size - sellerImg.naturalHeight * s) / 2,
+        sellerImg.naturalWidth * s,
+        sellerImg.naturalHeight * s
+      );
+      ctx.restore();
+      ctx.save();
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(cursorX, imgTopY, size, size, r);
+      ctx.stroke();
+      ctx.restore();
+      cursorX += size + 14;
     } else {
-      // Clean original aspect ratio (ideal for transparent PNG logos)
-      const maxLogoW = size * 2.4;
+      const maxLogoW = size * 2.5;
       const s = Math.min(maxLogoW / sellerImg.naturalWidth, size / sellerImg.naturalHeight);
       const dw = sellerImg.naturalWidth * s;
       const dh = sellerImg.naturalHeight * s;
-      ctx.drawImage(sellerImg, cursorX, y + (size - dh) / 2, dw, dh);
+      ctx.drawImage(sellerImg, cursorX, midY - dh / 2, dw, dh);
       ctx.restore();
-      cursorX += dw + 18;
+      cursorX += dw + 14;
     }
   }
 
-  if (shopName.trim()) {
+  if (cleanName) {
     ctx.save();
     ctx.fillStyle = inkColor;
-    ctx.font = `700 30px ${resolveFontFamily("modern", false)}`;
+    ctx.font = `700 ${textFontSize}px ${resolveFontFamily("modern", false)}`;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    const label = shopName.trim().slice(0, 28);
-    ctx.fillText(label, cursorX, midY);
-    cursorX += ctx.measureText(label).width;
+    ctx.fillText(cleanName, cursorX, midY + 1);
     ctx.restore();
   }
 
-  return cursorX - x;
+  return { width: totalW, height: totalH };
 }
 
-function drawTopPill(
+function drawInlinePill(
   ctx: CanvasRenderingContext2D,
-  rightX: number,
-  centerY: number,
+  x: number,
+  y: number,
   label: string,
   bgColor: string,
-  borderColor: string,
+  borderColor: string | null,
   textColor: string,
+  fontSize: number,
   withShield = false
-) {
+): { width: number; height: number } {
   ctx.save();
-  ctx.font = `700 23px ${resolveFontFamily("modern", false)}`;
-  const clean = label.trim().toUpperCase().slice(0, 24);
+  ctx.font = `800 ${fontSize}px ${resolveFontFamily("modern", false)}`;
+  const clean = label.trim().slice(0, 30);
   const textW = ctx.measureText(clean).width;
-  const iconSpace = withShield ? 30 : 0;
-  const padX = 24;
+  const iconSpace = withShield ? Math.round(fontSize * 1.25) : 0;
+  const padX = Math.round(fontSize * 0.78);
+  const pillH = Math.round(fontSize * 1.85);
   const pillW = textW + padX * 2 + iconSpace;
-  const pillH = 52;
-  const px = rightX - pillW;
-  const py = centerY - pillH / 2;
 
   ctx.fillStyle = bgColor;
   ctx.beginPath();
-  ctx.roundRect(px, py, pillW, pillH, pillH / 2);
+  ctx.roundRect(x, y, pillW, pillH, pillH / 2);
   ctx.fill();
 
   if (borderColor) {
@@ -804,13 +1017,52 @@ function drawTopPill(
   }
 
   if (withShield) {
-    drawShieldCheckVector(ctx, px + padX - 2, centerY - 12, 24, textColor);
+    const iconSize = Math.round(fontSize * 1.0);
+    drawShieldCheckVector(ctx, x + padX - 2, y + (pillH - iconSize) / 2, iconSize, textColor);
   }
 
   ctx.fillStyle = textColor;
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText(clean, px + padX + iconSpace, centerY + 1);
+  ctx.fillText(clean, x + padX + iconSpace, y + pillH / 2 + 1);
+  ctx.restore();
+
+  return { width: pillW, height: pillH };
+}
+
+function drawDiscountSeal(
+  ctx: CanvasRenderingContext2D,
+  centerX: number,
+  centerY: number,
+  radius: number,
+  percentOff: number,
+  bgColor: string,
+  textColor: string
+) {
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,0.28)";
+  ctx.shadowBlur = 24;
+  ctx.shadowOffsetY = 8;
+  ctx.fillStyle = bgColor;
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  ctx.strokeStyle = hexToRgba(textColor, 0.35);
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, radius - 7, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = textColor;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = `900 ${Math.round(radius * 0.54)}px ${resolveFontFamily("modern", false)}`;
+  ctx.fillText(`-${percentOff}%`, centerX, centerY - radius * 0.14);
+  ctx.font = `800 ${Math.round(radius * 0.24)}px ${resolveFontFamily("modern", false)}`;
+  ctx.fillText("OFF", centerX, centerY + radius * 0.34);
   ctx.restore();
 }
 
@@ -840,6 +1092,11 @@ export function resolveActivePalette(config: FlyerRenderConfig): {
   };
 }
 
+function getLogoPixelSize(size: LogoSize, scaleFactor: number): number {
+  const base = size === "sm" ? 50 : size === "lg" ? 86 : 66;
+  return Math.round(base * scaleFactor);
+}
+
 // --- Main High-DPI Renderer ---
 
 export async function renderFlyerToCanvas(
@@ -856,26 +1113,44 @@ export async function renderFlyerToCanvas(
   const palette = resolveActivePalette(config);
   const isCompactH = H <= 1100;
   const isMediumH = H > 1100 && H <= 1400;
-  const padX = 72;
+  const scaleFactor = isCompactH ? 0.8 : isMediumH ? 0.9 : 1;
+  const padX = isCompactH ? 60 : 70;
   const contentW = W - padX * 2;
 
-  // Choose dark or light site logo depending on surface contrast
+  const photoLayout: FlyerPhotoLayout = config.photoLayout || "single";
+  const logoPlacement: LogoPlacement = config.logoPlacement || "footer-right";
+  const logoSize: LogoSize = config.logoSize || "md";
+  const logoBackdrop: LogoBackdrop = config.logoBackdrop || "auto";
+
   const surfaceIsDark =
     config.template === "editorial" ||
     config.template === "luxe" ||
-    (config.template === "showcase" && !isLightColor(palette.accent));
+    ((config.template === "showcase" || config.template === "promo") &&
+      !isLightColor(palette.accent));
 
+  // Match platform logo strictly to background contrast so dark logos never disappear on dark themes
   const preferredPlatformLogo = surfaceIsDark
-    ? config.platformLogoDarkUrl || config.platformLogoLightUrl
-    : config.platformLogoLightUrl || config.platformLogoDarkUrl;
+    ? config.platformLogoDarkUrl || null
+    : config.platformLogoLightUrl || null;
 
-  const [productImg, platformLogoImg, sellerLogoImg] = await Promise.all([
-    loadCanvasImage(config.imageUrl),
-    config.showPlatformLogo && preferredPlatformLogo
-      ? loadCanvasImage(preferredPlatformLogo)
-      : Promise.resolve(null),
-    config.sellerLogoUrl ? loadCanvasImage(config.sellerLogoUrl) : Promise.resolve(null),
-  ]);
+  const extraUrls = config.extraImageUrls || [];
+
+  const [productImg1, productImg2, productImg3, platformLogoImg, sellerLogoImg] =
+    await Promise.all([
+      loadCanvasImage(config.imageUrl),
+      photoLayout !== "single" && extraUrls[0]
+        ? loadCanvasImage(extraUrls[0])
+        : Promise.resolve(null),
+      photoLayout === "grid3" && extraUrls[1]
+        ? loadCanvasImage(extraUrls[1])
+        : Promise.resolve(null),
+      config.showPlatformLogo && preferredPlatformLogo
+        ? loadCanvasImage(preferredPlatformLogo)
+        : Promise.resolve(null),
+      config.sellerLogoUrl ? loadCanvasImage(config.sellerLogoUrl) : Promise.resolve(null),
+    ]);
+
+  const photoImgs = [productImg1, productImg2, productImg3];
 
   const formattedPrice =
     config.price > 0 ? `₦${Math.round(config.price).toLocaleString("en-NG")}` : "";
@@ -883,9 +1158,112 @@ export async function renderFlyerToCanvas(
     config.oldPrice > config.price && config.oldPrice > 0
       ? `₦${Math.round(config.oldPrice).toLocaleString("en-NG")}`
       : "";
-  const displayTitle = config.title.trim() || "Your Product Title";
-  const hasSellerBrand = Boolean(sellerLogoImg || config.sellerShopName.trim());
+  const discountPercent =
+    config.oldPrice > config.price && config.price > 0
+      ? Math.round(((config.oldPrice - config.price) / config.oldPrice) * 100)
+      : 0;
+  const showDiscountPercent = discountPercent >= 5 && discountPercent <= 95;
 
+  const displayTitle = config.title.trim() || "Your Product Title";
+  const effectiveShopName = config.showSellerShopName ? config.sellerShopName.trim() : "";
+  const hasSellerBrand = Boolean(sellerLogoImg || effectiveShopName);
+  const logoPx = getLogoPixelSize(logoSize, scaleFactor);
+  const shopNameFontPx = Math.round((logoSize === "sm" ? 24 : logoSize === "lg" ? 32 : 28) * scaleFactor);
+
+  // Pre-measure typography block so lower panel height fits tightly (eliminates empty voids!)
+  const titleSize = Math.round(56 * scaleFactor);
+  ctx.save();
+  ctx.font = `${config.fontStyle === "classic" ? "700" : "800"} ${titleSize}px ${resolveFontFamily(
+    config.fontStyle,
+    true
+  )}`;
+  const measuredTitleLines = wrapLines(ctx, displayTitle, contentW, 2);
+  ctx.restore();
+
+  const hasPromoTag = Boolean(config.promoTag.trim());
+  const hasTagline = Boolean(config.tagline.trim());
+  const hasPrice = Boolean(config.showPrice && formattedPrice);
+  const hasCta = Boolean(config.ctaText?.trim());
+  const hasPhone = Boolean(config.showPhone && config.phone.trim());
+  const metaParts: string[] = [];
+  if (config.showLocation && config.location.trim()) metaParts.push(config.location.trim());
+  if (config.showCondition && config.condition.trim()) metaParts.push(config.condition.trim());
+  const hasMeta = metaParts.length > 0;
+  const hasFooterRow =
+    hasPhone ||
+    hasMeta ||
+    config.showPlatformLogo ||
+    (hasSellerBrand && logoPlacement === "footer-right");
+
+  // Compute exact needed height for the editorial block
+  let neededTextH = 0;
+  if (hasPromoTag) neededTextH += Math.round(36 * scaleFactor);
+  neededTextH += measuredTitleLines.length * Math.round(titleSize * 1.18);
+  if (hasTagline) neededTextH += Math.round(42 * scaleFactor);
+  if (hasPrice) neededTextH += Math.round(78 * scaleFactor);
+  if (hasCta || config.showJiTrust) neededTextH += Math.round(52 * scaleFactor);
+  if (hasFooterRow) {
+    const sellerFooterExtra =
+      hasSellerBrand && logoPlacement === "footer-right" && config.showPlatformLogo
+        ? Math.max(0, logoPx - 48)
+        : 0;
+    neededTextH += Math.round(118 * scaleFactor) + sellerFooterExtra;
+  }
+  const blockPadTop = Math.round(34 * scaleFactor);
+  const blockPadBot = Math.round(40 * scaleFactor);
+  const idealLowerPanelH = Math.min(
+    Math.round(H * (isCompactH ? 0.44 : 0.41)),
+    Math.max(Math.round(H * 0.25), neededTextH + blockPadTop + blockPadBot)
+  );
+
+  const needsHeaderBar = hasSellerBrand && logoPlacement === "header-bar";
+  const headerBarH = needsHeaderBar ? Math.max(Math.round(84 * scaleFactor), logoPx + 30) : 0;
+
+  // Helper to draw seller logo safely inside any corner of the photo rect
+  const drawPhotoCornerLogo = (
+    photoRect: { x: number; y: number; w: number; h: number },
+    isPhotoDarkHint: boolean
+  ) => {
+    if (!hasSellerBrand) return;
+    if (
+      logoPlacement !== "photo-tl" &&
+      logoPlacement !== "photo-tr" &&
+      logoPlacement !== "photo-bl" &&
+      logoPlacement !== "photo-br"
+    ) {
+      return;
+    }
+
+    const insetX = Math.round(36 * scaleFactor);
+    const insetY = Math.round(34 * scaleFactor);
+    const isRight = logoPlacement === "photo-tr" || logoPlacement === "photo-br";
+    const isBottom = logoPlacement === "photo-bl" || logoPlacement === "photo-br";
+
+    const usePill =
+      logoBackdrop === "pill" ||
+      (logoBackdrop === "auto" && (Boolean(effectiveShopName) || config.sellerLogoShape !== "clean"));
+
+    const pillH = Math.max(logoPx, shopNameFontPx + 10) + (usePill ? 20 : 0);
+    const anchorX = isRight ? photoRect.x + photoRect.w - insetX : photoRect.x + insetX;
+    const anchorY = isBottom ? photoRect.y + photoRect.h - insetY - pillH : photoRect.y + insetY;
+
+    drawSellerIdentityBadge(ctx, {
+      sellerImg: sellerLogoImg,
+      shape: config.sellerLogoShape,
+      shopName: effectiveShopName,
+      anchorX,
+      anchorY,
+      align: isRight ? "right" : "left",
+      size: logoPx,
+      textFontSize: shopNameFontPx,
+      inkColor: usePill ? "#111827" : isPhotoDarkHint ? "#FFFFFF" : "#111827",
+      borderColor: usePill ? "rgba(17,24,39,0.14)" : "rgba(255,255,255,0.65)",
+      pillBg: usePill ? "rgba(255,255,255,0.92)" : null,
+      pillBorder: usePill ? "rgba(17,24,39,0.08)" : null,
+    });
+  };
+
+  // Shared modern typography + balanced footer renderer
   const drawEditorialTypographyBlock = (opts: {
     startY: number;
     maxBottomY: number;
@@ -895,6 +1273,9 @@ export async function renderFlyerToCanvas(
     dividerColor: string;
     pillBg: string;
     pillText: string;
+    trustBg: string;
+    trustBorder: string;
+    trustInk: string;
   }) => {
     const {
       startY,
@@ -905,25 +1286,47 @@ export async function renderFlyerToCanvas(
       dividerColor,
       pillBg,
       pillText,
+      trustBg,
+      trustBorder,
+      trustInk,
     } = opts;
 
-    let y = startY;
-    const scaleFactor = isCompactH ? 0.8 : isMediumH ? 0.9 : 1;
+    const showSellerInFooterRight = hasSellerBrand && logoPlacement === "footer-right";
+    // When both seller logo AND platform logo are active in the bottom panel, seller logo sits cleanly
+    // in the upper-right of the editorial panel (opposite Title/Price) while ji.africa sits below the divider.
+    const showSellerBesidePrice = showSellerInFooterRight && config.showPlatformLogo;
+    const showSellerInBottomBar = showSellerInFooterRight && !config.showPlatformLogo;
 
-    // 1. Optional subtle promo eyebrow (modern uppercase tracking, no heavy box)
-    if (config.promoTag.trim()) {
+    const sellerMeasured = showSellerBesidePrice
+      ? measureSellerBrand(
+          ctx,
+          sellerLogoImg,
+          config.sellerLogoShape,
+          effectiveShopName,
+          logoPx,
+          shopNameFontPx
+        )
+      : { width: 0, height: 0, imgW: 0, textW: 0 };
+
+    const reservedRightW = showSellerBesidePrice
+      ? Math.min(Math.round(contentW * 0.36), Math.round(sellerMeasured.width + 26))
+      : 0;
+
+    let y = startY;
+
+    // 1. Optional subtle promo eyebrow
+    if (hasPromoTag) {
       ctx.save();
       ctx.fillStyle = accentInk;
-      ctx.font = `800 ${Math.round(24 * scaleFactor)}px ${resolveFontFamily("modern", false)}`;
+      ctx.font = `800 ${Math.round(23 * scaleFactor)}px ${resolveFontFamily("modern", false)}`;
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
-      ctx.fillText(config.promoTag.trim().toUpperCase().slice(0, 32), padX, y);
+      ctx.fillText(config.promoTag.trim().toUpperCase().slice(0, 34), padX, y);
       ctx.restore();
-      y += Math.round(38 * scaleFactor);
+      y += Math.round(36 * scaleFactor);
     }
 
-    // 2. Refined Product Title (up to 2 lines)
-    const titleSize = Math.round(58 * scaleFactor);
+    // 2. Refined Product Title (up to 2 lines, full width for grand presence)
     ctx.save();
     ctx.fillStyle = primaryInk;
     ctx.font = `${config.fontStyle === "classic" ? "700" : "800"} ${titleSize}px ${resolveFontFamily(
@@ -932,34 +1335,36 @@ export async function renderFlyerToCanvas(
     )}`;
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
-    const titleLines = wrapLines(ctx, displayTitle, contentW, 2);
+    const titleMaxW = showSellerBesidePrice ? contentW - reservedRightW : contentW;
+    const titleLines = wrapLines(ctx, displayTitle, titleMaxW, 2);
+    const titleTopY = y;
     for (const line of titleLines) {
       ctx.fillText(line, padX, y);
-      y += Math.round(titleSize * 1.18);
+      y += Math.round(titleSize * 1.17);
     }
     ctx.restore();
 
     // 3. Optional Short Tagline / Subtitle
-    if (config.tagline.trim()) {
+    if (hasTagline) {
       y += 4;
-      const tagSize = Math.round(28 * scaleFactor);
+      const tagSize = Math.round(26 * scaleFactor);
       ctx.save();
       ctx.fillStyle = secondaryInk;
       ctx.font = `500 ${tagSize}px ${resolveFontFamily("modern", false)}`;
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
-      const tagLines = wrapLines(ctx, config.tagline.trim(), contentW, 1);
+      const tagLines = wrapLines(ctx, config.tagline.trim(), titleMaxW, 1);
       if (tagLines[0]) {
         ctx.fillText(tagLines[0], padX, y);
-        y += Math.round(tagSize * 1.35);
+        y += Math.round(tagSize * 1.38);
       }
       ctx.restore();
     }
 
-    // 4. Minimalist Price Row (no big solid orange slab!)
-    if (config.showPrice && formattedPrice) {
-      y += Math.round(14 * scaleFactor);
-      const priceSize = Math.round(66 * scaleFactor);
+    // 4. Minimalist Price Row (with optional slash price, auto % OFF badge, and Negotiable pill)
+    if (hasPrice) {
+      y += Math.round(10 * scaleFactor);
+      const priceSize = Math.round(64 * scaleFactor);
       ctx.save();
       ctx.fillStyle = accentInk;
       ctx.font = `900 ${priceSize}px ${resolveFontFamily("modern", false)}`;
@@ -967,10 +1372,11 @@ export async function renderFlyerToCanvas(
       ctx.textBaseline = "alphabetic";
       const priceBaseline = y + Math.round(priceSize * 0.85);
       ctx.fillText(formattedPrice, padX, priceBaseline);
-      let nextX = padX + ctx.measureText(formattedPrice).width + 22;
+      let nextX = padX + ctx.measureText(formattedPrice).width + 20;
+      const maxRowX = W - padX - reservedRightW;
 
-      if (formattedOldPrice) {
-        const oldSize = Math.round(34 * scaleFactor);
+      if (formattedOldPrice && nextX + 90 < maxRowX) {
+        const oldSize = Math.round(32 * scaleFactor);
         ctx.fillStyle = secondaryInk;
         ctx.font = `600 ${oldSize}px ${resolveFontFamily("modern", false)}`;
         ctx.fillText(formattedOldPrice, nextX, priceBaseline - 4);
@@ -981,281 +1387,342 @@ export async function renderFlyerToCanvas(
         ctx.moveTo(nextX - 4, priceBaseline - oldSize * 0.36);
         ctx.lineTo(nextX + oldW + 4, priceBaseline - oldSize * 0.36);
         ctx.stroke();
-        nextX += oldW + 22;
+        nextX += oldW + 18;
       }
 
-      if (config.isNegotiable && nextX < W - padX - 150) {
-        const negText = "NEGOTIABLE";
-        ctx.font = `700 ${Math.round(20 * scaleFactor)}px ${resolveFontFamily("modern", false)}`;
-        const nw = ctx.measureText(negText).width;
-        const ph = Math.round(38 * scaleFactor);
-        const pw = nw + 26;
-        const py = priceBaseline - ph + 4;
-        ctx.fillStyle = pillBg;
-        ctx.beginPath();
-        ctx.roundRect(nextX, py, pw, ph, ph / 2);
-        ctx.fill();
-        ctx.fillStyle = pillText;
-        ctx.textBaseline = "middle";
-        ctx.fillText(negText, nextX + 13, py + ph / 2 + 1);
+      if (showDiscountPercent && config.template !== "promo" && nextX + 110 < maxRowX) {
+        const pctLabel = `SAVE ${discountPercent}%`;
+        const pillRes = drawInlinePill(
+          ctx,
+          nextX,
+          priceBaseline - Math.round(36 * scaleFactor),
+          pctLabel,
+          accentInk,
+          null,
+          getReadableTextColor(accentInk),
+          Math.round(19 * scaleFactor),
+          false
+        );
+        nextX += pillRes.width + 14;
+      }
+
+      if (config.isNegotiable && nextX + 125 < maxRowX) {
+        drawInlinePill(
+          ctx,
+          nextX,
+          priceBaseline - Math.round(36 * scaleFactor),
+          "NEGOTIABLE",
+          pillBg,
+          null,
+          pillText,
+          Math.round(19 * scaleFactor),
+          false
+        );
       }
 
       ctx.restore();
-      y += Math.round(priceSize * 1.12);
+      y += Math.round(priceSize * 1.1);
     }
 
-    // 5. Hairline Divider + Contact / Location / Branding Footer anchored cleanly at bottom
-    const footerY = Math.max(y + 18, maxBottomY - Math.round(108 * scaleFactor));
+    // 5. Optional CTA Chip + Safe Inline JI Trust Badge (never covers photo!)
+    if (hasCta || config.showJiTrust) {
+      y += Math.round(10 * scaleFactor);
+      let chipX = padX;
+      const chipFont = Math.round(20 * scaleFactor);
 
-    ctx.save();
-    ctx.strokeStyle = dividerColor;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(padX, footerY - 22);
-    ctx.lineTo(W - padX, footerY - 22);
-    ctx.stroke();
-    ctx.restore();
+      if (hasCta && config.ctaText) {
+        const res = drawInlinePill(
+          ctx,
+          chipX,
+          y,
+          config.ctaText.trim(),
+          pillBg,
+          dividerColor,
+          pillText,
+          chipFont,
+          false
+        );
+        chipX += res.width + 14;
+      }
 
-    let contactY = footerY;
-    const metaSize = Math.round(28 * scaleFactor);
+      if (config.showJiTrust) {
+        drawInlinePill(
+          ctx,
+          chipX,
+          y,
+          "JI Trust Protected",
+          trustBg,
+          trustBorder,
+          trustInk,
+          chipFont,
+          true
+        );
+      }
 
-    if (config.showPhone && config.phone.trim()) {
-      drawPhoneVector(ctx, padX, contactY + 2, metaSize, accentInk);
+      y += Math.round(44 * scaleFactor);
+    }
+
+    // Draw Seller Brand cleanly on the right side of the editorial block when both Seller Brand & ji.africa are ON
+    if (showSellerBesidePrice) {
+      const sellerY = titleTopY + Math.max(0, Math.round((y - titleTopY - logoPx) * 0.35));
+      drawSellerIdentityBadge(ctx, {
+        sellerImg: sellerLogoImg,
+        shape: config.sellerLogoShape,
+        shopName: effectiveShopName,
+        anchorX: W - padX,
+        anchorY: sellerY,
+        align: "right",
+        size: logoPx,
+        textFontSize: shopNameFontPx,
+        inkColor: primaryInk,
+        borderColor: dividerColor,
+        pillBg: null,
+      });
+    }
+
+    // 6. Hairline Divider + Contact / Location / Branding Footer
+    if (hasFooterRow) {
+      const footerH = Math.round(92 * scaleFactor);
+      const footerY = Math.max(y + Math.round(26 * scaleFactor), maxBottomY - footerH);
+
       ctx.save();
-      ctx.fillStyle = primaryInk;
-      ctx.font = `800 ${Math.round(34 * scaleFactor)}px ${resolveFontFamily("modern", false)}`;
-      ctx.textAlign = "left";
-      ctx.textBaseline = "top";
-      ctx.fillText(config.phone.trim(), padX + metaSize + 14, contactY - 2);
+      ctx.strokeStyle = dividerColor;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(padX, footerY - 18);
+      ctx.lineTo(W - padX, footerY - 18);
+      ctx.stroke();
       ctx.restore();
-      contactY += Math.round(46 * scaleFactor);
-    }
 
-    const metaParts: string[] = [];
-    if (config.showLocation && config.location.trim()) metaParts.push(config.location.trim());
-    if (config.showCondition && config.condition.trim()) metaParts.push(config.condition.trim());
+      let contactY = footerY;
+      const phoneIconSize = Math.round(28 * scaleFactor);
 
-    if (metaParts.length > 0) {
-      drawPinVector(ctx, padX, contactY + 2, Math.round(24 * scaleFactor), secondaryInk);
-      ctx.save();
-      ctx.fillStyle = secondaryInk;
-      ctx.font = `600 ${Math.round(25 * scaleFactor)}px ${resolveFontFamily("modern", false)}`;
-      ctx.textAlign = "left";
-      ctx.textBaseline = "top";
-      ctx.fillText(metaParts.join("  •  "), padX + Math.round(24 * scaleFactor) + 12, contactY);
-      ctx.restore();
-    }
+      if (hasPhone) {
+        drawPhoneVector(ctx, padX, contactY + 3, phoneIconSize, accentInk);
+        ctx.save();
+        ctx.fillStyle = primaryInk;
+        ctx.font = `800 ${Math.round(34 * scaleFactor)}px ${resolveFontFamily("modern", false)}`;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText(config.phone.trim(), padX + phoneIconSize + 14, contactY - 1);
+        ctx.restore();
+        contactY += Math.round(46 * scaleFactor);
+      }
 
-    // Optional unobtrusive ji.africa branding on bottom right
-    if (config.showPlatformLogo) {
-      const logoH = Math.round(44 * scaleFactor);
-      drawBrandLogo(
-        ctx,
-        platformLogoImg,
-        W - padX,
-        footerY - 2,
-        220,
-        logoH,
-        "right",
-        config.platformSiteName,
-        primaryInk,
-        accentInk
-      );
-      if (config.platformLinkText.trim()) {
+      if (hasMeta) {
+        const pinSize = Math.round(24 * scaleFactor);
+        drawPinVector(ctx, padX, contactY + 2, pinSize, secondaryInk);
         ctx.save();
         ctx.fillStyle = secondaryInk;
-        ctx.font = `600 ${Math.round(21 * scaleFactor)}px ${resolveFontFamily("modern", false)}`;
-        ctx.textAlign = "right";
+        ctx.font = `600 ${Math.round(25 * scaleFactor)}px ${resolveFontFamily("modern", false)}`;
+        ctx.textAlign = "left";
         ctx.textBaseline = "top";
-        ctx.fillText(config.platformLinkText.trim().slice(0, 34), W - padX, footerY + logoH + 6);
+        const metaMaxW =
+          config.showPlatformLogo || showSellerInBottomBar ? contentW * 0.56 : contentW - 40;
+        const metaText = wrapLines(ctx, metaParts.join("  •  "), metaMaxW, 1)[0] || "";
+        ctx.fillText(metaText, padX + pinSize + 12, contactY);
         ctx.restore();
       }
+
+      // Bottom-right slot: either White-Label Seller Brand OR subtle ji.africa brand
+      if (showSellerInBottomBar) {
+        const badgeH = Math.max(logoPx, shopNameFontPx + 10);
+        const alignedY = footerY + Math.max(0, Math.round((footerH - badgeH) / 2) - 6);
+        drawSellerIdentityBadge(ctx, {
+          sellerImg: sellerLogoImg,
+          shape: config.sellerLogoShape,
+          shopName: effectiveShopName,
+          anchorX: W - padX,
+          anchorY: alignedY,
+          align: "right",
+          size: logoPx,
+          textFontSize: shopNameFontPx,
+          inkColor: primaryInk,
+          borderColor: dividerColor,
+          pillBg: null,
+        });
+      } else if (config.showPlatformLogo) {
+        const logoH = Math.round(52 * scaleFactor);
+        drawBrandLogo(
+          ctx,
+          platformLogoImg,
+          W - padX,
+          footerY - 4,
+          240,
+          logoH,
+          "right",
+          config.platformSiteName,
+          primaryInk,
+          accentInk
+        );
+        if (config.platformLinkText.trim()) {
+          ctx.save();
+          ctx.fillStyle = secondaryInk;
+          ctx.font = `600 ${Math.round(22 * scaleFactor)}px ${resolveFontFamily("modern", false)}`;
+          ctx.textAlign = "right";
+          ctx.textBaseline = "top";
+          ctx.fillText(config.platformLinkText.trim().slice(0, 32), W - padX, footerY + logoH + 4);
+          ctx.restore();
+        }
+      }
     }
+  };
+
+  // Optional Clean Safe Header Bar (when user chooses "Above Photo (Header)")
+  const drawSafeHeaderBar = (bgHex: string, inkHex: string, borderHex: string) => {
+    if (!needsHeaderBar) return;
+    ctx.fillStyle = bgHex;
+    ctx.fillRect(0, 0, W, headerBarH);
+    const badgeH = Math.max(logoPx, shopNameFontPx + 10);
+    drawSellerIdentityBadge(ctx, {
+      sellerImg: sellerLogoImg,
+      shape: config.sellerLogoShape,
+      shopName: effectiveShopName,
+      anchorX: padX,
+      anchorY: Math.round((headerBarH - badgeH) / 2),
+      align: "left",
+      size: logoPx,
+      textFontSize: shopNameFontPx,
+      inkColor: inkHex,
+      borderColor: borderHex,
+      pillBg: null,
+    });
   };
 
   // =========================================================================
   // TEMPLATE 1: EDITORIAL FULL-BLEED (Seamless Photo + Silky Gradient Fade)
   // =========================================================================
   if (config.template === "editorial") {
-    drawTransformedProductImage(
+    ctx.fillStyle = palette.deepBg;
+    ctx.fillRect(0, 0, W, H);
+
+    drawSafeHeaderBar(palette.deepBg, "#FFFFFF", "rgba(255,255,255,0.28)");
+
+    const photoRect = { x: 0, y: headerBarH, w: W, h: H - headerBarH, radius: 0 };
+    drawPhotoStage(
       ctx,
-      productImg,
-      { x: 0, y: 0, w: W, h: H, radius: 0 },
+      photoImgs,
+      photoLayout,
+      photoRect,
       config.transform,
       palette.deepBg,
-      "#FFFFFF"
+      "#FFFFFF",
+      palette.deepBg
     );
 
-    // Soft top vignette so header logo/badge stays crisp
-    const topGrad = ctx.createLinearGradient(0, 0, 0, Math.round(H * 0.2));
-    topGrad.addColorStop(0, hexToRgba(palette.deepBg, 0.72));
-    topGrad.addColorStop(1, hexToRgba(palette.deepBg, 0));
-    ctx.fillStyle = topGrad;
-    ctx.fillRect(0, 0, W, Math.round(H * 0.2));
-
-    // Silky editorial bottom gradient fade (no boxy bars!)
-    const fadeStart = Math.round(H * (isCompactH ? 0.36 : 0.44));
+    const textStartY = H - idealLowerPanelH;
+    const fadeStart = Math.max(headerBarH + 40, textStartY - Math.round(H * 0.22));
     const botGrad = ctx.createLinearGradient(0, fadeStart, 0, H);
     botGrad.addColorStop(0, hexToRgba(palette.deepBg, 0));
-    botGrad.addColorStop(0.35, hexToRgba(palette.deepBg, 0.72));
-    botGrad.addColorStop(0.62, hexToRgba(palette.deepBg, 0.94));
+    botGrad.addColorStop(0.36, hexToRgba(palette.deepBg, 0.72));
+    botGrad.addColorStop(0.64, hexToRgba(palette.deepBg, 0.94));
     botGrad.addColorStop(1, palette.deepBg);
     ctx.fillStyle = botGrad;
     ctx.fillRect(0, fadeStart, W, H - fadeStart);
 
-    // Top Header
-    const headerY = isCompactH ? 44 : 62;
-    if (hasSellerBrand) {
-      drawSellerIdentity(
-        ctx,
-        sellerLogoImg,
-        config.sellerLogoShape,
-        config.sellerShopName,
-        padX,
-        headerY,
-        66,
-        "#FFFFFF",
-        "rgba(255,255,255,0.45)"
-      );
-    } else if (config.showPlatformLogo) {
-      drawBrandLogo(
-        ctx,
-        platformLogoImg,
-        padX,
-        headerY + 6,
-        240,
-        54,
-        "left",
-        config.platformSiteName,
-        "#FFFFFF",
-        mixHex(palette.accent, "#FFFFFF", 0.35)
-      );
-    }
-
-    if (config.showJiTrust) {
-      drawTopPill(
-        ctx,
-        W - padX,
-        headerY + 33,
-        "JI Trust Protected",
-        "rgba(5, 150, 105, 0.88)",
-        "rgba(167, 243, 208, 0.45)",
-        "#FFFFFF",
-        true
-      );
-    }
+    // Draw photo-corner logo only inside visible photo area above the text fade
+    drawPhotoCornerLogo(
+      { x: 0, y: headerBarH, w: W, h: Math.max(240, textStartY - headerBarH) },
+      true
+    );
 
     const brightAccent = isLightColor(palette.accent)
       ? palette.accent
       : mixHex(palette.accent, "#FFFFFF", 0.38);
 
     drawEditorialTypographyBlock({
-      startY: Math.round(H * (isCompactH ? 0.56 : isMediumH ? 0.61 : 0.65)),
-      maxBottomY: H - (isCompactH ? 44 : 64),
+      startY: textStartY + blockPadTop,
+      maxBottomY: H - blockPadBot,
       primaryInk: "#FFFFFF",
-      secondaryInk: "rgba(255,255,255,0.74)",
+      secondaryInk: "rgba(255,255,255,0.76)",
       accentInk: brightAccent,
       dividerColor: "rgba(255,255,255,0.22)",
       pillBg: "rgba(255,255,255,0.14)",
       pillText: "#FFFFFF",
+      trustBg: "rgba(16, 185, 129, 0.22)",
+      trustBorder: "rgba(110, 231, 183, 0.48)",
+      trustInk: "#A7F3D0",
     });
     return;
   }
 
   // =========================================================================
-  // TEMPLATE 2: CLASSIC BOUTIQUE (Airy Ivory / Auto-Pastel Editorial Studio)
+  // TEMPLATE 2: CLASSIC BOUTIQUE (Airy Warm Ivory / Auto-Pastel Studio)
   // =========================================================================
   if (config.template === "boutique") {
     ctx.fillStyle = palette.softBg;
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle delicate editorial top hairline accent bar
     ctx.fillStyle = palette.accent;
     ctx.fillRect(0, 0, W, 10);
 
-    const headerY = isCompactH ? 38 : 54;
-    if (hasSellerBrand) {
-      drawSellerIdentity(
-        ctx,
-        sellerLogoImg,
-        config.sellerLogoShape,
-        config.sellerShopName,
-        padX,
-        headerY,
-        62,
-        "#111827",
-        hexToRgba(palette.accent, 0.3)
-      );
-    } else if (config.showPlatformLogo) {
-      drawBrandLogo(
-        ctx,
-        platformLogoImg,
-        padX,
-        headerY + 5,
-        240,
-        52,
-        "left",
-        config.platformSiteName,
-        "#111827",
-        palette.accent
-      );
+    const topOffset = 10;
+    if (needsHeaderBar) {
+      const badgeH = Math.max(logoPx, shopNameFontPx + 10);
+      drawSellerIdentityBadge(ctx, {
+        sellerImg: sellerLogoImg,
+        shape: config.sellerLogoShape,
+        shopName: effectiveShopName,
+        anchorX: padX,
+        anchorY: topOffset + Math.round((headerBarH - badgeH) / 2),
+        align: "left",
+        size: logoPx,
+        textFontSize: shopNameFontPx,
+        inkColor: "#111827",
+        borderColor: hexToRgba(palette.accent, 0.25),
+        pillBg: null,
+      });
     }
 
-    if (config.showJiTrust) {
-      drawTopPill(
-        ctx,
-        W - padX,
-        headerY + 31,
-        "JI Trust Protected",
-        "rgba(5, 150, 105, 0.12)",
-        "rgba(5, 150, 105, 0.35)",
-        "#047857",
-        true
-      );
-    }
-
-    // Floating Hero Image Stage with subtle editorial shadow (no harsh box border)
-    const imgY = headerY + 86;
-    const imgH = Math.round(H * (isCompactH ? 0.48 : isMediumH ? 0.51 : 0.52));
+    const imgY = topOffset + (needsHeaderBar ? headerBarH + 8 : Math.round(44 * scaleFactor));
+    const imgH = H - imgY - idealLowerPanelH;
+    const photoRect = { x: padX, y: imgY, w: contentW, h: imgH, radius: 28 };
 
     ctx.save();
     ctx.shadowColor = "rgba(17, 24, 39, 0.12)";
-    ctx.shadowBlur = 44;
-    ctx.shadowOffsetY = 18;
+    ctx.shadowBlur = 42;
+    ctx.shadowOffsetY = 16;
     ctx.fillStyle = "#FFFFFF";
     ctx.beginPath();
-    ctx.roundRect(padX, imgY, contentW, imgH, 28);
+    ctx.roundRect(photoRect.x, photoRect.y, photoRect.w, photoRect.h, photoRect.radius);
     ctx.fill();
     ctx.restore();
 
-    drawTransformedProductImage(
+    drawPhotoStage(
       ctx,
-      productImg,
-      { x: padX, y: imgY, w: contentW, h: imgH, radius: 28 },
+      photoImgs,
+      photoLayout,
+      photoRect,
       config.transform,
       "#FFFFFF",
-      "#6B7280"
+      "#6B7280",
+      "#FFFFFF"
     );
+
+    drawPhotoCornerLogo(photoRect, false);
 
     const safeAccent = isLightColor(palette.accent)
       ? mixHex(palette.accent, "#111827", 0.45)
       : palette.accent;
 
     drawEditorialTypographyBlock({
-      startY: imgY + imgH + (isCompactH ? 28 : 42),
-      maxBottomY: H - (isCompactH ? 38 : 56),
+      startY: imgY + imgH + blockPadTop,
+      maxBottomY: H - blockPadBot,
       primaryInk: "#111827",
       secondaryInk: "#6B7280",
       accentInk: safeAccent,
       dividerColor: "rgba(17,24,39,0.12)",
       pillBg: hexToRgba(safeAccent, 0.12),
       pillText: safeAccent,
+      trustBg: "rgba(5, 150, 105, 0.12)",
+      trustBorder: "rgba(5, 150, 105, 0.34)",
+      trustInk: "#047857",
     });
     return;
   }
 
   // =========================================================================
-  // TEMPLATE 3: GLASSMORPHIC LUXE (Deep Mood + Ambient Glow + Frosted Glass)
+  // TEMPLATE 3: LUXE GLASS (Deep Mood + Ambient Glow + Frosted Glass Card)
   // =========================================================================
   if (config.template === "luxe") {
     const bgGrad = ctx.createLinearGradient(0, 0, W, H);
@@ -1264,7 +1731,6 @@ export async function renderFlyerToCanvas(
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
-    // Soft ambient radial glow matching product color
     const glow = ctx.createRadialGradient(
       W * 0.5,
       H * 0.34,
@@ -1273,76 +1739,57 @@ export async function renderFlyerToCanvas(
       H * 0.34,
       W * 0.72
     );
-    glow.addColorStop(0, hexToRgba(palette.accent, 0.36));
+    glow.addColorStop(0, hexToRgba(palette.accent, 0.38));
     glow.addColorStop(1, hexToRgba(palette.accent, 0));
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H);
 
-    const headerY = isCompactH ? 36 : 54;
-    if (hasSellerBrand) {
-      drawSellerIdentity(
-        ctx,
-        sellerLogoImg,
-        config.sellerLogoShape,
-        config.sellerShopName,
-        padX,
-        headerY,
-        62,
-        "#FFFFFF",
-        "rgba(255,255,255,0.28)"
-      );
-    } else if (config.showPlatformLogo) {
-      drawBrandLogo(
-        ctx,
-        platformLogoImg,
-        padX,
-        headerY + 5,
-        240,
-        52,
-        "left",
-        config.platformSiteName,
-        "#FFFFFF",
-        mixHex(palette.accent, "#FFFFFF", 0.35)
-      );
+    if (needsHeaderBar) {
+      const badgeH = Math.max(logoPx, shopNameFontPx + 10);
+      drawSellerIdentityBadge(ctx, {
+        sellerImg: sellerLogoImg,
+        shape: config.sellerLogoShape,
+        shopName: effectiveShopName,
+        anchorX: padX,
+        anchorY: Math.round((headerBarH - badgeH) / 2) + 8,
+        align: "left",
+        size: logoPx,
+        textFontSize: shopNameFontPx,
+        inkColor: "#FFFFFF",
+        borderColor: "rgba(255,255,255,0.28)",
+        pillBg: null,
+      });
     }
 
-    if (config.showJiTrust) {
-      drawTopPill(
-        ctx,
-        W - padX,
-        headerY + 31,
-        "JI Trust Protected",
-        "rgba(16, 185, 129, 0.18)",
-        "rgba(110, 231, 183, 0.45)",
-        "#A7F3D0",
-        true
-      );
-    }
+    const imgY = needsHeaderBar ? headerBarH + 14 : Math.round(46 * scaleFactor);
+    const glassGap = Math.round(22 * scaleFactor);
+    const glassBottomPad = Math.round(34 * scaleFactor);
+    const glassH = idealLowerPanelH - 6;
+    const imgH = H - imgY - glassH - glassGap - glassBottomPad;
+    const photoRect = { x: padX, y: imgY, w: contentW, h: imgH, radius: 30 };
 
-    const imgY = headerY + 86;
-    const imgH = Math.round(H * (isCompactH ? 0.47 : isMediumH ? 0.5 : 0.51));
-
-    drawTransformedProductImage(
+    drawPhotoStage(
       ctx,
-      productImg,
-      { x: padX, y: imgY, w: contentW, h: imgH, radius: 32 },
+      photoImgs,
+      photoLayout,
+      photoRect,
       config.transform,
       "#111827",
-      "#E5E7EB"
+      "#E5E7EB",
+      "#0F172A"
     );
 
-    // Subtle glass hairline around photo
     ctx.save();
     ctx.strokeStyle = "rgba(255,255,255,0.16)";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(padX, imgY, contentW, imgH, 32);
+    ctx.roundRect(photoRect.x, photoRect.y, photoRect.w, photoRect.h, photoRect.radius);
     ctx.stroke();
     ctx.restore();
 
-    // Frosted Glass Bottom Panel (soft translucent overlay)
-    const glassY = imgY + imgH + (isCompactH ? 20 : 32);
-    const glassH = H - glassY - (isCompactH ? 32 : 48);
+    drawPhotoCornerLogo(photoRect, true);
+
+    const glassY = imgY + imgH + glassGap;
     ctx.save();
     ctx.fillStyle = "rgba(255,255,255,0.07)";
     ctx.strokeStyle = "rgba(255,255,255,0.16)";
@@ -1358,122 +1805,251 @@ export async function renderFlyerToCanvas(
       : mixHex(palette.accent, "#FFFFFF", 0.42);
 
     drawEditorialTypographyBlock({
-      startY: glassY + (isCompactH ? 24 : 34),
-      maxBottomY: glassY + glassH - (isCompactH ? 18 : 26),
+      startY: glassY + Math.round(28 * scaleFactor),
+      maxBottomY: glassY + glassH - Math.round(22 * scaleFactor),
       primaryInk: "#FFFFFF",
       secondaryInk: "rgba(255,255,255,0.72)",
       accentInk: brightAccent,
       dividerColor: "rgba(255,255,255,0.16)",
       pillBg: hexToRgba(brightAccent, 0.18),
       pillText: brightAccent,
+      trustBg: "rgba(16, 185, 129, 0.18)",
+      trustBorder: "rgba(110, 231, 183, 0.45)",
+      trustInk: "#A7F3D0",
     });
     return;
   }
 
   // =========================================================================
-  // TEMPLATE 4: CLEAN SHOWCASE (Seamless Photo Top + Color-Matched Editorial Base)
+  // TEMPLATE 4: GALLERY FRAME (Minimalist Lookbook / Luxury Catalog Card)
   // =========================================================================
-  const splitY = Math.round(H * (isCompactH ? 0.56 : isMediumH ? 0.6 : 0.62));
+  if (config.template === "gallery") {
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(0, 0, W, H);
 
-  // Crisp pure white seamless top showcase (ideal for white-bg items & collages)
-  drawTransformedProductImage(
+    // Delicate inner museum frame border around whole canvas
+    const frameInset = Math.round(24 * scaleFactor);
+    ctx.save();
+    ctx.strokeStyle = hexToRgba(palette.accent, 0.25);
+    ctx.lineWidth = 2;
+    ctx.strokeRect(frameInset, frameInset, W - frameInset * 2, H - frameInset * 2);
+    ctx.restore();
+
+    if (needsHeaderBar) {
+      const badgeH = Math.max(logoPx, shopNameFontPx + 10);
+      drawSellerIdentityBadge(ctx, {
+        sellerImg: sellerLogoImg,
+        shape: config.sellerLogoShape,
+        shopName: effectiveShopName,
+        anchorX: padX,
+        anchorY: frameInset + Math.round((headerBarH - badgeH) / 2),
+        align: "left",
+        size: logoPx,
+        textFontSize: shopNameFontPx,
+        inkColor: "#111827",
+        borderColor: "rgba(17,24,39,0.15)",
+        pillBg: null,
+      });
+    }
+
+    const imgY = frameInset + (needsHeaderBar ? headerBarH + 6 : Math.round(32 * scaleFactor));
+    const imgH = H - imgY - idealLowerPanelH - frameInset;
+    const photoRect = { x: padX, y: imgY, w: contentW, h: imgH, radius: 14 };
+
+    drawPhotoStage(
+      ctx,
+      photoImgs,
+      photoLayout,
+      photoRect,
+      config.transform,
+      "#F9FAFB",
+      "#6B7280",
+      "#FFFFFF"
+    );
+
+    ctx.save();
+    ctx.strokeStyle = "rgba(17,24,39,0.08)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(photoRect.x, photoRect.y, photoRect.w, photoRect.h, photoRect.radius);
+    ctx.stroke();
+    ctx.restore();
+
+    drawPhotoCornerLogo(photoRect, false);
+
+    const safeAccent = isLightColor(palette.accent)
+      ? mixHex(palette.accent, "#111827", 0.45)
+      : palette.accent;
+
+    drawEditorialTypographyBlock({
+      startY: imgY + imgH + blockPadTop,
+      maxBottomY: H - frameInset - Math.round(26 * scaleFactor),
+      primaryInk: "#111827",
+      secondaryInk: "#6B7280",
+      accentInk: safeAccent,
+      dividerColor: "rgba(17,24,39,0.12)",
+      pillBg: hexToRgba(safeAccent, 0.1),
+      pillText: safeAccent,
+      trustBg: "rgba(5, 150, 105, 0.1)",
+      trustBorder: "rgba(5, 150, 105, 0.3)",
+      trustInk: "#047857",
+    });
+    return;
+  }
+
+  // =========================================================================
+  // TEMPLATE 5: FLASH PROMO (Modern High-Impact Offer + Discount Seal)
+  // =========================================================================
+  if (config.template === "promo") {
+    const baseColor = palette.accent;
+    const baseIsLight = isLightColor(baseColor);
+    const baseInk = getReadableTextColor(baseColor);
+
+    const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+    bgGrad.addColorStop(0, baseColor);
+    bgGrad.addColorStop(1, mixHex(baseColor, baseIsLight ? "#D1D5DB" : "#07090F", 0.38));
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle geometric accent arc in background
+    ctx.save();
+    ctx.fillStyle = baseIsLight ? "rgba(17,24,39,0.04)" : "rgba(255,255,255,0.06)";
+    ctx.beginPath();
+    ctx.arc(W * 0.92, H * 0.12, W * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    if (needsHeaderBar) {
+      const badgeH = Math.max(logoPx, shopNameFontPx + 10);
+      drawSellerIdentityBadge(ctx, {
+        sellerImg: sellerLogoImg,
+        shape: config.sellerLogoShape,
+        shopName: effectiveShopName,
+        anchorX: padX,
+        anchorY: Math.round((headerBarH - badgeH) / 2) + 8,
+        align: "left",
+        size: logoPx,
+        textFontSize: shopNameFontPx,
+        inkColor: baseInk,
+        borderColor: baseIsLight ? "rgba(17,24,39,0.22)" : "rgba(255,255,255,0.35)",
+        pillBg: null,
+      });
+    }
+
+    const imgY = needsHeaderBar ? headerBarH + 14 : Math.round(48 * scaleFactor);
+    const imgH = H - imgY - idealLowerPanelH;
+    const photoRect = { x: padX - 10, y: imgY, w: contentW + 20, h: imgH, radius: 34 };
+
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,0.24)";
+    ctx.shadowBlur = 40;
+    ctx.shadowOffsetY = 16;
+    ctx.fillStyle = "#FFFFFF";
+    ctx.beginPath();
+    ctx.roundRect(photoRect.x, photoRect.y, photoRect.w, photoRect.h, photoRect.radius);
+    ctx.fill();
+    ctx.restore();
+
+    drawPhotoStage(
+      ctx,
+      photoImgs,
+      photoLayout,
+      photoRect,
+      config.transform,
+      "#FFFFFF",
+      "#6B7280",
+      "#FFFFFF"
+    );
+
+    drawPhotoCornerLogo(photoRect, false);
+
+    // Eye-catching circular discount seal at bottom-right overlap of the photo frame (never covers heads!)
+    if (showDiscountPercent) {
+      const sealR = Math.round(72 * scaleFactor);
+      const sealBg = baseIsLight ? "#111827" : "#FEF08A";
+      const sealInk = baseIsLight ? "#FFFFFF" : "#111827";
+      drawDiscountSeal(
+        ctx,
+        photoRect.x + photoRect.w - sealR - 14,
+        photoRect.y + photoRect.h - Math.round(sealR * 0.45),
+        sealR,
+        discountPercent,
+        sealBg,
+        sealInk
+      );
+    }
+
+    drawEditorialTypographyBlock({
+      startY: imgY + imgH + blockPadTop,
+      maxBottomY: H - blockPadBot,
+      primaryInk: baseInk,
+      secondaryInk: baseIsLight ? "rgba(17,24,39,0.74)" : "rgba(255,255,255,0.8)",
+      accentInk: baseIsLight ? "#111827" : "#FEF08A",
+      dividerColor: baseIsLight ? "rgba(17,24,39,0.16)" : "rgba(255,255,255,0.24)",
+      pillBg: baseIsLight ? "rgba(17,24,39,0.1)" : "rgba(255,255,255,0.18)",
+      pillText: baseInk,
+      trustBg: baseIsLight ? "rgba(5, 150, 105, 0.14)" : "rgba(16, 185, 129, 0.25)",
+      trustBorder: baseIsLight ? "rgba(5, 150, 105, 0.35)" : "rgba(167, 243, 208, 0.55)",
+      trustInk: baseIsLight ? "#065F46" : "#ECFDF5",
+    });
+    return;
+  }
+
+  // =========================================================================
+  // TEMPLATE 6: CLEAN SHOWCASE (Seamless Photo Top + Color-Matched Base)
+  // =========================================================================
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillRect(0, 0, W, H);
+
+  drawSafeHeaderBar("#FFFFFF", "#111827", "rgba(17,24,39,0.14)");
+
+  const splitY = H - idealLowerPanelH;
+  const photoRect = { x: 0, y: headerBarH, w: W, h: splitY - headerBarH, radius: 0 };
+
+  drawPhotoStage(
     ctx,
-    productImg,
-    { x: 0, y: 0, w: W, h: splitY, radius: 0 },
+    photoImgs,
+    photoLayout,
+    photoRect,
     config.transform,
     "#FFFFFF",
-    "#6B7280"
+    "#6B7280",
+    "#FFFFFF"
   );
 
-  // Subtle floating header pills on top of photo
-  const headerY = isCompactH ? 36 : 52;
-  if (hasSellerBrand) {
-    // Subtle translucent white backing behind seller brand for guaranteed legibility
-    ctx.save();
-    ctx.fillStyle = "rgba(255,255,255,0.88)";
-    ctx.shadowColor = "rgba(0,0,0,0.08)";
-    ctx.shadowBlur = 18;
-    ctx.beginPath();
-    ctx.roundRect(padX - 14, headerY - 8, 360, 76, 38);
-    ctx.fill();
-    ctx.restore();
-    drawSellerIdentity(
-      ctx,
-      sellerLogoImg,
-      config.sellerLogoShape,
-      config.sellerShopName,
-      padX,
-      headerY,
-      60,
-      "#111827",
-      "rgba(17,24,39,0.12)"
-    );
-  } else if (config.showPlatformLogo) {
-    const lightLogoImg = config.platformLogoLightUrl
-      ? await loadCanvasImage(config.platformLogoLightUrl)
-      : platformLogoImg;
-    ctx.save();
-    ctx.fillStyle = "rgba(255,255,255,0.9)";
-    ctx.beginPath();
-    ctx.roundRect(padX - 16, headerY - 6, 250, 66, 33);
-    ctx.fill();
-    ctx.restore();
-    drawBrandLogo(
-      ctx,
-      lightLogoImg,
-      padX,
-      headerY + 3,
-      215,
-      48,
-      "left",
-      config.platformSiteName,
-      "#111827",
-      palette.accent
-    );
-  }
+  drawPhotoCornerLogo(photoRect, false);
 
-  if (config.showJiTrust) {
-    drawTopPill(
-      ctx,
-      W - padX,
-      headerY + 28,
-      "JI Trust Protected",
-      "rgba(5, 150, 105, 0.92)",
-      "rgba(255, 255, 255, 0.4)",
-      "#FFFFFF",
-      true
-    );
-  }
-
-  // Rich color-matched editorial lower section
   const lowerBg = palette.accent;
   const lowerInk = getReadableTextColor(lowerBg);
   const lowerIsLight = isLightColor(lowerBg);
 
   const lowerGrad = ctx.createLinearGradient(0, splitY, 0, H);
   lowerGrad.addColorStop(0, lowerBg);
-  lowerGrad.addColorStop(1, mixHex(lowerBg, lowerIsLight ? "#E5E7EB" : "#090D16", 0.25));
+  lowerGrad.addColorStop(1, mixHex(lowerBg, lowerIsLight ? "#E5E7EB" : "#090D16", 0.28));
   ctx.fillStyle = lowerGrad;
   ctx.fillRect(0, splitY, W, H - splitY);
 
   // Subtle decorative curve overlap into photo
   ctx.fillStyle = lowerBg;
   ctx.beginPath();
-  ctx.moveTo(0, splitY + 10);
-  ctx.quadraticCurveTo(W / 2, splitY - 34, W, splitY + 10);
-  ctx.lineTo(W, splitY + 30);
-  ctx.lineTo(0, splitY + 30);
+  ctx.moveTo(0, splitY + 8);
+  ctx.quadraticCurveTo(W / 2, splitY - 28, W, splitY + 8);
+  ctx.lineTo(W, splitY + 28);
+  ctx.lineTo(0, splitY + 28);
   ctx.closePath();
   ctx.fill();
 
   drawEditorialTypographyBlock({
-    startY: splitY + (isCompactH ? 30 : 48),
-    maxBottomY: H - (isCompactH ? 36 : 54),
+    startY: splitY + Math.round(28 * scaleFactor),
+    maxBottomY: H - blockPadBot,
     primaryInk: lowerInk,
     secondaryInk: lowerIsLight ? "rgba(17,24,39,0.72)" : "rgba(255,255,255,0.78)",
     accentInk: lowerIsLight ? "#111827" : "#FEF08A",
     dividerColor: lowerIsLight ? "rgba(17,24,39,0.16)" : "rgba(255,255,255,0.22)",
     pillBg: lowerIsLight ? "rgba(17,24,39,0.1)" : "rgba(255,255,255,0.16)",
     pillText: lowerInk,
+    trustBg: lowerIsLight ? "rgba(5, 150, 105, 0.14)" : "rgba(16, 185, 129, 0.24)",
+    trustBorder: lowerIsLight ? "rgba(5, 150, 105, 0.34)" : "rgba(167, 243, 208, 0.52)",
+    trustInk: lowerIsLight ? "#065F46" : "#ECFDF5",
   });
 }

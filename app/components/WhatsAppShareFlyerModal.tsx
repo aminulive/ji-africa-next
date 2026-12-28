@@ -69,8 +69,9 @@ export default function WhatsAppShareFlyerModal({
 }) {
   const { branding } = useSiteBranding();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [template, setTemplate] = useState<FlyerTemplate>("editorial");
+  const [template, setTemplate] = useState<FlyerTemplate>("showcase");
   const [showPlatformLogo, setShowPlatformLogo] = useState(true);
+  const [includeSellerLogo, setIncludeSellerLogo] = useState(true);
   const [extractedPalette, setExtractedPalette] = useState<ExtractedPalette | null>(null);
   const [copiedText, setCopiedText] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -81,10 +82,12 @@ export default function WhatsAppShareFlyerModal({
   const locationText = ad.shop_address || "Nigeria";
   const sellerPhone = String(ad.seller_phone || sellerPhoneFallback || "").trim();
   const productImageUrl = useMemo(() => getFirstImage(ad.image), [ad.image]);
+
+  // Strictly use seller_image (profile avatar/logo), never seller_shop_image (wide banner)
   const sellerLogoUrl = useMemo(() => {
-    const raw = ad.seller_shop_image || ad.seller_image || "";
+    const raw = ad.seller_image || "";
     return raw ? resolveImg(raw) : null;
-  }, [ad.seller_shop_image, ad.seller_image]);
+  }, [ad.seller_image]);
 
   const whatsappGroupCaption = [
     `🔥 *${ad.title || "Item for Sale"}*`,
@@ -124,6 +127,7 @@ export default function WhatsAppShareFlyerModal({
         customAccentColor: "#C2410C",
         extractedPalette,
         imageUrl: productImageUrl,
+        photoLayout: "single",
         transform: DEFAULT_PHOTO_TRANSFORM,
         title: String(ad.title || "Item for Sale"),
         tagline: "",
@@ -143,10 +147,14 @@ export default function WhatsAppShareFlyerModal({
         platformSiteName: branding.siteName || "Ji.Africa",
         platformLogoLightUrl: withAssetVersion(branding.logoLightUrl, branding.version),
         platformLogoDarkUrl: withAssetVersion(branding.logoDarkUrl, branding.version),
-        platformLinkText: adUrl.replace(/^https?:\/\/(www\.)?/, ""),
-        sellerLogoUrl,
+        platformLinkText: `ji.africa/ad/${ad.id}`,
+        sellerLogoUrl: includeSellerLogo ? sellerLogoUrl : null,
         sellerLogoShape: "circle",
         sellerShopName: String(ad.seller_shop_name || ""),
+        showSellerShopName: false,
+        logoPlacement: "footer-right",
+        logoSize: "md",
+        logoBackdrop: "auto",
       });
     });
     return () => {
@@ -155,9 +163,9 @@ export default function WhatsAppShareFlyerModal({
     };
   }, [
     ad,
-    adUrl,
     branding,
     extractedPalette,
+    includeSellerLogo,
     locationText,
     numericPrice,
     productImageUrl,
@@ -200,7 +208,7 @@ export default function WhatsAppShareFlyerModal({
             <div>
               <h3 className="font-black text-sm">WhatsApp Status &amp; Group Flyer Kit</h3>
               <p className="text-[11px] text-gray-300">
-                Auto-styled to match your photo — download or customize further in Flyer Studio
+                Auto-styled to match your photo — download or open in Flyer Studio
               </p>
             </div>
           </div>
@@ -219,14 +227,16 @@ export default function WhatsAppShareFlyerModal({
               <canvas ref={canvasRef} className="w-full h-full block" />
             </div>
 
-            {/* Quick 4-Template Switcher */}
+            {/* Quick 6-Template Switcher */}
             <div className="flex flex-wrap justify-center gap-1">
               {(
                 [
+                  { id: "showcase", label: "Showcase" },
                   { id: "editorial", label: "Editorial" },
                   { id: "boutique", label: "Boutique" },
                   { id: "luxe", label: "Luxe" },
-                  { id: "showcase", label: "Showcase" },
+                  { id: "gallery", label: "Gallery" },
+                  { id: "promo", label: "Promo" },
                 ] as const
               ).map((t) => (
                 <button
@@ -244,15 +254,28 @@ export default function WhatsAppShareFlyerModal({
               ))}
             </div>
 
-            <label className="flex items-center gap-1.5 text-[11px] font-bold text-gray-600 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={showPlatformLogo}
-                onChange={(e) => setShowPlatformLogo(e.target.checked)}
-                className="accent-brand-orange"
-              />
-              <span>Include {branding.siteName || "ji.africa"} logo</span>
-            </label>
+            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+              {sellerLogoUrl && (
+                <label className="flex items-center gap-1.5 text-[11px] font-bold text-gray-600 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={includeSellerLogo}
+                    onChange={(e) => setIncludeSellerLogo(e.target.checked)}
+                    className="accent-brand-orange"
+                  />
+                  <span>Profile logo</span>
+                </label>
+              )}
+              <label className="flex items-center gap-1.5 text-[11px] font-bold text-gray-600 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={showPlatformLogo}
+                  onChange={(e) => setShowPlatformLogo(e.target.checked)}
+                  className="accent-brand-orange"
+                />
+                <span>{branding.siteName || "ji.africa"} footer</span>
+              </label>
+            </div>
 
             <button
               type="button"
@@ -267,7 +290,7 @@ export default function WhatsAppShareFlyerModal({
               onClick={onClose}
               className="text-[11px] font-extrabold text-gray-700 hover:text-brand-orange inline-flex items-center gap-1"
             >
-              <span>Crop, Zoom &amp; Customize in Flyer Studio</span>
+              <span>Crop, Collage &amp; Customize in Studio</span>
               <ExternalLink className="w-3 h-3" />
             </Link>
           </div>
@@ -316,7 +339,7 @@ export default function WhatsAppShareFlyerModal({
             {ad.ji_trust_enabled && (
               <div className="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold">
                 <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>JI Trust Escrow badge is featured on this flyer.</span>
+                <span>JI Trust Escrow badge is featured safely in the flyer panel.</span>
               </div>
             )}
           </div>

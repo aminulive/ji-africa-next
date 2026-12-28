@@ -11,6 +11,7 @@ import {
   Download,
   Image as ImageIcon,
   Layers,
+  LayoutGrid,
   Loader2,
   Maximize2,
   MessageCircle,
@@ -18,15 +19,16 @@ import {
   Move,
   Palette,
   Phone,
-  PlusCircle,
   RotateCcw,
   RotateCw,
-  ShieldCheck,
+  Search,
+  Share2,
   Sparkles,
   Store,
   Tag,
   Type,
   Upload,
+  X,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -43,14 +45,19 @@ import {
   type ExtractedPalette,
   type FlyerAspect,
   type FlyerFontStyle,
+  type FlyerPhotoLayout,
   type FlyerPhotoTransform,
   type FlyerRenderConfig,
   type FlyerTemplate,
+  type LogoBackdrop,
+  type LogoPlacement,
+  type LogoSize,
   type SellerLogoShape,
 } from "../lib/flyerRenderer";
 
 const API_URL = "https://ji-africa-backend.onrender.com/api";
 const API_BASE = "https://ji-africa-backend.onrender.com";
+const FLYER_PREFS_KEY = "ji_flyer_studio_prefs_v2";
 
 type EditorTab = "photo" | "details" | "style" | "brand";
 type SellerLogoSource = "none" | "profile" | "custom";
@@ -84,45 +91,97 @@ interface CategoryRecord {
   name: string;
 }
 
+interface SavedFlyerPrefs {
+  template?: FlyerTemplate;
+  aspect?: FlyerAspect;
+  fontStyle?: FlyerFontStyle;
+  showPlatformLogo?: boolean;
+  sellerLogoShape?: SellerLogoShape;
+  logoPlacement?: LogoPlacement;
+  logoSize?: LogoSize;
+  logoBackdrop?: LogoBackdrop;
+  showSellerShopName?: boolean;
+}
+
 const PROMO_TAG_PRESETS = [
   "New Arrival",
   "Flash Sale",
   "Limited Stock",
   "Wholesale & Retail",
-  "Free Delivery",
   "Best Seller",
+];
+
+const CTA_PRESETS = [
+  "DM to Order",
+  "Order on WhatsApp",
+  "Nationwide Delivery",
+  "Pay on Delivery",
+  "Wholesale Available",
 ];
 
 const TEMPLATE_OPTIONS: Array<{
   id: FlyerTemplate;
   name: string;
+  shortName: string;
   desc: string;
   previewBg: string;
 }> = [
   {
     id: "editorial",
     name: "Editorial",
-    desc: "Full-bleed photo with silky fade",
+    shortName: "Editorial",
+    desc: "Full-bleed + silky fade",
     previewBg: "bg-gradient-to-b from-slate-600 via-slate-800 to-slate-950",
   },
   {
     id: "boutique",
     name: "Classic Boutique",
-    desc: "Airy light ivory studio",
+    shortName: "Boutique",
+    desc: "Airy ivory studio",
     previewBg: "bg-gradient-to-b from-amber-50 to-stone-100 border-t-4 border-brand-orange",
   },
   {
     id: "luxe",
     name: "Luxe Glass",
-    desc: "Dark mood with frosted card",
+    shortName: "Luxe",
+    desc: "Dark mood + glass",
     previewBg: "bg-gradient-to-br from-slate-900 via-indigo-950 to-black",
   },
   {
     id: "showcase",
     name: "Clean Showcase",
-    desc: "Seamless photo + color base",
+    shortName: "Showcase",
+    desc: "White photo + color base",
     previewBg: "bg-gradient-to-b from-white via-white to-brand-orange",
   },
+  {
+    id: "gallery",
+    name: "Gallery Frame",
+    shortName: "Gallery",
+    desc: "Minimal lookbook mat",
+    previewBg: "bg-white border-2 border-stone-300 ring-inset ring-2 ring-white",
+  },
+  {
+    id: "promo",
+    name: "Flash Promo",
+    shortName: "Promo",
+    desc: "Bold sale + % off seal",
+    previewBg: "bg-gradient-to-br from-orange-600 via-amber-600 to-rose-700",
+  },
+];
+
+const LOGO_PLACEMENT_OPTIONS: Array<{
+  id: LogoPlacement;
+  label: string;
+  hint: string;
+  safe: boolean;
+}> = [
+  { id: "footer-right", label: "Bottom Panel", hint: "Safe • Never covers photo", safe: true },
+  { id: "header-bar", label: "Above Photo", hint: "Safe • Dedicated top strip", safe: true },
+  { id: "photo-tl", label: "Photo Top-Left", hint: "Corner watermark", safe: false },
+  { id: "photo-tr", label: "Photo Top-Right", hint: "Corner watermark", safe: false },
+  { id: "photo-bl", label: "Photo Bot-Left", hint: "Lower corner", safe: false },
+  { id: "photo-br", label: "Photo Bot-Right", hint: "Lower corner", safe: false },
 ];
 
 function resolveImg(pathStr: string): string {
@@ -132,14 +191,22 @@ function resolveImg(pathStr: string): string {
     : `${API_BASE}${pathStr}`;
 }
 
-function getFirstImage(imageField: unknown): string {
-  if (!imageField) return "";
-  if (Array.isArray(imageField)) return resolveImg(String(imageField[0] || ""));
-  try {
-    const parsed = JSON.parse(String(imageField)) as unknown;
-    if (Array.isArray(parsed) && parsed[0]) return resolveImg(String(parsed[0]));
-  } catch {}
-  return resolveImg(String(imageField));
+function getAllImages(imageField: unknown): string[] {
+  if (!imageField) return [];
+  if (Array.isArray(imageField)) {
+    return imageField.map((v) => resolveImg(String(v || ""))).filter(Boolean);
+  }
+  const str = String(imageField).trim();
+  if (!str) return [];
+  if (str.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(str) as unknown;
+      if (Array.isArray(parsed)) {
+        return parsed.map((v) => resolveImg(String(v || ""))).filter(Boolean);
+      }
+    } catch {}
+  }
+  return [resolveImg(str)].filter(Boolean);
 }
 
 function FlyerStudioInner() {
@@ -161,16 +228,20 @@ function FlyerStudioInner() {
   const [user, setUser] = useState<StoredUser | null>(null);
   const [myAds, setMyAds] = useState<SellerAdRecord[]>([]);
   const [loadingMyAds, setLoadingMyAds] = useState(false);
+  const [adSearchQuery, setAdSearchQuery] = useState("");
   const [categories, setCategories] = useState<CategoryRecord[]>([]);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>("");
 
-  const [mode, setMode] = useState<"new" | "existing">("new");
+  const [mode, setMode] = useState<"editor" | "existing">("editor");
   const [activeTab, setActiveTab] = useState<EditorTab>("photo");
   const [selectedExistingAdId, setSelectedExistingAdId] = useState<number | null>(null);
   const [linkedAdId, setLinkedAdId] = useState<number | null>(null);
+  const [adGalleryImages, setAdGalleryImages] = useState<string[]>([]);
 
-  // Photo & Crop State
+  // Photo, Collage & Crop State
   const [imageDataUrl, setImageDataUrl] = useState<string>("");
+  const [extraImages, setExtraImages] = useState<[string, string]>(["", ""]);
+  const [photoLayout, setPhotoLayout] = useState<FlyerPhotoLayout>("single");
   const [transform, setTransform] = useState<FlyerPhotoTransform>(DEFAULT_PHOTO_TRANSFORM);
   const [isDraggingPhoto, setIsDraggingPhoto] = useState(false);
 
@@ -178,6 +249,7 @@ function FlyerStudioInner() {
   const [title, setTitle] = useState("");
   const [tagline, setTagline] = useState("");
   const [promoTag, setPromoTag] = useState("");
+  const [ctaText, setCtaText] = useState("");
   const [price, setPrice] = useState("");
   const [oldPrice, setOldPrice] = useState("");
   const [showPrice, setShowPrice] = useState(true);
@@ -191,27 +263,34 @@ function FlyerStudioInner() {
   const [jiTrustBadge, setJiTrustBadge] = useState(false);
 
   // Style & Color State
-  const [template, setTemplate] = useState<FlyerTemplate>("editorial");
+  const [template, setTemplate] = useState<FlyerTemplate>("showcase");
   const [aspect, setAspect] = useState<FlyerAspect>("story");
   const [fontStyle, setFontStyle] = useState<FlyerFontStyle>("modern");
   const [themePresetId, setThemePresetId] = useState<string>("auto");
   const [customAccentColor, setCustomAccentColor] = useState<string>("#C2410C");
   const [extractedPalette, setExtractedPalette] = useState<ExtractedPalette | null>(null);
 
-  // Logo & White-Label State
+  // Logo & White-Label State (Safe by default: No Logo + Shop Name OFF + Footer-Right safe placement)
   const [showPlatformLogo, setShowPlatformLogo] = useState(true);
   const [sellerLogoSource, setSellerLogoSource] = useState<SellerLogoSource>("none");
   const [customSellerLogoUrl, setCustomSellerLogoUrl] = useState<string>("");
-  const [sellerLogoShape, setSellerLogoShape] = useState<SellerLogoShape>("clean");
+  const [sellerLogoShape, setSellerLogoShape] = useState<SellerLogoShape>("circle");
   const [sellerShopName, setSellerShopName] = useState<string>("");
+  const [showSellerShopName, setShowSellerShopName] = useState<boolean>(false);
+  const [logoPlacement, setLogoPlacement] = useState<LogoPlacement>("footer-right");
+  const [logoSize, setLogoSize] = useState<LogoSize>("md");
+  const [logoBackdrop, setLogoBackdrop] = useState<LogoBackdrop>("auto");
+  const [prefsLoaded, setPrefsLoaded] = useState(false);
 
-  // Export & Publish State
+  // Export & Share State
   const [publishingAndDownloading, setPublishingAndDownloading] = useState(false);
+  const [sharingNative, setSharingNative] = useState(false);
   const [copiedCaption, setCopiedCaption] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
 
+  // Strictly use profile_image (the seller's avatar/shop logo), NEVER shop_image (wide banner)
   const profileLogoCandidate = useMemo(() => {
-    const raw = user?.shop_image || user?.profile_image || "";
+    const raw = user?.profile_image || "";
     return raw ? resolveImg(raw) : "";
   }, [user]);
 
@@ -220,6 +299,10 @@ function FlyerStudioInner() {
     if (sellerLogoSource === "profile" && profileLogoCandidate) return profileLogoCandidate;
     return null;
   }, [sellerLogoSource, customSellerLogoUrl, profileLogoCandidate]);
+
+  const hasAnySellerBrand = Boolean(
+    resolvedSellerLogoUrl || (showSellerShopName && sellerShopName.trim())
+  );
 
   const applyAdToStudio = useCallback(
     (ad: SellerAdRecord, fallbackUser?: StoredUser | null) => {
@@ -230,8 +313,11 @@ function FlyerStudioInner() {
       setIsNegotiable(Boolean(ad.is_negotiable));
       setLocation(ad.shop_address || "Nigeria");
       setCondition(ad.condition || "Available");
-      const img = getFirstImage(ad.image);
-      if (img) setImageDataUrl(img);
+      const gallery = getAllImages(ad.image);
+      setAdGalleryImages(gallery);
+      if (gallery[0]) setImageDataUrl(gallery[0]);
+      setExtraImages([gallery[1] || "", gallery[2] || ""]);
+      setPhotoLayout("single");
       setTransform(DEFAULT_PHOTO_TRANSFORM);
       setJiTrustBadge(Boolean(ad.ji_trust_enabled));
       const phone = String(ad.seller_phone || fallbackUser?.phone || "").trim();
@@ -240,11 +326,36 @@ function FlyerStudioInner() {
     []
   );
 
-  // Initial load: user session, categories, seller ads, and optional ?ad=<id> deep-link
+  // Initial load: saved studio prefs, fresh user profile, categories, seller ads, and ?ad=<id>
   useEffect(() => {
     let cancelled = false;
 
     const hydrate = async () => {
+      // 1. Restore saved preferences
+      try {
+        const rawPrefs = localStorage.getItem(FLYER_PREFS_KEY);
+        if (rawPrefs) {
+          const parsed = JSON.parse(rawPrefs) as SavedFlyerPrefs;
+          if (!cancelled) {
+            if (parsed.template) setTemplate(parsed.template);
+            if (parsed.aspect) setAspect(parsed.aspect);
+            if (parsed.fontStyle) setFontStyle(parsed.fontStyle);
+            if (typeof parsed.showPlatformLogo === "boolean") {
+              setShowPlatformLogo(parsed.showPlatformLogo);
+            }
+            if (parsed.sellerLogoShape) setSellerLogoShape(parsed.sellerLogoShape);
+            if (parsed.logoPlacement) setLogoPlacement(parsed.logoPlacement);
+            if (parsed.logoSize) setLogoSize(parsed.logoSize);
+            if (parsed.logoBackdrop) setLogoBackdrop(parsed.logoBackdrop);
+            if (typeof parsed.showSellerShopName === "boolean") {
+              setShowSellerShopName(parsed.showSellerShopName);
+            }
+          }
+        }
+      } catch {}
+      if (!cancelled) setPrefsLoaded(true);
+
+      // 2. Load cached user immediately
       const token = localStorage.getItem("ji_token");
       const storedUser = localStorage.getItem("ji_user");
       let parsedUser: StoredUser | null = null;
@@ -252,18 +363,50 @@ function FlyerStudioInner() {
       if (storedUser) {
         try {
           parsedUser = JSON.parse(storedUser) as StoredUser;
-          if (!cancelled) {
+          if (!cancelled && parsedUser) {
             setUser(parsedUser);
-            if (parsedUser?.phone) setPhoneOnFlyer(String(parsedUser.phone));
-            if (parsedUser?.shop_address) setLocation(String(parsedUser.shop_address));
-            if (parsedUser?.shop_name || parsedUser?.full_name) {
-              setSellerShopName(String(parsedUser.shop_name || ""));
-            }
-            if (parsedUser?.ji_trust_enrolled) setJiTrustBadge(true);
+            if (parsedUser.phone) setPhoneOnFlyer(String(parsedUser.phone));
+            if (parsedUser.shop_address) setLocation(String(parsedUser.shop_address));
+            if (parsedUser.shop_name) setSellerShopName(String(parsedUser.shop_name));
+            if (parsedUser.ji_trust_enrolled) setJiTrustBadge(true);
           }
         } catch {}
       }
 
+      // 3. Refresh live user profile (ensures fresh profile_image avatar is always available)
+      if (token) {
+        fetch(`${API_URL}/users/profile`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((data: { user?: StoredUser } | null) => {
+            if (cancelled || !data?.user) return;
+            const fresh = data.user;
+            setUser(fresh);
+            setPhoneOnFlyer((prev) => prev || String(fresh.phone || ""));
+            setLocation((prev) => prev || String(fresh.shop_address || ""));
+            setSellerShopName((prev) => prev || String(fresh.shop_name || ""));
+            try {
+              const prevStored = JSON.parse(localStorage.getItem("ji_user") || "{}") as Record<
+                string,
+                unknown
+              >;
+              localStorage.setItem(
+                "ji_user",
+                JSON.stringify({
+                  ...prevStored,
+                  profile_image: fresh.profile_image ?? prevStored.profile_image,
+                  shop_name: fresh.shop_name ?? prevStored.shop_name,
+                  phone: fresh.phone ?? prevStored.phone,
+                  shop_address: fresh.shop_address ?? prevStored.shop_address,
+                })
+              );
+            } catch {}
+          })
+          .catch(() => {});
+      }
+
+      // 4. Categories (for Publish Free Ad)
       fetch(`${API_URL}/categories`)
         .then((r) => (r.ok ? r.json() : []))
         .then((cats: unknown) => {
@@ -274,6 +417,7 @@ function FlyerStudioInner() {
         })
         .catch(() => {});
 
+      // 5. Seller existing ads
       if (token) {
         if (!cancelled) setLoadingMyAds(true);
         fetch(`${API_URL}/dashboard/seller`, {
@@ -295,6 +439,7 @@ function FlyerStudioInner() {
           });
       }
 
+      // 6. Optional ?ad=<id> deep-link
       if (initialAdParam) {
         fetch(`${API_URL}/ads/${encodeURIComponent(initialAdParam)}`)
           .then((r) => (r.ok ? r.json() : null))
@@ -320,7 +465,37 @@ function FlyerStudioInner() {
     };
   }, [initialAdParam, applyAdToStudio]);
 
-  // Auto-extract smart color palette whenever product photo changes
+  // Persist user's favorite studio branding preferences automatically
+  useEffect(() => {
+    if (!prefsLoaded) return;
+    try {
+      const payload: SavedFlyerPrefs = {
+        template,
+        aspect,
+        fontStyle,
+        showPlatformLogo,
+        sellerLogoShape,
+        logoPlacement,
+        logoSize,
+        logoBackdrop,
+        showSellerShopName,
+      };
+      localStorage.setItem(FLYER_PREFS_KEY, JSON.stringify(payload));
+    } catch {}
+  }, [
+    prefsLoaded,
+    template,
+    aspect,
+    fontStyle,
+    showPlatformLogo,
+    sellerLogoShape,
+    logoPlacement,
+    logoSize,
+    logoBackdrop,
+    showSellerShopName,
+  ]);
+
+  // Auto-extract smart color palette whenever main product photo changes
   useEffect(() => {
     if (!imageDataUrl) return;
     let cancelled = false;
@@ -334,15 +509,22 @@ function FlyerStudioInner() {
     };
   }, [imageDataUrl]);
 
-  const handlePhotoUpload = (file: File | null | undefined) => {
+  const handlePhotoUpload = (file: File | null | undefined, slot: 0 | 1 | 2 = 0) => {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setImageDataUrl(reader.result);
+      if (typeof reader.result !== "string") return;
+      const result = reader.result;
+      if (slot === 0) {
+        setImageDataUrl(result);
         setTransform(DEFAULT_PHOTO_TRANSFORM);
         setLinkedAdId(null);
         setSelectedExistingAdId(null);
+        setAdGalleryImages([]);
+      } else if (slot === 1) {
+        setExtraImages((prev) => [result, prev[1]]);
+      } else {
+        setExtraImages((prev) => [prev[0], result]);
       }
     };
     reader.readAsDataURL(file);
@@ -362,7 +544,12 @@ function FlyerStudioInner() {
 
   const numericPrice = Number(String(price).replace(/[^0-9.]/g, "")) || 0;
   const numericOldPrice = Number(String(oldPrice).replace(/[^0-9.]/g, "")) || 0;
-  const formattedPrice = numericPrice > 0 ? `₦${Math.round(numericPrice).toLocaleString("en-NG")}` : "";
+  const discountPct =
+    numericOldPrice > numericPrice && numericPrice > 0
+      ? Math.round(((numericOldPrice - numericPrice) / numericOldPrice) * 100)
+      : 0;
+  const formattedPrice =
+    numericPrice > 0 ? `₦${Math.round(numericPrice).toLocaleString("en-NG")}` : "";
   const displayTitle = title.trim() || "Your Product Title";
   const displayLocation = location.trim() || "Nigeria";
   const displayPhone = phoneOnFlyer.trim();
@@ -372,7 +559,8 @@ function FlyerStudioInner() {
       ? `${slugifyAdTitle(title)}-${linkedAdId}`
       : String(linkedAdId)
     : "";
-  const displayLinkText = linkedAdId ? `ji.africa/ad/${adSlug}` : "ji.africa";
+  // Clean short link on the printed flyer (never chops mid-word!)
+  const displayLinkText = linkedAdId ? `ji.africa/ad/${linkedAdId}` : "ji.africa";
   const fullShareUrl = linkedAdId
     ? `https://www.ji.africa/ad/${adSlug}`
     : "https://www.ji.africa";
@@ -384,10 +572,13 @@ function FlyerStudioInner() {
     showPrice && numericPrice > 0
       ? `💰 *Price:* ${formattedPrice}${
           numericOldPrice > numericPrice
-            ? ` ~(₦${Math.round(numericOldPrice).toLocaleString("en-NG")})~`
+            ? ` ~(₦${Math.round(numericOldPrice).toLocaleString("en-NG")})~${
+                discountPct >= 5 ? ` (-${discountPct}%)` : ""
+              }`
             : ""
         }${isNegotiable ? " (Negotiable)" : ""}`
       : "",
+    ctaText.trim() ? `✅ ${ctaText.trim()}` : "",
     showLocation && location.trim() ? `📍 *Location:* ${location.trim()}` : "",
     showPhone && displayPhone ? `📞 *Call / WhatsApp:* ${displayPhone}` : "",
     jiTrustBadge ? "🛡️ *JI Trust Escrow Protected*" : "",
@@ -400,6 +591,17 @@ function FlyerStudioInner() {
     .filter(Boolean)
     .join("\n");
 
+  const filteredMyAds = useMemo(() => {
+    const q = adSearchQuery.trim().toLowerCase();
+    if (!q) return myAds;
+    return myAds.filter(
+      (a) =>
+        (a.title || "").toLowerCase().includes(q) ||
+        (a.shop_address || "").toLowerCase().includes(q) ||
+        String(a.price || "").includes(q)
+    );
+  }, [myAds, adSearchQuery]);
+
   const renderConfig = useMemo<FlyerRenderConfig>(
     () => ({
       template,
@@ -409,10 +611,13 @@ function FlyerStudioInner() {
       customAccentColor,
       extractedPalette,
       imageUrl: imageDataUrl,
+      extraImageUrls: extraImages,
+      photoLayout,
       transform,
       title,
       tagline,
       promoTag,
+      ctaText,
       price: numericPrice,
       oldPrice: numericOldPrice,
       showPrice,
@@ -432,6 +637,10 @@ function FlyerStudioInner() {
       sellerLogoUrl: resolvedSellerLogoUrl,
       sellerLogoShape,
       sellerShopName,
+      showSellerShopName,
+      logoPlacement,
+      logoSize,
+      logoBackdrop,
     }),
     [
       template,
@@ -441,10 +650,13 @@ function FlyerStudioInner() {
       customAccentColor,
       extractedPalette,
       imageDataUrl,
+      extraImages,
+      photoLayout,
       transform,
       title,
       tagline,
       promoTag,
+      ctaText,
       numericPrice,
       numericOldPrice,
       showPrice,
@@ -462,6 +674,10 @@ function FlyerStudioInner() {
       resolvedSellerLogoUrl,
       sellerLogoShape,
       sellerShopName,
+      showSellerShopName,
+      logoPlacement,
+      logoSize,
+      logoBackdrop,
     ]
   );
 
@@ -517,6 +733,11 @@ function FlyerStudioInner() {
     } catch {}
   };
 
+  const buildDownloadFilename = useCallback(() => {
+    const slug = slugifyAdTitle(title) || "product";
+    return linkedAdId ? `flyer-${slug}-${linkedAdId}.png` : `flyer-${slug}-${aspect}.png`;
+  }, [title, linkedAdId, aspect]);
+
   const triggerDownload = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -524,17 +745,52 @@ function FlyerStudioInner() {
       const pngUrl = canvas.toDataURL("image/png");
       const a = document.createElement("a");
       a.href = pngUrl;
-      const slug = slugifyAdTitle(title) || "product";
-      a.download = linkedAdId
-        ? `flyer-${slug}-${linkedAdId}.png`
-        : `flyer-${slug}-${aspect}.png`;
+      a.download = buildDownloadFilename();
       a.click();
     } catch {
       setStatusMsg(
         "Could not export PNG due to cross-origin image restriction. Try uploading the photo directly from your device."
       );
     }
-  }, [title, linkedAdId, aspect]);
+  }, [buildDownloadFilename]);
+
+  // Mobile-friendly 1-tap Share (sends actual PNG image + caption via Web Share API when supported; falls back cleanly to WhatsApp web)
+  const handleShareFlyer = async () => {
+    const canvas = canvasRef.current;
+    const waFallbackUrl = `https://wa.me/?text=${encodeURIComponent(whatsappCaption)}`;
+
+    if (canvas && typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      setSharingNative(true);
+      try {
+        const blob = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob((b) => resolve(b), "image/png")
+        );
+        if (blob) {
+          const file = new File([blob], buildDownloadFilename(), { type: "image/png" });
+          const shareData: ShareData = {
+            title: displayTitle,
+            text: whatsappCaption,
+            files: [file],
+          };
+          if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+            await navigator.share(shareData);
+            setSharingNative(false);
+            return;
+          }
+        }
+      } catch (err) {
+        // Ignore user-cancelled share dialog
+        if (err instanceof Error && err.name === "AbortError") {
+          setSharingNative(false);
+          return;
+        }
+      } finally {
+        setSharingNative(false);
+      }
+    }
+
+    window.open(waFallbackUrl, "_blank", "noopener,noreferrer");
+  };
 
   const handlePublishAndDownload = async () => {
     const token = localStorage.getItem("ji_token");
@@ -561,6 +817,7 @@ function FlyerStudioInner() {
 
     if (!title.trim() || numericPrice <= 0) {
       setStatusMsg("Please enter a product title and price in the Details tab first.");
+      setMode("editor");
       setActiveTab("details");
       return;
     }
@@ -568,6 +825,7 @@ function FlyerStudioInner() {
     setPublishingAndDownloading(true);
     setStatusMsg("");
     try {
+      const uploadList = [imageDataUrl, ...extraImages].filter(Boolean);
       const res = await fetch(`${API_URL}/ads`, {
         method: "POST",
         headers: {
@@ -583,7 +841,7 @@ function FlyerStudioInner() {
           shop_address: displayLocation,
           is_negotiable: isNegotiable,
           ji_trust_enabled: jiTrustBadge,
-          images: imageDataUrl ? [imageDataUrl] : [],
+          images: uploadList,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as { adId?: number; error?: string };
@@ -591,7 +849,7 @@ function FlyerStudioInner() {
         const newId = Number(data.adId);
         setLinkedAdId(newId);
         setStatusMsg(
-          `Published live to ji.africa/ad/${slugifyAdTitle(title) ? `${slugifyAdTitle(title)}-${newId}` : newId} & downloading your flyer!`
+          `Published live to ji.africa/ad/${newId} & downloading your flyer!`
         );
         setTimeout(() => triggerDownload(), 300);
       } else {
@@ -610,956 +868,1304 @@ function FlyerStudioInner() {
   const aspectMeta = FLYER_ASPECT_DIMENSIONS[aspect];
 
   return (
-    <div className="max-w-6xl mx-auto space-y-5 pb-14">
-      {/* Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-gray-500 hover:text-brand-orange transition"
-        >
-          <ArrowLeft className="w-4 h-4" /> Back to Marketplace
-        </Link>
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 bg-orange-50 dark:bg-brand-orange/15 text-brand-orange border border-orange-200 dark:border-brand-orange/30 px-3 py-1 rounded-full text-[11px] font-black">
-            <Sparkles className="w-3.5 h-3.5" /> 100% Free • White-Label Ready
-          </span>
-        </div>
-      </div>
-
-      {/* Studio Header */}
-      <div className="bg-gradient-to-r from-gray-950 via-gray-900 to-slate-900 rounded-2xl p-5 sm:p-6 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-md border border-white/10">
-        <div>
-          <h1 className="text-lg sm:text-2xl font-black flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-amber-400 shrink-0" />
-            Free WhatsApp &amp; Social Flyer Studio
-          </h1>
-          <p className="text-xs text-gray-300 mt-1 max-w-xl leading-relaxed">
-            Create modern, boutique-grade flyers in seconds — drag to crop &amp; zoom your photo, auto-match colors to your product, add your own shop logo, or remove platform branding freely.
-          </p>
-        </div>
-
-        <div className="flex bg-white/10 p-1 rounded-xl border border-white/15 shrink-0 self-start sm:self-center">
-          <button
-            type="button"
-            onClick={() => setMode("new")}
-            className={`px-3.5 py-2 rounded-lg text-xs font-black transition cursor-pointer ${
-              mode === "new"
-                ? "bg-brand-orange text-white shadow"
-                : "text-gray-300 hover:text-white"
-            }`}
+    <div className="max-w-6xl mx-auto space-y-4 pb-14">
+      {/* Slim Compact Studio Header (keeps Editor + Live Preview immediately visible above the fold) */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <div className="flex items-center gap-3 min-w-0">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1 text-xs font-bold text-gray-500 hover:text-brand-orange transition shrink-0"
           >
-            Studio Editor
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode("existing")}
-            className={`px-3.5 py-2 rounded-lg text-xs font-black transition cursor-pointer ${
-              mode === "existing"
-                ? "bg-brand-orange text-white shadow"
-                : "text-gray-300 hover:text-white"
-            }`}
-          >
-            My Existing Ads {myAds.length > 0 ? `(${myAds.length})` : ""}
-          </button>
-        </div>
-      </div>
-
-      {/* Existing Ads Picker Drawer */}
-      {mode === "existing" && (
-        <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-gray-200 dark:border-neutral-800 p-5 shadow-sm space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-black text-gray-900 dark:text-neutral-100">
-                Pick One of Your Existing Adverts
-              </h2>
-              <p className="text-[11px] text-gray-500">
-                Click any listing to load its photo, price, and details straight into the Flyer Studio.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setMode("new")}
-              className="text-xs font-bold text-brand-orange hover:underline inline-flex items-center gap-1 cursor-pointer"
-            >
-              <PlusCircle className="w-3.5 h-3.5" /> Back to Editor
-            </button>
+            <ArrowLeft className="w-4 h-4" /> Back
+          </Link>
+          <span className="text-gray-300 dark:text-neutral-700">|</span>
+          <div className="min-w-0">
+            <h1 className="text-base sm:text-xl font-black text-gray-900 dark:text-neutral-100 flex items-center gap-1.5 truncate">
+              <Sparkles className="w-4 h-4 text-brand-orange shrink-0" />
+              Free WhatsApp &amp; Social Flyer Studio
+            </h1>
           </div>
-
-          {!user ? (
-            <div className="bg-orange-50 dark:bg-neutral-800 border border-orange-200 dark:border-neutral-700 rounded-xl p-5 text-center space-y-3">
-              <p className="text-xs font-bold text-gray-800 dark:text-neutral-200">
-                Log in to load your existing ji.africa listings, or design a brand-new flyer right now without an account.
-              </p>
-              <div className="flex flex-wrap justify-center gap-2">
-                <Link
-                  href="/login?redirect=/flyer"
-                  className="px-4 py-2 bg-brand-orange text-white rounded-lg text-xs font-black"
-                >
-                  Log In to Load My Ads
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => setMode("new")}
-                  className="px-4 py-2 bg-white border border-gray-200 text-gray-800 rounded-lg text-xs font-bold cursor-pointer"
-                >
-                  Create Without Login
-                </button>
-              </div>
-            </div>
-          ) : loadingMyAds ? (
-            <div className="py-8 flex justify-center">
-              <Loader2 className="w-6 h-6 animate-spin text-brand-orange" />
-            </div>
-          ) : myAds.length === 0 ? (
-            <div className="bg-gray-50 dark:bg-neutral-800 border border-gray-200 dark:border-neutral-700 rounded-xl p-5 text-center space-y-2">
-              <p className="text-xs font-bold text-gray-700 dark:text-neutral-200">
-                You haven&apos;t posted any adverts yet.
-              </p>
-              <button
-                type="button"
-                onClick={() => setMode("new")}
-                className="px-4 py-2 bg-brand-orange text-white rounded-lg text-xs font-black cursor-pointer"
-              >
-                Create a New Flyer
-              </button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[300px] overflow-y-auto pr-1">
-              {myAds.map((ad) => (
-                <button
-                  key={ad.id}
-                  type="button"
-                  onClick={() => {
-                    applyAdToStudio(ad, user);
-                    setMode("new");
-                  }}
-                  className={`flex items-center gap-3 p-2.5 rounded-xl border text-left transition cursor-pointer ${
-                    selectedExistingAdId === Number(ad.id)
-                      ? "border-brand-orange bg-orange-50/70 ring-2 ring-brand-orange/20"
-                      : "border-gray-200 dark:border-neutral-700 hover:border-brand-orange"
-                  }`}
-                >
-                  <img
-                    src={getFirstImage(ad.image) || "https://placehold.co/90x90?text=Ad"}
-                    alt={ad.title}
-                    className="w-12 h-12 rounded-lg object-cover bg-gray-100 shrink-0"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-extrabold text-gray-900 dark:text-neutral-100 truncate">
-                      {ad.title}
-                    </p>
-                    <p className="text-xs font-black text-brand-orange">
-                      ₦{Number(ad.price || 0).toLocaleString("en-NG")}
-                    </p>
-                    <p className="text-[10px] text-gray-400 truncate">
-                      {ad.shop_address || "Nigeria"}
-                    </p>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
         </div>
-      )}
+        <span className="inline-flex items-center gap-1.5 bg-orange-50 dark:bg-brand-orange/15 text-brand-orange border border-orange-200 dark:border-brand-orange/30 px-3 py-1 rounded-full text-[11px] font-black">
+          100% Free • White-Label Ready
+        </span>
+      </div>
 
       {/* Main 2-Column Studio */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* LEFT 7 COLS: Clean 4-Tab Editor */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* LEFT 7 COLS: Unified Editing Card (Integrated Studio Editor / My Existing Ads Switcher) */}
         <div className="lg:col-span-7 bg-white dark:bg-neutral-900 rounded-2xl border border-gray-200 dark:border-neutral-800 shadow-sm overflow-hidden">
-          {/* 4 Studio Tabs */}
-          <div className="grid grid-cols-4 border-b border-gray-200 dark:border-neutral-800 bg-gray-50/80 dark:bg-neutral-950 p-1.5 gap-1">
-            {(
-              [
-                { id: "photo", label: "Photo & Crop", icon: <Crop className="w-3.5 h-3.5" /> },
-                { id: "details", label: "Details", icon: <Tag className="w-3.5 h-3.5" /> },
-                { id: "style", label: "Style & Colors", icon: <Palette className="w-3.5 h-3.5" /> },
-                { id: "brand", label: "Logo & Brand", icon: <Store className="w-3.5 h-3.5" /> },
-              ] as const
-            ).map((t) => (
+          {/* Primary Top Switcher INSIDE Editing Block — Impossible to miss! */}
+          <div className="p-2.5 sm:p-3 bg-gray-950 text-white flex flex-wrap items-center justify-between gap-2">
+            <div className="grid grid-cols-2 w-full sm:w-auto sm:inline-flex bg-white/10 p-1 rounded-xl border border-white/10 gap-1">
               <button
-                key={t.id}
                 type="button"
-                onClick={() => setActiveTab(t.id)}
-                className={`py-2.5 px-2 rounded-xl text-[11px] sm:text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                  activeTab === t.id
-                    ? "bg-white dark:bg-neutral-800 text-brand-orange shadow-xs border border-orange-200/80 dark:border-brand-orange/30"
-                    : "text-gray-600 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white"
+                onClick={() => setMode("editor")}
+                className={`px-3.5 py-2 rounded-lg text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                  mode === "editor"
+                    ? "bg-brand-orange text-white shadow"
+                    : "text-gray-300 hover:text-white"
                 }`}
               >
-                {t.icon}
-                <span className="truncate">{t.label}</span>
+                <Sparkles className="w-3.5 h-3.5" />
+                Studio Editor
               </button>
-            ))}
+              <button
+                type="button"
+                onClick={() => setMode("existing")}
+                className={`px-3.5 py-2 rounded-lg text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                  mode === "existing"
+                    ? "bg-brand-orange text-white shadow"
+                    : "text-gray-300 hover:text-white"
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                My Existing Ads
+                {myAds.length > 0 && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+                      mode === "existing"
+                        ? "bg-white/25 text-white"
+                        : "bg-brand-orange/90 text-white"
+                    }`}
+                  >
+                    {myAds.length}
+                  </span>
+                )}
+              </button>
+            </div>
+
+            {linkedAdId && mode === "editor" && (
+              <span className="text-[11px] font-bold text-amber-300 inline-flex items-center gap-1 px-2">
+                Linked to Ad #{linkedAdId}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLinkedAdId(null);
+                    setSelectedExistingAdId(null);
+                  }}
+                  title="Detach from ad"
+                  className="text-gray-400 hover:text-white ml-0.5 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </span>
+            )}
           </div>
 
-          <div className="p-5 sm:p-6 space-y-5">
-            {/* TAB 1: PHOTO & CROP */}
-            {activeTab === "photo" && (
-              <div className="space-y-5">
+          {/* MODE A: MY EXISTING ADS PICKER (Right inside editing card!) */}
+          {mode === "existing" && (
+            <div className="p-5 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <label className="block text-[11px] font-black uppercase tracking-wider text-gray-500 mb-2">
-                    Product Photo
-                  </label>
-                  <label
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      handlePhotoUpload(e.dataTransfer.files?.[0]);
-                    }}
-                    className="flex flex-col sm:flex-row items-center justify-center gap-3 w-full py-5 px-4 border-2 border-dashed border-orange-300 dark:border-brand-orange/40 hover:border-brand-orange rounded-2xl bg-orange-50/40 dark:bg-neutral-800/60 cursor-pointer transition text-center"
-                  >
-                    <Upload className="w-5 h-5 text-brand-orange shrink-0" />
-                    <div>
-                      <span className="text-xs font-black text-gray-800 dark:text-neutral-100 block">
-                        {imageDataUrl ? "Change Product Photo" : "Click or Drop Product Photo Here"}
-                      </span>
-                      <span className="text-[11px] text-gray-500">
-                        Colors auto-match your product automatically
-                      </span>
-                    </div>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => handlePhotoUpload(e.target.files?.[0])}
-                    />
-                  </label>
-                </div>
-
-                {/* Fit vs Fill + Rotate + Reset */}
-                <div className="space-y-3 pt-1">
-                  <div className="flex items-center justify-between">
-                    <label className="text-[11px] font-black uppercase tracking-wider text-gray-500">
-                      Framing &amp; Crop Mode
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setTransform(DEFAULT_PHOTO_TRANSFORM)}
-                      className="text-[11px] font-bold text-gray-500 hover:text-brand-orange inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <RotateCcw className="w-3 h-3" /> Reset Framing
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setTransform((p) => ({ ...p, fitMode: "cover" }))}
-                      className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                        transform.fitMode === "cover"
-                          ? "bg-orange-50 border-brand-orange text-brand-orange"
-                          : "bg-gray-50 dark:bg-neutral-800 border-gray-200 dark:border-neutral-700 text-gray-700 dark:text-neutral-300"
-                      }`}
-                    >
-                      <Maximize2 className="w-3.5 h-3.5" /> Fill Frame
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setTransform((p) => ({ ...p, fitMode: "contain" }))}
-                      className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                        transform.fitMode === "contain"
-                          ? "bg-orange-50 border-brand-orange text-brand-orange"
-                          : "bg-gray-50 dark:bg-neutral-800 border-gray-200 dark:border-neutral-700 text-gray-700 dark:text-neutral-300"
-                      }`}
-                    >
-                      <Minimize2 className="w-3.5 h-3.5" /> Fit Whole
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setTransform((p) => ({
-                          ...p,
-                          rotation: (((p.rotation + 90) % 360) as 0 | 90 | 180 | 270),
-                        }))
-                      }
-                      className="py-2.5 px-3 rounded-xl border bg-gray-50 dark:bg-neutral-800 border-gray-200 dark:border-neutral-700 hover:border-brand-orange text-gray-700 dark:text-neutral-300 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
-                    >
-                      <RotateCw className="w-3.5 h-3.5" /> Rotate 90°
-                    </button>
-                  </div>
-                </div>
-
-                {/* Zoom & Position Sliders */}
-                <div className="space-y-4 bg-gray-50/80 dark:bg-neutral-800/50 rounded-2xl p-4 border border-gray-100 dark:border-neutral-800">
-                  <div>
-                    <div className="flex items-center justify-between text-xs font-bold text-gray-700 dark:text-neutral-200 mb-1.5">
-                      <span className="inline-flex items-center gap-1.5">
-                        <ZoomIn className="w-3.5 h-3.5 text-brand-orange" /> Zoom
-                      </span>
-                      <span className="text-[11px] font-black text-brand-orange">
-                        {Math.round(transform.zoom * 100)}%
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0.75}
-                      max={3}
-                      step={0.05}
-                      value={transform.zoom}
-                      onChange={(e) =>
-                        setTransform((p) => ({ ...p, zoom: parseFloat(e.target.value) }))
-                      }
-                      className="w-full accent-brand-orange cursor-pointer"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <div className="flex items-center justify-between text-[11px] font-bold text-gray-600 dark:text-neutral-300 mb-1">
-                        <span>Horizontal Position</span>
-                        <span>{Math.round(transform.offsetX * 100)}%</span>
-                      </div>
-                      <input
-                        type="range"
-                        min={-1}
-                        max={1}
-                        step={0.02}
-                        value={transform.offsetX}
-                        onChange={(e) =>
-                          setTransform((p) => ({ ...p, offsetX: parseFloat(e.target.value) }))
-                        }
-                        className="w-full accent-brand-orange cursor-pointer"
-                      />
-                    </div>
-                    <div>
-                      <div className="flex items-center justify-between text-[11px] font-bold text-gray-600 dark:text-neutral-300 mb-1">
-                        <span>Vertical Position</span>
-                        <span>{Math.round(transform.offsetY * 100)}%</span>
-                      </div>
-                      <input
-                        type="range"
-                        min={-1}
-                        max={1}
-                        step={0.02}
-                        value={transform.offsetY}
-                        onChange={(e) =>
-                          setTransform((p) => ({ ...p, offsetY: parseFloat(e.target.value) }))
-                        }
-                        className="w-full accent-brand-orange cursor-pointer"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-gray-200/70 dark:border-neutral-700">
-                    <div>
-                      <div className="flex items-center justify-between text-[11px] font-bold text-gray-600 dark:text-neutral-300 mb-1">
-                        <span>Brightness</span>
-                        <span>{transform.brightness}%</span>
-                      </div>
-                      <input
-                        type="range"
-                        min={80}
-                        max={130}
-                        step={2}
-                        value={transform.brightness}
-                        onChange={(e) =>
-                          setTransform((p) => ({ ...p, brightness: parseInt(e.target.value, 10) }))
-                        }
-                        className="w-full accent-brand-orange cursor-pointer"
-                      />
-                    </div>
-                    <div>
-                      <div className="flex items-center justify-between text-[11px] font-bold text-gray-600 dark:text-neutral-300 mb-1">
-                        <span>Contrast</span>
-                        <span>{transform.contrast}%</span>
-                      </div>
-                      <input
-                        type="range"
-                        min={80}
-                        max={130}
-                        step={2}
-                        value={transform.contrast}
-                        onChange={(e) =>
-                          setTransform((p) => ({ ...p, contrast: parseInt(e.target.value, 10) }))
-                        }
-                        className="w-full accent-brand-orange cursor-pointer"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("details")}
-                    className="px-4 py-2 rounded-xl bg-gray-900 hover:bg-brand-orange text-white text-xs font-black transition cursor-pointer"
-                  >
-                    Next: Product Details &rarr;
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* TAB 2: DETAILS */}
-            {activeTab === "details" && (
-              <div className="space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <div className="sm:col-span-2">
-                    <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
-                      Product Title *
-                    </label>
-                    <input
-                      type="text"
-                      value={title}
-                      onChange={(e) => setTitle(e.target.value)}
-                      placeholder="e.g. Velvet Hair Ribbon Scrunchie Set"
-                      className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm outline-none focus:border-brand-orange"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
-                      Short Tagline / Subtitle (Optional)
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={80}
-                      value={tagline}
-                      onChange={(e) => setTagline(e.target.value)}
-                      placeholder="e.g. Available in 4 luxury colors • Nationwide delivery"
-                      className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm outline-none focus:border-brand-orange"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
-                      Price (₦)
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={price}
-                      onChange={(e) => setPrice(e.target.value.replace(/[^0-9]/g, ""))}
-                      placeholder="e.g. 1000"
-                      className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm font-bold outline-none focus:border-brand-orange"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
-                      Old / Was Price (Optional Slash)
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={oldPrice}
-                      onChange={(e) => setOldPrice(e.target.value.replace(/[^0-9]/g, ""))}
-                      placeholder="e.g. 2500"
-                      className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm outline-none focus:border-brand-orange"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
-                      Phone / WhatsApp on Flyer
-                    </label>
-                    <div className="relative">
-                      <Phone className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="text"
-                        value={phoneOnFlyer}
-                        onChange={(e) => setPhoneOnFlyer(e.target.value)}
-                        placeholder="e.g. 0801 234 5678"
-                        className="w-full pl-9 pr-3 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm outline-none focus:border-brand-orange"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
-                      Location
-                    </label>
-                    <input
-                      type="text"
-                      value={location}
-                      onChange={(e) => setLocation(e.target.value)}
-                      placeholder="e.g. Kaduna, Lagos, Abuja"
-                      className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm outline-none focus:border-brand-orange"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
-                      Condition
-                    </label>
-                    <select
-                      value={condition}
-                      onChange={(e) => setCondition(e.target.value)}
-                      className="w-full px-3 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm outline-none focus:border-brand-orange"
-                    >
-                      <option value="Brand New">Brand New</option>
-                      <option value="Foreign Used (Tokunbo)">Foreign Used (Tokunbo)</option>
-                      <option value="Nigerian Used">Nigerian Used</option>
-                      <option value="Wholesale & Retail">Wholesale &amp; Retail</option>
-                      <option value="Available">Available</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
-                      Promo Eyebrow Tag (Optional)
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={32}
-                      value={promoTag}
-                      onChange={(e) => setPromoTag(e.target.value)}
-                      placeholder="e.g. New Arrival, Flash Sale"
-                      className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm outline-none focus:border-brand-orange"
-                    />
-                  </div>
-                </div>
-
-                {/* Quick Promo Chips */}
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[10px] font-black uppercase text-gray-400 mr-1">
-                    Quick Tags:
-                  </span>
-                  {PROMO_TAG_PRESETS.map((tag) => (
-                    <button
-                      key={tag}
-                      type="button"
-                      onClick={() => setPromoTag((prev) => (prev === tag ? "" : tag))}
-                      className={`px-2.5 py-1 rounded-full text-[10px] font-bold border transition cursor-pointer ${
-                        promoTag === tag
-                          ? "bg-brand-orange text-white border-brand-orange"
-                          : "bg-gray-50 dark:bg-neutral-800 text-gray-600 dark:text-neutral-300 border-gray-200 dark:border-neutral-700 hover:border-brand-orange"
-                      }`}
-                    >
-                      {tag}
-                    </button>
-                  ))}
-                </div>
-
-                {/* Clean Show / Hide Element Toggles */}
-                <div className="pt-3 border-t border-gray-100 dark:border-neutral-800">
-                  <p className="text-[10px] font-black uppercase tracking-wider text-gray-400 mb-2">
-                    Show / Hide Elements on Flyer
+                  <h2 className="text-sm font-black text-gray-900 dark:text-neutral-100">
+                    Load Any of Your Adverts Into the Studio
+                  </h2>
+                  <p className="text-[11px] text-gray-500">
+                    Tap a listing to import its photos, price, location, and phone automatically.
                   </p>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {[
-                      { label: "Price", checked: showPrice, set: setShowPrice },
-                      { label: "Negotiable Tag", checked: isNegotiable, set: setIsNegotiable },
-                      { label: "Phone Number", checked: showPhone, set: setShowPhone },
-                      { label: "Location", checked: showLocation, set: setShowLocation },
-                      { label: "Condition", checked: showCondition, set: setShowCondition },
-                      { label: "JI Trust Badge", checked: jiTrustBadge, set: setJiTrustBadge },
-                    ].map((opt) => (
-                      <label
-                        key={opt.label}
-                        className="flex items-center gap-2 px-3 py-2 rounded-xl bg-gray-50 dark:bg-neutral-800/70 border border-gray-200/80 dark:border-neutral-700 text-xs font-bold text-gray-700 dark:text-neutral-200 cursor-pointer"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={opt.checked}
-                          onChange={(e) => opt.set(e.target.checked)}
-                          className="accent-brand-orange"
-                        />
-                        <span className="truncate">{opt.label}</span>
-                      </label>
-                    ))}
-                  </div>
                 </div>
-
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("style")}
-                    className="px-4 py-2 rounded-xl bg-gray-900 hover:bg-brand-orange text-white text-xs font-black transition cursor-pointer"
-                  >
-                    Next: Style &amp; Colors &rarr;
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* TAB 3: STYLE & COLORS */}
-            {activeTab === "style" && (
-              <div className="space-y-5">
-                {/* 4 Modern Templates */}
-                <div>
-                  <label className="block text-[11px] font-black uppercase tracking-wider text-gray-500 mb-2">
-                    Layout Style
-                  </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                    {TEMPLATE_OPTIONS.map((tpl) => {
-                      const active = template === tpl.id;
-                      return (
-                        <button
-                          key={tpl.id}
-                          type="button"
-                          onClick={() => setTemplate(tpl.id)}
-                          className={`p-2 rounded-xl border text-left transition cursor-pointer ${
-                            active
-                              ? "border-brand-orange bg-orange-50/70 dark:bg-brand-orange/15 ring-2 ring-brand-orange/25"
-                              : "border-gray-200 dark:border-neutral-700 hover:border-brand-orange"
-                          }`}
-                        >
-                          <div
-                            className={`h-12 w-full rounded-lg mb-2 border border-black/10 ${tpl.previewBg}`}
-                          />
-                          <p className="text-[11px] font-black text-gray-900 dark:text-neutral-100 leading-tight">
-                            {tpl.name}
-                          </p>
-                          <p className="text-[9.5px] text-gray-500 leading-tight mt-0.5">
-                            {tpl.desc}
-                          </p>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Output Aspect Format + Typography */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-[11px] font-black uppercase tracking-wider text-gray-500 mb-2">
-                      <Layers className="w-3 h-3 inline mr-1" /> Flyer Format
-                    </label>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {(["story", "post", "square"] as FlyerAspect[]).map((asp) => (
-                        <button
-                          key={asp}
-                          type="button"
-                          onClick={() => setAspect(asp)}
-                          className={`py-2 px-2 rounded-xl border text-[11px] font-extrabold transition cursor-pointer ${
-                            aspect === asp
-                              ? "bg-brand-orange text-white border-brand-orange"
-                              : "bg-gray-50 dark:bg-neutral-800 border-gray-200 dark:border-neutral-700 text-gray-700 dark:text-neutral-300"
-                          }`}
-                        >
-                          {FLYER_ASPECT_DIMENSIONS[asp].shortLabel}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-black uppercase tracking-wider text-gray-500 mb-2">
-                      <Type className="w-3 h-3 inline mr-1" /> Typography
-                    </label>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setFontStyle("modern")}
-                        className={`py-2 px-3 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
-                          fontStyle === "modern"
-                            ? "bg-gray-900 text-white border-gray-900"
-                            : "bg-gray-50 dark:bg-neutral-800 border-gray-200 dark:border-neutral-700 text-gray-700 dark:text-neutral-300"
-                        }`}
-                      >
-                        Modern Sans
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setFontStyle("classic")}
-                        className={`py-2 px-3 rounded-xl border text-xs font-serif font-bold transition cursor-pointer ${
-                          fontStyle === "classic"
-                            ? "bg-gray-900 text-white border-gray-900"
-                            : "bg-gray-50 dark:bg-neutral-800 border-gray-200 dark:border-neutral-700 text-gray-700 dark:text-neutral-300"
-                        }`}
-                      >
-                        Classic Serif
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Smart Auto-Extracted Swatches from Uploaded Photo */}
-                {extractedPalette && extractedPalette.swatches.length > 0 && (
-                  <div className="p-3.5 rounded-xl bg-orange-50/50 dark:bg-neutral-800/60 border border-orange-200/70 dark:border-neutral-700 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-black text-gray-800 dark:text-neutral-100 inline-flex items-center gap-1.5">
-                        <Sparkles className="w-3.5 h-3.5 text-brand-orange" />
-                        Colors Extracted From Your Photo
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setThemePresetId("auto")}
-                        className={`text-[10px] font-black px-2 py-0.5 rounded-full cursor-pointer ${
-                          themePresetId === "auto"
-                            ? "bg-brand-orange text-white"
-                            : "bg-white text-gray-600 border border-gray-200"
-                        }`}
-                      >
-                        Auto Best Match
-                      </button>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {extractedPalette.swatches.map((hex) => {
-                        const isPicked =
-                          themePresetId === "custom" &&
-                          customAccentColor.toLowerCase() === hex.toLowerCase();
-                        return (
-                          <button
-                            key={hex}
-                            type="button"
-                            onClick={() => {
-                              setCustomAccentColor(hex);
-                              setThemePresetId("custom");
-                            }}
-                            title={`Use ${hex} from photo`}
-                            className={`w-8 h-8 rounded-full border-2 shadow-xs transition cursor-pointer ${
-                              isPicked
-                                ? "border-gray-900 scale-110 ring-2 ring-brand-orange/40"
-                                : "border-white hover:scale-105"
-                            }`}
-                            style={{ backgroundColor: hex }}
-                          />
-                        );
-                      })}
-                    </div>
+                {myAds.length > 4 && (
+                  <div className="relative w-full sm:w-56">
+                    <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={adSearchQuery}
+                      onChange={(e) => setAdSearchQuery(e.target.value)}
+                      placeholder="Filter my ads..."
+                      className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-gray-200 dark:border-neutral-700 bg-gray-50 dark:bg-neutral-950 outline-none focus:border-brand-orange"
+                    />
                   </div>
                 )}
+              </div>
 
-                {/* Curated Color Presets + Custom Picker */}
-                <div>
-                  <label className="block text-[11px] font-black uppercase tracking-wider text-gray-500 mb-2">
-                    Theme Palette
-                  </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    {FLYER_COLOR_PRESETS.map((preset) => {
-                      const active = themePresetId === preset.id;
-                      const dotColor =
-                        preset.id === "auto" && extractedPalette
-                          ? extractedPalette.primary
-                          : preset.accent;
-                      return (
-                        <button
-                          key={preset.id}
-                          type="button"
-                          onClick={() => setThemePresetId(preset.id)}
-                          className={`px-2.5 py-2 rounded-xl border text-left flex items-center gap-2 transition cursor-pointer ${
-                            active
-                              ? "border-brand-orange bg-orange-50/70 dark:bg-brand-orange/15"
-                              : "border-gray-200 dark:border-neutral-700 hover:border-brand-orange"
-                          }`}
-                        >
-                          <span
-                            className="w-4 h-4 rounded-full shrink-0 border border-black/15"
-                            style={{ backgroundColor: dotColor }}
-                          />
-                          <span className="text-[11px] font-bold text-gray-800 dark:text-neutral-200 truncate">
-                            {preset.label}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Custom Hex Picker */}
-                  <div className="mt-3 flex items-center gap-3 p-2.5 rounded-xl bg-gray-50 dark:bg-neutral-800/60 border border-gray-200 dark:border-neutral-700">
-                    <input
-                      type="color"
-                      value={themePresetId === "custom" ? customAccentColor : activePalette.accent}
-                      onChange={(e) => {
-                        setCustomAccentColor(e.target.value);
-                        setThemePresetId("custom");
-                      }}
-                      className="w-9 h-9 rounded-lg border border-gray-300 cursor-pointer bg-transparent"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-extrabold text-gray-800 dark:text-neutral-100">
-                        Pick Any Custom Theme Color
-                      </p>
-                      <p className="text-[10.5px] text-gray-500">
-                        Automatically derives matching light/dark backgrounds &amp; readable contrast
-                      </p>
-                    </div>
+              {!user ? (
+                <div className="bg-orange-50 dark:bg-neutral-800 border border-orange-200 dark:border-neutral-700 rounded-xl p-6 text-center space-y-3">
+                  <p className="text-xs font-bold text-gray-800 dark:text-neutral-200">
+                    Log in to pick from your posted ji.africa ads, or switch to Studio Editor to create a flyer right now with zero login.
+                  </p>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <Link
+                      href="/login?redirect=/flyer"
+                      className="px-4 py-2 bg-brand-orange text-white rounded-lg text-xs font-black"
+                    >
+                      Log In to Load My Ads
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => setMode("editor")}
+                      className="px-4 py-2 bg-white border border-gray-200 text-gray-800 rounded-lg text-xs font-bold cursor-pointer"
+                    >
+                      Create Without Login
+                    </button>
                   </div>
                 </div>
-
-                <div className="flex justify-end">
+              ) : loadingMyAds ? (
+                <div className="py-12 flex justify-center">
+                  <Loader2 className="w-6 h-6 animate-spin text-brand-orange" />
+                </div>
+              ) : myAds.length === 0 ? (
+                <div className="bg-gray-50 dark:bg-neutral-800 border border-gray-200 dark:border-neutral-700 rounded-xl p-6 text-center space-y-2.5">
+                  <p className="text-xs font-bold text-gray-700 dark:text-neutral-200">
+                    You haven&apos;t posted any adverts yet.
+                  </p>
                   <button
                     type="button"
-                    onClick={() => setActiveTab("brand")}
-                    className="px-4 py-2 rounded-xl bg-gray-900 hover:bg-brand-orange text-white text-xs font-black transition cursor-pointer"
+                    onClick={() => setMode("editor")}
+                    className="px-4 py-2 bg-brand-orange text-white rounded-lg text-xs font-black cursor-pointer"
                   >
-                    Next: Logo &amp; Brand &rarr;
+                    Create a New Product Flyer
                   </button>
                 </div>
+              ) : filteredMyAds.length === 0 ? (
+                <p className="text-xs text-gray-500 py-8 text-center">
+                  No listings match &ldquo;{adSearchQuery}&rdquo;.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[460px] overflow-y-auto pr-1">
+                  {filteredMyAds.map((ad) => {
+                    const imgs = getAllImages(ad.image);
+                    return (
+                      <button
+                        key={ad.id}
+                        type="button"
+                        onClick={() => {
+                          applyAdToStudio(ad, user);
+                          setMode("editor");
+                          setActiveTab("photo");
+                        }}
+                        className={`flex items-center gap-3 p-2.5 rounded-xl border text-left transition cursor-pointer ${
+                          selectedExistingAdId === Number(ad.id)
+                            ? "border-brand-orange bg-orange-50/70 dark:bg-brand-orange/15 ring-2 ring-brand-orange/20"
+                            : "border-gray-200 dark:border-neutral-700 hover:border-brand-orange"
+                        }`}
+                      >
+                        <div className="relative shrink-0">
+                          <img
+                            src={imgs[0] || "https://placehold.co/90x90?text=Ad"}
+                            alt={ad.title}
+                            className="w-14 h-14 rounded-lg object-cover bg-gray-100"
+                          />
+                          {imgs.length > 1 && (
+                            <span className="absolute -bottom-1 -right-1 bg-gray-900/90 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full">
+                              {imgs.length} pics
+                            </span>
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-extrabold text-gray-900 dark:text-neutral-100 truncate">
+                            {ad.title}
+                          </p>
+                          <p className="text-xs font-black text-brand-orange">
+                            ₦{Number(ad.price || 0).toLocaleString("en-NG")}
+                          </p>
+                          <p className="text-[10px] text-gray-400 truncate">
+                            {ad.shop_address || "Nigeria"}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* MODE B: STUDIO EDITOR (4 Clean Tabs) */}
+          {mode === "editor" && (
+            <>
+              <div className="grid grid-cols-4 border-b border-gray-200 dark:border-neutral-800 bg-gray-50/80 dark:bg-neutral-950 p-1.5 gap-1">
+                {(
+                  [
+                    { id: "photo", label: "Photo & Crop", icon: <Crop className="w-3.5 h-3.5" /> },
+                    { id: "details", label: "Details", icon: <Tag className="w-3.5 h-3.5" /> },
+                    { id: "style", label: "Style & Colors", icon: <Palette className="w-3.5 h-3.5" /> },
+                    { id: "brand", label: "Logo & Brand", icon: <Store className="w-3.5 h-3.5" /> },
+                  ] as const
+                ).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setActiveTab(t.id)}
+                    className={`py-2.5 px-2 rounded-xl text-[11px] sm:text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                      activeTab === t.id
+                        ? "bg-white dark:bg-neutral-800 text-brand-orange shadow-xs border border-orange-200/80 dark:border-brand-orange/30"
+                        : "text-gray-600 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white"
+                    }`}
+                  >
+                    {t.icon}
+                    <span className="truncate">{t.label}</span>
+                  </button>
+                ))}
               </div>
-            )}
 
-            {/* TAB 4: LOGO & BRANDING */}
-            {activeTab === "brand" && (
-              <div className="space-y-5">
-                {/* White-label Platform Logo Toggle */}
-                <label className="flex items-start gap-3 p-4 rounded-2xl border border-gray-200 dark:border-neutral-700 bg-gray-50/70 dark:bg-neutral-800/60 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={showPlatformLogo}
-                    onChange={(e) => setShowPlatformLogo(e.target.checked)}
-                    className="mt-0.5 w-4 h-4 accent-brand-orange shrink-0"
-                  />
-                  <div>
-                    <span className="text-xs font-black text-gray-900 dark:text-neutral-100 block">
-                      Include {branding.siteName || "ji.africa"} logo &amp; marketplace link
-                    </span>
-                    <span className="text-[11px] text-gray-500 block mt-0.5">
-                      Uncheck this anytime to create a 100% clean, unbranded flyer with only your own shop branding — completely free.
-                    </span>
-                  </div>
-                </label>
-
-                {/* Seller's Own Logo / Shop Identity */}
-                <div className="space-y-3">
-                  <label className="block text-[11px] font-black uppercase tracking-wider text-gray-500">
-                    Your Shop / Brand Logo on Flyer
-                  </label>
-                  <div className="grid grid-cols-3 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setSellerLogoSource("none")}
-                      className={`py-2.5 px-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
-                        sellerLogoSource === "none"
-                          ? "bg-orange-50 border-brand-orange text-brand-orange"
-                          : "bg-gray-50 dark:bg-neutral-800 border-gray-200 dark:border-neutral-700 text-gray-700 dark:text-neutral-300"
-                      }`}
-                    >
-                      No Logo
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!profileLogoCandidate}
-                      onClick={() => setSellerLogoSource("profile")}
-                      title={
-                        profileLogoCandidate
-                          ? "Use your ji.africa shop or profile photo"
-                          : "Log in & add a shop/profile photo in Profile first"
-                      }
-                      className={`py-2.5 px-2 rounded-xl border text-xs font-bold transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
-                        sellerLogoSource === "profile"
-                          ? "bg-orange-50 border-brand-orange text-brand-orange"
-                          : "bg-gray-50 dark:bg-neutral-800 border-gray-200 dark:border-neutral-700 text-gray-700 dark:text-neutral-300"
-                      }`}
-                    >
-                      My Shop Photo
-                    </button>
-                    <label
-                      className={`py-2.5 px-2 rounded-xl border text-xs font-bold text-center transition cursor-pointer ${
-                        sellerLogoSource === "custom"
-                          ? "bg-orange-50 border-brand-orange text-brand-orange"
-                          : "bg-gray-50 dark:bg-neutral-800 border-gray-200 dark:border-neutral-700 text-gray-700 dark:text-neutral-300 hover:border-brand-orange"
-                      }`}
-                    >
-                      Upload Logo
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => handleSellerLogoUpload(e.target.files?.[0])}
-                      />
-                    </label>
-                  </div>
-
-                  {resolvedSellerLogoUrl && (
-                    <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-gray-50 dark:bg-neutral-800/60 border border-gray-200 dark:border-neutral-700">
-                      <div className="flex items-center gap-2.5">
-                        <img
-                          src={resolvedSellerLogoUrl}
-                          alt="Your logo"
-                          className={`w-10 h-10 object-cover border border-gray-200 bg-white ${
-                            sellerLogoShape === "circle"
-                              ? "rounded-full"
-                              : sellerLogoShape === "rounded"
-                              ? "rounded-lg"
-                              : "rounded object-contain p-0.5"
-                          }`}
-                        />
-                        <span className="text-xs font-bold text-gray-700 dark:text-neutral-200">
-                          Logo Frame Style
-                        </span>
+              <div className="p-5 sm:p-6 space-y-5">
+                {/* TAB 1: PHOTO, COLLAGE & CROP */}
+                {activeTab === "photo" && (
+                  <div className="space-y-5">
+                    {/* Photo Layout (Single / 2-Photo Split / 3-Photo Grid) */}
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <label className="text-[11px] font-black uppercase tracking-wider text-gray-500">
+                          Product Photo Layout
+                        </label>
+                        {myAds.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setMode("existing")}
+                            className="text-[11px] font-extrabold text-brand-orange hover:underline cursor-pointer"
+                          >
+                            Or pick from My Ads ({myAds.length}) &rarr;
+                          </button>
+                        )}
                       </div>
-                      <div className="flex items-center gap-1.5">
+                      <div className="grid grid-cols-3 gap-2">
                         {(
                           [
-                            { id: "clean", label: "Original" },
-                            { id: "rounded", label: "Rounded" },
-                            { id: "circle", label: "Circle" },
+                            { id: "single", label: "Single Photo" },
+                            { id: "split2", label: "2-Photo Split" },
+                            { id: "grid3", label: "3-Photo Grid" },
                           ] as const
-                        ).map((sh) => (
+                        ).map((lay) => (
                           <button
-                            key={sh.id}
+                            key={lay.id}
                             type="button"
-                            onClick={() => setSellerLogoShape(sh.id)}
-                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
-                              sellerLogoShape === sh.id
-                                ? "bg-gray-900 text-white border-gray-900"
-                                : "bg-white dark:bg-neutral-900 text-gray-600 border-gray-200"
+                            onClick={() => setPhotoLayout(lay.id)}
+                            className={`py-2 px-2.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                              photoLayout === lay.id
+                                ? "bg-orange-50 dark:bg-brand-orange/15 border-brand-orange text-brand-orange"
+                                : "bg-gray-50 dark:bg-neutral-800 border-gray-200 dark:border-neutral-700 text-gray-700 dark:text-neutral-300"
                             }`}
                           >
-                            {sh.label}
+                            {lay.label}
                           </button>
                         ))}
                       </div>
                     </div>
-                  )}
 
-                  <div>
-                    <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
-                      Shop / Brand Name at Top of Flyer (Optional)
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={30}
-                      value={sellerShopName}
-                      onChange={(e) => setSellerShopName(e.target.value)}
-                      placeholder="e.g. Salma Hijabs • @salmahijabs"
-                      className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm outline-none focus:border-brand-orange"
-                    />
+                    {/* Main Photo Dropzone */}
+                    <div className="space-y-2.5">
+                      <label
+                        onDragOver={(e) => e.preventDefault()}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          handlePhotoUpload(e.dataTransfer.files?.[0], 0);
+                        }}
+                        className="flex flex-col sm:flex-row items-center justify-center gap-3 w-full py-4 px-4 border-2 border-dashed border-orange-300 dark:border-brand-orange/40 hover:border-brand-orange rounded-2xl bg-orange-50/40 dark:bg-neutral-800/60 cursor-pointer transition text-center"
+                      >
+                        <Upload className="w-5 h-5 text-brand-orange shrink-0" />
+                        <div>
+                          <span className="text-xs font-black text-gray-800 dark:text-neutral-100 block">
+                            {imageDataUrl
+                              ? photoLayout === "single"
+                                ? "Change Product Photo"
+                                : "Change Main Photo (Photo 1)"
+                              : "Click or Drop Product Photo Here"}
+                          </span>
+                          <span className="text-[11px] text-gray-500">
+                            Colors automatically harmonize with your photo
+                          </span>
+                        </div>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => handlePhotoUpload(e.target.files?.[0], 0)}
+                        />
+                      </label>
+
+                      {/* Extra Photo Slots for 2-Photo Split / 3-Photo Grid */}
+                      {photoLayout !== "single" && (
+                        <div
+                          className={`grid gap-2.5 ${
+                            photoLayout === "grid3" ? "grid-cols-2" : "grid-cols-1"
+                          }`}
+                        >
+                          {([1, ...(photoLayout === "grid3" ? [2] : [])] as Array<1 | 2>).map(
+                            (slot) => {
+                              const currentVal = extraImages[slot - 1];
+                              return (
+                                <div
+                                  key={slot}
+                                  className="relative flex items-center gap-2.5 p-2.5 rounded-xl border border-dashed border-gray-300 dark:border-neutral-700 bg-gray-50/70 dark:bg-neutral-800/50"
+                                >
+                                  {currentVal ? (
+                                    <img
+                                      src={currentVal}
+                                      alt={`Photo ${slot + 1}`}
+                                      className="w-10 h-10 rounded-lg object-cover shrink-0 border border-gray-200"
+                                    />
+                                  ) : (
+                                    <div className="w-10 h-10 rounded-lg bg-white dark:bg-neutral-900 border border-gray-200 dark:border-neutral-700 flex items-center justify-center shrink-0">
+                                      <Upload className="w-4 h-4 text-gray-400" />
+                                    </div>
+                                  )}
+                                  <label className="min-w-0 flex-1 cursor-pointer">
+                                    <span className="text-xs font-extrabold text-gray-800 dark:text-neutral-200 block truncate">
+                                      {currentVal ? `Change Photo ${slot + 1}` : `Add Photo ${slot + 1}`}
+                                    </span>
+                                    <span className="text-[10px] text-gray-500">Tap to upload</span>
+                                    <input
+                                      type="file"
+                                      accept="image/*"
+                                      className="hidden"
+                                      onChange={(e) => handlePhotoUpload(e.target.files?.[0], slot)}
+                                    />
+                                  </label>
+                                  {currentVal && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setExtraImages((prev) =>
+                                          slot === 1 ? ["", prev[1]] : [prev[0], ""]
+                                        )
+                                      }
+                                      title="Remove photo"
+                                      className="p-1 rounded-lg text-gray-400 hover:text-red-500 cursor-pointer"
+                                    >
+                                      <X className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            }
+                          )}
+                        </div>
+                      )}
+
+                      {/* Quick Gallery Switcher when loaded from a multi-image Ad */}
+                      {adGalleryImages.length > 1 && (
+                        <div className="p-3 rounded-xl bg-gray-50 dark:bg-neutral-800/60 border border-gray-200/80 dark:border-neutral-700 space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10.5px] font-black text-gray-600 dark:text-neutral-300 uppercase tracking-wider">
+                              Ad Gallery ({adGalleryImages.length} photos — click to set main)
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+                            {adGalleryImages.map((imgUrl, idx) => (
+                              <button
+                                key={`${imgUrl}-${idx}`}
+                                type="button"
+                                onClick={() => {
+                                  setImageDataUrl(imgUrl);
+                                  const others = adGalleryImages.filter((u) => u !== imgUrl);
+                                  setExtraImages([others[0] || "", others[1] || ""]);
+                                  setTransform(DEFAULT_PHOTO_TRANSFORM);
+                                }}
+                                className={`w-12 h-12 rounded-lg overflow-hidden border-2 shrink-0 transition cursor-pointer ${
+                                  imageDataUrl === imgUrl
+                                    ? "border-brand-orange ring-2 ring-brand-orange/30"
+                                    : "border-transparent hover:border-gray-300"
+                                }`}
+                              >
+                                <img
+                                  src={imgUrl}
+                                  alt={`Gallery ${idx + 1}`}
+                                  className="w-full h-full object-cover"
+                                />
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Fit vs Fill + Rotate + Reset */}
+                    <div className="space-y-3 pt-1">
+                      <div className="flex items-center justify-between">
+                        <label className="text-[11px] font-black uppercase tracking-wider text-gray-500">
+                          Framing &amp; Crop Mode
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setTransform(DEFAULT_PHOTO_TRANSFORM)}
+                          className="text-[11px] font-bold text-gray-500 hover:text-brand-orange inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <RotateCcw className="w-3 h-3" /> Reset Framing
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setTransform((p) => ({ ...p, fitMode: "cover" }))}
+                          className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                            transform.fitMode === "cover"
+                              ? "bg-orange-50 dark:bg-brand-orange/15 border-brand-orange text-brand-orange"
+                              : "bg-gray-50 dark:bg-neutral-800 border-gray-200 dark:border-neutral-700 text-gray-700 dark:text-neutral-300"
+                          }`}
+                        >
+                          <Maximize2 className="w-3.5 h-3.5" /> Fill Frame
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTransform((p) => ({ ...p, fitMode: "contain" }))}
+                          className={`py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                            transform.fitMode === "contain"
+                              ? "bg-orange-50 dark:bg-brand-orange/15 border-brand-orange text-brand-orange"
+                              : "bg-gray-50 dark:bg-neutral-800 border-gray-200 dark:border-neutral-700 text-gray-700 dark:text-neutral-300"
+                          }`}
+                        >
+                          <Minimize2 className="w-3.5 h-3.5" /> Fit Whole
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setTransform((p) => ({
+                              ...p,
+                              rotation: (((p.rotation + 90) % 360) as 0 | 90 | 180 | 270),
+                            }))
+                          }
+                          className="py-2.5 px-3 rounded-xl border bg-gray-50 dark:bg-neutral-800 border-gray-200 dark:border-neutral-700 hover:border-brand-orange text-gray-700 dark:text-neutral-300 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                        >
+                          <RotateCw className="w-3.5 h-3.5" /> Rotate 90°
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Zoom & Position Sliders */}
+                    <div className="space-y-4 bg-gray-50/80 dark:bg-neutral-800/50 rounded-2xl p-4 border border-gray-100 dark:border-neutral-800">
+                      <div>
+                        <div className="flex items-center justify-between text-xs font-bold text-gray-700 dark:text-neutral-200 mb-1.5">
+                          <span className="inline-flex items-center gap-1.5">
+                            <ZoomIn className="w-3.5 h-3.5 text-brand-orange" /> Zoom
+                          </span>
+                          <span className="text-[11px] font-black text-brand-orange">
+                            {Math.round(transform.zoom * 100)}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0.75}
+                          max={3}
+                          step={0.05}
+                          value={transform.zoom}
+                          onChange={(e) =>
+                            setTransform((p) => ({ ...p, zoom: parseFloat(e.target.value) }))
+                          }
+                          className="w-full accent-brand-orange cursor-pointer"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <div className="flex items-center justify-between text-[11px] font-bold text-gray-600 dark:text-neutral-300 mb-1">
+                            <span>Horizontal Position</span>
+                            <span>{Math.round(transform.offsetX * 100)}%</span>
+                          </div>
+                          <input
+                            type="range"
+                            min={-1}
+                            max={1}
+                            step={0.02}
+                            value={transform.offsetX}
+                            onChange={(e) =>
+                              setTransform((p) => ({ ...p, offsetX: parseFloat(e.target.value) }))
+                            }
+                            className="w-full accent-brand-orange cursor-pointer"
+                          />
+                        </div>
+                        <div>
+                          <div className="flex items-center justify-between text-[11px] font-bold text-gray-600 dark:text-neutral-300 mb-1">
+                            <span>Vertical Position</span>
+                            <span>{Math.round(transform.offsetY * 100)}%</span>
+                          </div>
+                          <input
+                            type="range"
+                            min={-1}
+                            max={1}
+                            step={0.02}
+                            value={transform.offsetY}
+                            onChange={(e) =>
+                              setTransform((p) => ({ ...p, offsetY: parseFloat(e.target.value) }))
+                            }
+                            className="w-full accent-brand-orange cursor-pointer"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-gray-200/70 dark:border-neutral-700">
+                        <div>
+                          <div className="flex items-center justify-between text-[11px] font-bold text-gray-600 dark:text-neutral-300 mb-1">
+                            <span>Brightness</span>
+                            <span>{transform.brightness}%</span>
+                          </div>
+                          <input
+                            type="range"
+                            min={80}
+                            max={130}
+                            step={2}
+                            value={transform.brightness}
+                            onChange={(e) =>
+                              setTransform((p) => ({
+                                ...p,
+                                brightness: parseInt(e.target.value, 10),
+                              }))
+                            }
+                            className="w-full accent-brand-orange cursor-pointer"
+                          />
+                        </div>
+                        <div>
+                          <div className="flex items-center justify-between text-[11px] font-bold text-gray-600 dark:text-neutral-300 mb-1">
+                            <span>Contrast</span>
+                            <span>{transform.contrast}%</span>
+                          </div>
+                          <input
+                            type="range"
+                            min={80}
+                            max={130}
+                            step={2}
+                            value={transform.contrast}
+                            onChange={(e) =>
+                              setTransform((p) => ({
+                                ...p,
+                                contrast: parseInt(e.target.value, 10),
+                              }))
+                            }
+                            className="w-full accent-brand-orange cursor-pointer"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("details")}
+                        className="px-4 py-2 rounded-xl bg-gray-900 hover:bg-brand-orange text-white text-xs font-black transition cursor-pointer"
+                      >
+                        Next: Product Details &rarr;
+                      </button>
+                    </div>
                   </div>
-                </div>
-              </div>
-            )}
+                )}
 
-            {/* Status Toast & Primary Action Buttons */}
-            <div className="pt-4 border-t border-gray-100 dark:border-neutral-800 space-y-2.5">
-              {statusMsg && (
-                <div className="p-3 rounded-xl bg-orange-50 border border-orange-200 text-xs font-bold text-orange-900">
-                  {statusMsg}
-                </div>
-              )}
+                {/* TAB 2: DETAILS */}
+                {activeTab === "details" && (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div className="sm:col-span-2">
+                        <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
+                          Product Title *
+                        </label>
+                        <input
+                          type="text"
+                          value={title}
+                          onChange={(e) => setTitle(e.target.value)}
+                          placeholder="e.g. Velvet Hair Ribbon Scrunchie Set"
+                          className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm outline-none focus:border-brand-orange"
+                        />
+                      </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={triggerDownload}
-                  className="py-3 px-4 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black flex items-center justify-center gap-2 shadow-sm transition cursor-pointer"
-                >
-                  <Download className="w-4 h-4" /> Download High-Res PNG (Free)
-                </button>
-                <a
-                  href={`https://wa.me/?text=${encodeURIComponent(whatsappCaption)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="py-3 px-4 bg-[#25D366] hover:bg-[#1da851] text-white rounded-xl text-xs font-black flex items-center justify-center gap-2 shadow-sm transition"
-                >
-                  <MessageCircle className="w-4 h-4" /> Share Caption to WhatsApp
-                </a>
-              </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
+                          Short Tagline / Subtitle (Optional)
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={80}
+                          value={tagline}
+                          onChange={(e) => setTagline(e.target.value)}
+                          placeholder="e.g. Available in 4 luxury colors • Ready to ship"
+                          className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm outline-none focus:border-brand-orange"
+                        />
+                      </div>
 
-              {mode === "new" && !linkedAdId && (
-                <button
-                  type="button"
-                  disabled={publishingAndDownloading}
-                  onClick={() => void handlePublishAndDownload()}
-                  className="w-full py-3 px-4 bg-gray-900 hover:bg-black text-white rounded-xl text-xs font-black flex items-center justify-center gap-2 shadow-sm transition disabled:opacity-60 cursor-pointer"
-                >
-                  {publishingAndDownloading ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Sparkles className="w-4 h-4 text-amber-400" />
+                      <div>
+                        <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
+                          Price (₦)
+                        </label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={price}
+                          onChange={(e) => setPrice(e.target.value.replace(/[^0-9]/g, ""))}
+                          placeholder="e.g. 15000"
+                          className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm font-bold outline-none focus:border-brand-orange"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="flex items-center justify-between text-[11px] font-bold text-gray-500 uppercase mb-1">
+                          <span>Old / Was Price</span>
+                          {discountPct >= 5 && discountPct <= 95 && (
+                            <span className="text-[10px] font-black text-emerald-600">
+                              Auto -{discountPct}% badge
+                            </span>
+                          )}
+                        </label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={oldPrice}
+                          onChange={(e) => setOldPrice(e.target.value.replace(/[^0-9]/g, ""))}
+                          placeholder="e.g. 20000"
+                          className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm outline-none focus:border-brand-orange"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
+                          Phone / WhatsApp on Flyer
+                        </label>
+                        <div className="relative">
+                          <Phone className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                          <input
+                            type="text"
+                            value={phoneOnFlyer}
+                            onChange={(e) => setPhoneOnFlyer(e.target.value)}
+                            placeholder="e.g. 0801 234 5678"
+                            className="w-full pl-9 pr-3 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm outline-none focus:border-brand-orange"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
+                          Location
+                        </label>
+                        <input
+                          type="text"
+                          value={location}
+                          onChange={(e) => setLocation(e.target.value)}
+                          placeholder="e.g. Kaduna, Lagos, Abuja"
+                          className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm outline-none focus:border-brand-orange"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
+                          Condition
+                        </label>
+                        <select
+                          value={condition}
+                          onChange={(e) => setCondition(e.target.value)}
+                          className="w-full px-3 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm outline-none focus:border-brand-orange"
+                        >
+                          <option value="Brand New">Brand New</option>
+                          <option value="Foreign Used (Tokunbo)">Foreign Used (Tokunbo)</option>
+                          <option value="Nigerian Used">Nigerian Used</option>
+                          <option value="Wholesale & Retail">Wholesale &amp; Retail</option>
+                          <option value="Available">Available</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
+                          Promo Eyebrow (Optional)
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={32}
+                          value={promoTag}
+                          onChange={(e) => setPromoTag(e.target.value)}
+                          placeholder="e.g. New Arrival, Flash Sale"
+                          className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm outline-none focus:border-brand-orange"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Quick Promo Eyebrow Chips */}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[10px] font-black uppercase text-gray-400 mr-1">
+                        Promo Tag:
+                      </span>
+                      {PROMO_TAG_PRESETS.map((tag) => (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() => setPromoTag((prev) => (prev === tag ? "" : tag))}
+                          className={`px-2.5 py-1 rounded-full text-[10px] font-bold border transition cursor-pointer ${
+                            promoTag === tag
+                              ? "bg-brand-orange text-white border-brand-orange"
+                              : "bg-gray-50 dark:bg-neutral-800 text-gray-600 dark:text-neutral-300 border-gray-200 dark:border-neutral-700 hover:border-brand-orange"
+                          }`}
+                        >
+                          {tag}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Quick Call-to-Action / Delivery Line Chips */}
+                    <div className="space-y-1.5 pt-2 border-t border-gray-100 dark:border-neutral-800">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-[10px] font-black uppercase tracking-wider text-gray-400">
+                          Quick Action / Delivery Pill (Optional)
+                        </label>
+                        {ctaText && (
+                          <button
+                            type="button"
+                            onClick={() => setCtaText("")}
+                            className="text-[10px] font-bold text-gray-400 hover:text-brand-orange cursor-pointer"
+                          >
+                            Clear
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {CTA_PRESETS.map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setCtaText((prev) => (prev === preset ? "" : preset))}
+                            className={`px-2.5 py-1 rounded-full text-[10px] font-bold border transition cursor-pointer ${
+                              ctaText === preset
+                                ? "bg-gray-900 text-white border-gray-900 dark:bg-white dark:text-gray-900"
+                                : "bg-gray-50 dark:bg-neutral-800 text-gray-600 dark:text-neutral-300 border-gray-200 dark:border-neutral-700 hover:border-brand-orange"
+                            }`}
+                          >
+                            {preset}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Clean Show / Hide Element Toggles */}
+                    <div className="pt-3 border-t border-gray-100 dark:border-neutral-800">
+                      <p className="text-[10px] font-black uppercase tracking-wider text-gray-400 mb-2">
+                        Show / Hide Elements on Flyer
+                      </p>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {[
+                          { label: "Price", checked: showPrice, set: setShowPrice },
+                          { label: "Negotiable Tag", checked: isNegotiable, set: setIsNegotiable },
+                          { label: "Phone Number", checked: showPhone, set: setShowPhone },
+                          { label: "Location", checked: showLocation, set: setShowLocation },
+                          { label: "Condition", checked: showCondition, set: setShowCondition },
+                          { label: "JI Trust Badge", checked: jiTrustBadge, set: setJiTrustBadge },
+                        ].map((opt) => (
+                          <label
+                            key={opt.label}
+                            className="flex items-center gap-2 px-3 py-2 rounded-xl bg-gray-50 dark:bg-neutral-800/70 border border-gray-200/80 dark:border-neutral-700 text-xs font-bold text-gray-700 dark:text-neutral-200 cursor-pointer"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={opt.checked}
+                              onChange={(e) => opt.set(e.target.checked)}
+                              className="accent-brand-orange"
+                            />
+                            <span className="truncate">{opt.label}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("style")}
+                        className="px-4 py-2 rounded-xl bg-gray-900 hover:bg-brand-orange text-white text-xs font-black transition cursor-pointer"
+                      >
+                        Next: Style &amp; Colors &rarr;
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* TAB 3: STYLE & COLORS */}
+                {activeTab === "style" && (
+                  <div className="space-y-5">
+                    {/* 6 Modern Templates */}
+                    <div>
+                      <label className="block text-[11px] font-black uppercase tracking-wider text-gray-500 mb-2">
+                        Layout Style (6 Modern Variations)
+                      </label>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                        {TEMPLATE_OPTIONS.map((tpl) => {
+                          const active = template === tpl.id;
+                          return (
+                            <button
+                              key={tpl.id}
+                              type="button"
+                              onClick={() => setTemplate(tpl.id)}
+                              className={`p-2 rounded-xl border text-left transition cursor-pointer ${
+                                active
+                                  ? "border-brand-orange bg-orange-50/70 dark:bg-brand-orange/15 ring-2 ring-brand-orange/25"
+                                  : "border-gray-200 dark:border-neutral-700 hover:border-brand-orange"
+                              }`}
+                            >
+                              <div
+                                className={`h-10 w-full rounded-lg mb-1.5 border border-black/10 ${tpl.previewBg}`}
+                              />
+                              <p className="text-[11px] font-black text-gray-900 dark:text-neutral-100 leading-tight">
+                                {tpl.name}
+                              </p>
+                              <p className="text-[9.5px] text-gray-500 leading-tight mt-0.5">
+                                {tpl.desc}
+                              </p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Output Aspect Format + Typography */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-[11px] font-black uppercase tracking-wider text-gray-500 mb-2">
+                          <Layers className="w-3 h-3 inline mr-1" /> Flyer Format
+                        </label>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {(["story", "post", "square"] as FlyerAspect[]).map((asp) => (
+                            <button
+                              key={asp}
+                              type="button"
+                              onClick={() => setAspect(asp)}
+                              className={`py-2 px-1.5 rounded-xl border text-[11px] font-extrabold transition cursor-pointer ${
+                                aspect === asp
+                                  ? "bg-brand-orange text-white border-brand-orange"
+                                  : "bg-gray-50 dark:bg-neutral-800 border-gray-200 dark:border-neutral-700 text-gray-700 dark:text-neutral-300"
+                              }`}
+                            >
+                              {FLYER_ASPECT_DIMENSIONS[asp].shortLabel}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-black uppercase tracking-wider text-gray-500 mb-2">
+                          <Type className="w-3 h-3 inline mr-1" /> Typography
+                        </label>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setFontStyle("modern")}
+                            className={`py-2 px-3 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
+                              fontStyle === "modern"
+                                ? "bg-gray-900 text-white border-gray-900"
+                                : "bg-gray-50 dark:bg-neutral-800 border-gray-200 dark:border-neutral-700 text-gray-700 dark:text-neutral-300"
+                            }`}
+                          >
+                            Modern Sans
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setFontStyle("classic")}
+                            className={`py-2 px-3 rounded-xl border text-xs font-serif font-bold transition cursor-pointer ${
+                              fontStyle === "classic"
+                                ? "bg-gray-900 text-white border-gray-900"
+                                : "bg-gray-50 dark:bg-neutral-800 border-gray-200 dark:border-neutral-700 text-gray-700 dark:text-neutral-300"
+                            }`}
+                          >
+                            Classic Serif
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Smart Auto-Extracted Swatches from Uploaded Photo */}
+                    {extractedPalette && extractedPalette.swatches.length > 0 && (
+                      <div className="p-3.5 rounded-xl bg-orange-50/50 dark:bg-neutral-800/60 border border-orange-200/70 dark:border-neutral-700 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-black text-gray-800 dark:text-neutral-100 inline-flex items-center gap-1.5">
+                            <Sparkles className="w-3.5 h-3.5 text-brand-orange" />
+                            Colors Extracted From Your Photo
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setThemePresetId("auto")}
+                            className={`text-[10px] font-black px-2 py-0.5 rounded-full cursor-pointer ${
+                              themePresetId === "auto"
+                                ? "bg-brand-orange text-white"
+                                : "bg-white text-gray-600 border border-gray-200"
+                            }`}
+                          >
+                            Auto Best Match
+                          </button>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {extractedPalette.swatches.map((hex) => {
+                            const isPicked =
+                              themePresetId === "custom" &&
+                              customAccentColor.toLowerCase() === hex.toLowerCase();
+                            return (
+                              <button
+                                key={hex}
+                                type="button"
+                                onClick={() => {
+                                  setCustomAccentColor(hex);
+                                  setThemePresetId("custom");
+                                }}
+                                title={`Use ${hex} from photo`}
+                                className={`w-8 h-8 rounded-full border-2 shadow-xs transition cursor-pointer ${
+                                  isPicked
+                                    ? "border-gray-900 scale-110 ring-2 ring-brand-orange/40"
+                                    : "border-white hover:scale-105"
+                                }`}
+                                style={{ backgroundColor: hex }}
+                              />
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Curated Color Presets + Custom Picker */}
+                    <div>
+                      <label className="block text-[11px] font-black uppercase tracking-wider text-gray-500 mb-2">
+                        Theme Palette
+                      </label>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        {FLYER_COLOR_PRESETS.map((preset) => {
+                          const active = themePresetId === preset.id;
+                          const dotColor =
+                            preset.id === "auto" && extractedPalette
+                              ? extractedPalette.primary
+                              : preset.accent;
+                          return (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              onClick={() => setThemePresetId(preset.id)}
+                              className={`px-2.5 py-2 rounded-xl border text-left flex items-center gap-2 transition cursor-pointer ${
+                                active
+                                  ? "border-brand-orange bg-orange-50/70 dark:bg-brand-orange/15"
+                                  : "border-gray-200 dark:border-neutral-700 hover:border-brand-orange"
+                              }`}
+                            >
+                              <span
+                                className="w-4 h-4 rounded-full shrink-0 border border-black/15"
+                                style={{ backgroundColor: dotColor }}
+                              />
+                              <span className="text-[11px] font-bold text-gray-800 dark:text-neutral-200 truncate">
+                                {preset.label}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="mt-3 flex items-center gap-3 p-2.5 rounded-xl bg-gray-50 dark:bg-neutral-800/60 border border-gray-200 dark:border-neutral-700">
+                        <input
+                          type="color"
+                          value={
+                            themePresetId === "custom" ? customAccentColor : activePalette.accent
+                          }
+                          onChange={(e) => {
+                            setCustomAccentColor(e.target.value);
+                            setThemePresetId("custom");
+                          }}
+                          className="w-9 h-9 rounded-lg border border-gray-300 cursor-pointer bg-transparent"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-extrabold text-gray-800 dark:text-neutral-100">
+                            Pick Any Custom Theme Color
+                          </p>
+                          <p className="text-[10.5px] text-gray-500">
+                            Automatically derives matching light/dark backgrounds &amp; readable contrast
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("brand")}
+                        className="px-4 py-2 rounded-xl bg-gray-900 hover:bg-brand-orange text-white text-xs font-black transition cursor-pointer"
+                      >
+                        Next: Logo &amp; Brand &rarr;
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* TAB 4: LOGO & BRANDING */}
+                {activeTab === "brand" && (
+                  <div className="space-y-5">
+                    {/* Seller's Own Logo Source */}
+                    <div className="space-y-3">
+                      <label className="block text-[11px] font-black uppercase tracking-wider text-gray-500">
+                        Your Shop / Profile Logo
+                      </label>
+                      <div className="grid grid-cols-3 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSellerLogoSource("none");
+                            setShowSellerShopName(false);
+                          }}
+                          className={`py-2.5 px-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                            sellerLogoSource === "none"
+                              ? "bg-orange-50 dark:bg-brand-orange/15 border-brand-orange text-brand-orange"
+                              : "bg-gray-50 dark:bg-neutral-800 border-gray-200 dark:border-neutral-700 text-gray-700 dark:text-neutral-300"
+                          }`}
+                        >
+                          No Logo
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={!profileLogoCandidate}
+                          onClick={() => setSellerLogoSource("profile")}
+                          title={
+                            profileLogoCandidate
+                              ? "Use your account profile image"
+                              : "Log in & upload a Profile Photo in Profile Settings first"
+                          }
+                          className={`py-2 px-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                            sellerLogoSource === "profile"
+                              ? "bg-orange-50 dark:bg-brand-orange/15 border-brand-orange text-brand-orange"
+                              : "bg-gray-50 dark:bg-neutral-800 border-gray-200 dark:border-neutral-700 text-gray-700 dark:text-neutral-300"
+                          }`}
+                        >
+                          {profileLogoCandidate && (
+                            <img
+                              src={profileLogoCandidate}
+                              alt="Profile logo"
+                              className="w-5 h-5 rounded-full object-cover border border-black/10 shrink-0"
+                            />
+                          )}
+                          <span className="truncate">Profile Logo</span>
+                        </button>
+
+                        <label
+                          className={`py-2.5 px-2 rounded-xl border text-xs font-bold text-center transition cursor-pointer ${
+                            sellerLogoSource === "custom"
+                              ? "bg-orange-50 dark:bg-brand-orange/15 border-brand-orange text-brand-orange"
+                              : "bg-gray-50 dark:bg-neutral-800 border-gray-200 dark:border-neutral-700 text-gray-700 dark:text-neutral-300 hover:border-brand-orange"
+                          }`}
+                        >
+                          Upload Logo
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => handleSellerLogoUpload(e.target.files?.[0])}
+                          />
+                        </label>
+                      </div>
+
+                      {/* Optional Show Shop Name Text Toggle (Strictly Opt-In!) */}
+                      <div className="p-3.5 rounded-xl bg-gray-50/80 dark:bg-neutral-800/60 border border-gray-200/80 dark:border-neutral-700 space-y-2.5">
+                        <label className="flex items-center gap-2.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={showSellerShopName}
+                            onChange={(e) => setShowSellerShopName(e.target.checked)}
+                            className="w-4 h-4 accent-brand-orange"
+                          />
+                          <span className="text-xs font-bold text-gray-800 dark:text-neutral-200">
+                            Display my Shop / Brand Name beside logo
+                          </span>
+                        </label>
+                        {showSellerShopName && (
+                          <input
+                            type="text"
+                            maxLength={28}
+                            value={sellerShopName}
+                            onChange={(e) => setSellerShopName(e.target.value)}
+                            placeholder="e.g. Salma Hijabs"
+                            className="w-full px-3 py-2 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-lg text-xs font-bold outline-none focus:border-brand-orange"
+                          />
+                        )}
+                      </div>
+
+                      {/* Logo Placement, Frame & Size Controls (Only shown when seller logo or shop name is active) */}
+                      {hasAnySellerBrand && (
+                        <div className="space-y-4 p-4 rounded-2xl bg-gray-50/80 dark:bg-neutral-800/50 border border-gray-200 dark:border-neutral-700">
+                          <div>
+                            <label className="block text-[11px] font-black uppercase tracking-wider text-gray-500 mb-2">
+                              Where Should Your Logo Appear?
+                            </label>
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                              {LOGO_PLACEMENT_OPTIONS.map((pos) => (
+                                <button
+                                  key={pos.id}
+                                  type="button"
+                                  onClick={() => setLogoPlacement(pos.id)}
+                                  className={`p-2 rounded-xl border text-left transition cursor-pointer ${
+                                    logoPlacement === pos.id
+                                      ? "bg-orange-50 dark:bg-brand-orange/15 border-brand-orange ring-1 ring-brand-orange/30"
+                                      : "bg-white dark:bg-neutral-900 border-gray-200 dark:border-neutral-700 hover:border-brand-orange"
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span className="text-[11px] font-black text-gray-900 dark:text-neutral-100">
+                                      {pos.label}
+                                    </span>
+                                    {pos.safe && (
+                                      <span className="text-[8.5px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">
+                                        Safe
+                                      </span>
+                                    )}
+                                  </div>
+                                  <span className="text-[9.5px] text-gray-500 block mt-0.5">
+                                    {pos.hint}
+                                  </span>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-gray-200/70 dark:border-neutral-700">
+                            {resolvedSellerLogoUrl && (
+                              <div>
+                                <span className="block text-[10px] font-black uppercase text-gray-500 mb-1.5">
+                                  Logo Frame
+                                </span>
+                                <div className="grid grid-cols-3 gap-1">
+                                  {(
+                                    [
+                                      { id: "circle", label: "Circle" },
+                                      { id: "rounded", label: "Rounded" },
+                                      { id: "clean", label: "Original" },
+                                    ] as const
+                                  ).map((sh) => (
+                                    <button
+                                      key={sh.id}
+                                      type="button"
+                                      onClick={() => setSellerLogoShape(sh.id)}
+                                      className={`py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                                        sellerLogoShape === sh.id
+                                          ? "bg-gray-900 text-white border-gray-900"
+                                          : "bg-white dark:bg-neutral-900 text-gray-600 border-gray-200"
+                                      }`}
+                                    >
+                                      {sh.label}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            <div>
+                              <span className="block text-[10px] font-black uppercase text-gray-500 mb-1.5">
+                                Logo Size
+                              </span>
+                              <div className="grid grid-cols-3 gap-1">
+                                {(
+                                  [
+                                    { id: "sm", label: "Small" },
+                                    { id: "md", label: "Medium" },
+                                    { id: "lg", label: "Large" },
+                                  ] as const
+                                ).map((sz) => (
+                                  <button
+                                    key={sz.id}
+                                    type="button"
+                                    onClick={() => setLogoSize(sz.id)}
+                                    className={`py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                                      logoSize === sz.id
+                                        ? "bg-gray-900 text-white border-gray-900"
+                                        : "bg-white dark:bg-neutral-900 text-gray-600 border-gray-200"
+                                    }`}
+                                  >
+                                    {sz.label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+
+                          {logoPlacement.startsWith("photo-") && (
+                            <div className="pt-2 border-t border-gray-200/70 dark:border-neutral-700 flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-bold text-gray-600 dark:text-neutral-300">
+                                Photo Corner Backdrop
+                              </span>
+                              <div className="flex items-center gap-1">
+                                {(
+                                  [
+                                    { id: "auto", label: "Auto" },
+                                    { id: "pill", label: "Frosted Pill" },
+                                    { id: "none", label: "Transparent" },
+                                  ] as const
+                                ).map((bp) => (
+                                  <button
+                                    key={bp.id}
+                                    type="button"
+                                    onClick={() => setLogoBackdrop(bp.id)}
+                                    className={`px-2 py-1 rounded-lg text-[10.5px] font-bold border cursor-pointer ${
+                                      logoBackdrop === bp.id
+                                        ? "bg-gray-900 text-white border-gray-900"
+                                        : "bg-white dark:bg-neutral-900 text-gray-600 border-gray-200"
+                                    }`}
+                                  >
+                                    {bp.label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* White-label Platform Logo Toggle (strictly bottom-right footer only) */}
+                    <label className="flex items-start gap-3 p-4 rounded-2xl border border-gray-200 dark:border-neutral-700 bg-gray-50/70 dark:bg-neutral-800/60 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={showPlatformLogo}
+                        onChange={(e) => setShowPlatformLogo(e.target.checked)}
+                        className="mt-0.5 w-4 h-4 accent-brand-orange shrink-0"
+                      />
+                      <div>
+                        <span className="text-xs font-black text-gray-900 dark:text-neutral-100 block">
+                          Include {branding.siteName || "ji.africa"} logo &amp; link in footer
+                        </span>
+                        <span className="text-[11px] text-gray-500 block mt-0.5">
+                          Only appears subtly in the bottom-right footer (never over your photo). Uncheck anytime for a 100% white-label flyer.
+                        </span>
+                      </div>
+                    </label>
+                  </div>
+                )}
+
+                {/* Status Toast & Primary Action Buttons */}
+                <div className="pt-4 border-t border-gray-100 dark:border-neutral-800 space-y-2.5">
+                  {statusMsg && (
+                    <div className="p-3 rounded-xl bg-orange-50 border border-orange-200 text-xs font-bold text-orange-900">
+                      {statusMsg}
+                    </div>
                   )}
-                  Publish Free Ad on ji.africa &amp; Download Flyer
-                </button>
-              )}
-            </div>
-          </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={triggerDownload}
+                      className="py-3 px-4 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black flex items-center justify-center gap-2 shadow-sm transition cursor-pointer"
+                    >
+                      <Download className="w-4 h-4" /> Download High-Res PNG
+                    </button>
+                    <button
+                      type="button"
+                      disabled={sharingNative}
+                      onClick={() => void handleShareFlyer()}
+                      className="py-3 px-4 bg-[#25D366] hover:bg-[#1da851] text-white rounded-xl text-xs font-black flex items-center justify-center gap-2 shadow-sm transition cursor-pointer disabled:opacity-60"
+                    >
+                      {sharingNative ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Share2 className="w-4 h-4" />
+                      )}
+                      Share to WhatsApp
+                    </button>
+                  </div>
+
+                  {!linkedAdId && (
+                    <button
+                      type="button"
+                      disabled={publishingAndDownloading}
+                      onClick={() => void handlePublishAndDownload()}
+                      className="w-full py-3 px-4 bg-gray-900 hover:bg-black text-white rounded-xl text-xs font-black flex items-center justify-center gap-2 shadow-sm transition disabled:opacity-60 cursor-pointer"
+                    >
+                      {publishingAndDownloading ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Sparkles className="w-4 h-4 text-amber-400" />
+                      )}
+                      Publish Free Ad on ji.africa &amp; Download Flyer
+                    </button>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
         </div>
 
-        {/* RIGHT 5 COLS: Interactive Sticky Live Preview */}
-        <div className="lg:col-span-5 lg:sticky lg:top-20 bg-white dark:bg-neutral-900 rounded-2xl border border-gray-200 dark:border-neutral-800 p-4 sm:p-5 shadow-sm flex flex-col items-center space-y-3.5">
+        {/* RIGHT 5 COLS: Interactive Sticky Live Preview + 1-Tap Quick Controls */}
+        <div className="lg:col-span-5 lg:sticky lg:top-20 bg-white dark:bg-neutral-900 rounded-2xl border border-gray-200 dark:border-neutral-800 p-4 sm:p-5 shadow-sm flex flex-col items-center space-y-3">
           <div className="w-full flex items-center justify-between gap-2">
             <h2 className="text-xs font-black text-gray-800 dark:text-neutral-100 flex items-center gap-1.5">
               <ImageIcon className="w-4 h-4 text-brand-orange" />
@@ -1582,7 +2188,7 @@ function FlyerStudioInner() {
           {/* Interactive Draggable High-DPI Canvas */}
           <div
             className={`relative w-full ${
-              aspect === "story" ? "max-w-[275px]" : "max-w-[330px]"
+              aspect === "story" ? "max-w-[265px]" : "max-w-[325px]"
             } ${aspectMeta.ratioClass} rounded-2xl overflow-hidden shadow-xl border border-gray-200 dark:border-neutral-700 bg-gray-950 select-none`}
           >
             <canvas
@@ -1601,54 +2207,91 @@ function FlyerStudioInner() {
             />
           </div>
 
-          {/* Quick On-Stage Framing Bar */}
-          {imageDataUrl ? (
-            <div className="flex flex-wrap items-center justify-center gap-2 text-[11px]">
-              <span className="inline-flex items-center gap-1 text-gray-500 font-semibold">
-                <Move className="w-3.5 h-3.5 text-brand-orange" /> Drag image to reposition
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setTransform((p) => ({ ...p, zoom: Math.max(0.75, +(p.zoom - 0.15).toFixed(2)) }))
-                  }
-                  title="Zoom out"
-                  className="p-1.5 rounded-lg bg-gray-100 dark:bg-neutral-800 hover:bg-orange-100 text-gray-700 dark:text-neutral-200 cursor-pointer"
-                >
-                  <ZoomOut className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setTransform((p) => ({ ...p, zoom: Math.min(3, +(p.zoom + 0.15).toFixed(2)) }))
-                  }
-                  title="Zoom in"
-                  className="p-1.5 rounded-lg bg-gray-100 dark:bg-neutral-800 hover:bg-orange-100 text-gray-700 dark:text-neutral-200 cursor-pointer"
-                >
-                  <ZoomIn className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTransform(DEFAULT_PHOTO_TRANSFORM)}
-                  title="Reset photo position & zoom"
-                  className="p-1.5 rounded-lg bg-gray-100 dark:bg-neutral-800 hover:bg-orange-100 text-gray-700 dark:text-neutral-200 cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                </button>
-              </div>
+          {/* Quick Zoom & Pan Bar */}
+          <div className="w-full flex items-center justify-between gap-2 text-[11px] text-gray-500 px-1">
+            <span className="inline-flex items-center gap-1 font-semibold">
+              <Move className="w-3.5 h-3.5 text-brand-orange" />
+              Drag photo to reposition
+            </span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() =>
+                  setTransform((p) => ({ ...p, zoom: Math.max(0.75, +(p.zoom - 0.15).toFixed(2)) }))
+                }
+                title="Zoom Out"
+                className="p-1.5 rounded-lg bg-gray-100 dark:bg-neutral-800 hover:bg-orange-50 hover:text-brand-orange transition cursor-pointer"
+              >
+                <ZoomOut className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setTransform((p) => ({ ...p, zoom: Math.min(3, +(p.zoom + 0.15).toFixed(2)) }))
+                }
+                title="Zoom In"
+                className="p-1.5 rounded-lg bg-gray-100 dark:bg-neutral-800 hover:bg-orange-50 hover:text-brand-orange transition cursor-pointer"
+              >
+                <ZoomIn className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setTransform(DEFAULT_PHOTO_TRANSFORM)}
+                title="Reset Crop & Zoom"
+                className="p-1.5 rounded-lg bg-gray-100 dark:bg-neutral-800 hover:bg-orange-50 hover:text-brand-orange transition cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
             </div>
-          ) : (
-            <p className="text-[11px] text-gray-400 text-center">
-              Upload a photo on the left to unlock drag-to-crop &amp; auto-color matching.
-            </p>
-          )}
+          </div>
 
-          {jiTrustBadge && (
-            <div className="inline-flex items-center gap-1.5 text-[10.5px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
-              <ShieldCheck className="w-3.5 h-3.5" /> JI Trust Escrow badge active
+          {/* 1-Tap Quick Style & Format Strip Directly Under Preview */}
+          <div className="w-full pt-2.5 border-t border-gray-100 dark:border-neutral-800 space-y-2">
+            <div className="flex flex-wrap justify-center gap-1">
+              {TEMPLATE_OPTIONS.map((tpl) => (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  onClick={() => setTemplate(tpl.id)}
+                  className={`px-2.5 py-1 rounded-lg text-[10.5px] font-extrabold border transition cursor-pointer ${
+                    template === tpl.id
+                      ? "bg-brand-orange text-white border-brand-orange"
+                      : "bg-gray-50 dark:bg-neutral-800 text-gray-700 dark:text-neutral-300 border-gray-200 dark:border-neutral-700 hover:border-brand-orange"
+                  }`}
+                >
+                  {tpl.shortName}
+                </button>
+              ))}
             </div>
-          )}
+            <div className="flex items-center justify-center gap-1.5">
+              {(["story", "post", "square"] as FlyerAspect[]).map((asp) => (
+                <button
+                  key={asp}
+                  type="button"
+                  onClick={() => setAspect(asp)}
+                  className={`px-2.5 py-1 rounded-full text-[10px] font-black border transition cursor-pointer ${
+                    aspect === asp
+                      ? "bg-gray-900 text-white border-gray-900 dark:bg-white dark:text-gray-900"
+                      : "bg-white dark:bg-neutral-900 text-gray-500 border-gray-200 dark:border-neutral-700 hover:border-gray-400"
+                  }`}
+                >
+                  {FLYER_ASPECT_DIMENSIONS[asp].shortLabel}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Quick WhatsApp Text Link fallback note */}
+          <div className="w-full pt-1 flex items-center justify-center">
+            <a
+              href={`https://wa.me/?text=${encodeURIComponent(whatsappCaption)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[11px] font-bold text-gray-400 hover:text-[#25D366] inline-flex items-center gap-1 transition"
+            >
+              <MessageCircle className="w-3.5 h-3.5" /> Open caption directly in WhatsApp Web
+            </a>
+          </div>
         </div>
       </div>
     </div>
@@ -1659,8 +2302,9 @@ export default function FreeWhatsAppFlyerPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex items-center justify-center min-h-[55vh]">
-          <Loader2 className="w-8 h-8 animate-spin text-brand-orange" />
+        <div className="max-w-6xl mx-auto py-16 flex flex-col items-center justify-center gap-3 text-gray-500">
+          <Loader2 className="w-7 h-7 animate-spin text-brand-orange" />
+          <p className="text-xs font-bold">Loading Flyer Studio...</p>
         </div>
       }
     >
