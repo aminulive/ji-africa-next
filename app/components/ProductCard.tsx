@@ -9,7 +9,7 @@ import { useRouter } from "next/navigation";
 import { Heart, MapPin, BadgeCheck, ShieldCheck, Loader2 } from "lucide-react";
 import Link from "next/link";
 
-const API_URL = "https://ji-africa-backend.onrender.com/api";
+import { API_URL } from "../lib/api";
 
 function optimizeCardImg(url: string): string {
   if (!url) return url;
@@ -19,7 +19,7 @@ function optimizeCardImg(url: string): string {
   return url;
 }
 
-export default function ProductCard({ ad }: { ad: any }) {
+export default function ProductCard({ ad, priority = false }: { ad: any; priority?: boolean }) {
   const router = useRouter();
   const [isSaved, setIsSaved] = useState(false);
   const [isOpening, setIsOpening] = useState(false);
@@ -158,7 +158,6 @@ export default function ProductCard({ ad }: { ad: any }) {
         onMouseEnter={handleIntentPrefetch}
         onPointerDown={handleIntentPrefetch}
         onFocus={handleIntentPrefetch}
-        onTouchStart={handleIntentPrefetch}
         onClick={handleCardClick}
         className="flex flex-col h-full cursor-pointer"
       >
@@ -166,7 +165,8 @@ export default function ProductCard({ ad }: { ad: any }) {
           <img
             src={optimizeCardImg(imageUrl)}
             alt={ad.title}
-            loading="lazy"
+            loading={priority ? "eager" : "lazy"}
+            fetchPriority={priority ? "high" : undefined}
             decoding="async"
             className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
           />

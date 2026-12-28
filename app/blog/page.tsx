@@ -19,6 +19,7 @@ async function BlogIndexServer() {
   try {
     const res = await fetch(`${API_URL}/blog`, {
       next: { revalidate: 3600, tags: ["blog"] },
+      signal: AbortSignal.timeout(8000),
     });
     if (res.ok) {
       const data = await res.json();

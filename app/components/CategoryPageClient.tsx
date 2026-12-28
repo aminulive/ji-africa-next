@@ -19,8 +19,8 @@ import {
   Heart,
   BadgeCheck,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import ProductCard from "./ProductCard";
-import LocationModal from "./LocationModal";
 import { getAdPath } from "../lib/adUrl";
 import {
   extractCategoryTree,
@@ -30,8 +30,9 @@ import {
 import { getCategorySpecConfig } from "../lib/categorySpecs";
 import { getCategoryVisualMeta } from "../lib/categoryThumbs";
 import { recordSearchBehavior } from "../utils/activity";
+import { API_URL } from "../lib/api";
 
-const API_URL = "https://ji-africa-backend.onrender.com/api";
+const LocationModal = dynamic(() => import("./LocationModal"), { ssr: false });
 
 const SIDEBAR_PRICE_PRESETS = [
   { id: "under50k", label: "Under ₦50K", min: "", max: "50000" },

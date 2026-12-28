@@ -43,7 +43,7 @@ function formatPhoneNG(phone: string) {
   return cleaned;
 }
 
-function resolveImg(path: string) {
+function resolveImg(path: string, width = 1200) {
   if (!path) return '';
   const full =
     path.startsWith('http') || path.startsWith('data:')
@@ -54,9 +54,20 @@ function resolveImg(path: string) {
     full.includes('/upload/') &&
     !full.includes('/upload/w_')
   ) {
-    return full.replace('/upload/', '/upload/w_1200,c_limit,q_auto:good,f_auto/');
+    return full.replace('/upload/', `/upload/w_${width},c_limit,q_auto:good,f_auto/`);
   }
   return full;
+}
+
+function resolveThumbImg(url: string) {
+  if (!url) return '';
+  if (url.includes('res.cloudinary.com') && url.includes('/upload/w_1200,')) {
+    return url.replace('/upload/w_1200,c_limit,q_auto:good,f_auto/', '/upload/w_180,h_180,c_fill,q_auto,f_auto/');
+  }
+  if (url.includes('res.cloudinary.com') && url.includes('/upload/') && !url.includes('/upload/w_')) {
+    return url.replace('/upload/', '/upload/w_180,h_180,c_fill,q_auto,f_auto/');
+  }
+  return url;
 }
 
 export default function AdDetailsClient({
@@ -71,12 +82,8 @@ export default function AdDetailsClient({
   const resumedActionRef = useRef(false);
   const reviewTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
-  const [freshAdOverride, setFreshAdOverride] = useState<typeof initialAd | null>(null);
   const [similarAds, setSimilarAds] = useState<any[]>(initialSimilarAds || []);
-  const ad =
-    freshAdOverride && String(freshAdOverride.id) === String(initialAd?.id)
-      ? { ...initialAd, ...freshAdOverride }
-      : initialAd;
+  const ad = initialAd;
 
   // Load similar ads non-blockingly after hero paint so product pages open immediately
   useEffect(() => {
@@ -249,32 +256,8 @@ export default function AdDetailsClient({
 
   const safeImageIndex = currentImageIndex < images.length ? currentImageIndex : 0;
 
-  useEffect(() => {
-    if (!initialAd?.id) return;
-    let cancelled = false;
-    fetch(`${API_URL}/ads/${encodeURIComponent(String(initialAd.id))}`, {
-      cache: 'no-store',
-    })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (cancelled) return;
-        const freshAd = data?.ad || (data?.id ? data : null);
-        if (!freshAd) return;
-        setFreshAdOverride(freshAd);
-        if (freshAd.views_count !== undefined && freshAd.views_count !== null) {
-          setViewsCount((prev) => Math.max(prev, Number(freshAd.views_count) || 0));
-        }
-        if (typeof document !== 'undefined' && freshAd.title) {
-          const formattedPrice = `₦${Number(freshAd.price || 0).toLocaleString('en-NG')}`;
-          const location = freshAd.shop_address || 'Nigeria';
-          document.title = `${freshAd.title} — ${formattedPrice} in ${location} | ji.africa`;
-        }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [initialAd?.id]);
+  // Trust SSR/ISR payload (already purged on every edit via /api/revalidate) so viral traffic
+  // stays 100% on Vercel Edge instead of firing an uncached Render refetch on every view.
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -325,22 +308,24 @@ export default function AdDetailsClient({
     syncSaved();
     window.addEventListener('ji_wishlist_updated', syncSaved);
 
-    fetch(`${API_URL}/ads/${ad.id}/reviews`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data?.reviews) {
-          setReviews(data.reviews);
-        } else {
-          const allReviews = JSON.parse(localStorage.getItem('ji_reviews') || '{}');
-          setReviews(allReviews[String(ad.id)] || []);
-        }
-      })
-      .catch(() => {
-        try {
-          const allReviews = JSON.parse(localStorage.getItem('ji_reviews') || '{}');
-          setReviews(allReviews[String(ad.id)] || []);
-        } catch {}
-      });
+    const reviewsTimer = setTimeout(() => {
+      fetch(`${API_URL}/ads/${ad.id}/reviews`, { signal: AbortSignal.timeout(8000) })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data?.reviews) {
+            setReviews(data.reviews);
+          } else {
+            const allReviews = JSON.parse(localStorage.getItem('ji_reviews') || '{}');
+            setReviews(allReviews[String(ad.id)] || []);
+          }
+        })
+        .catch(() => {
+          try {
+            const allReviews = JSON.parse(localStorage.getItem('ji_reviews') || '{}');
+            setReviews(allReviews[String(ad.id)] || []);
+          } catch {}
+        });
+    }, 400);
 
     // Resume any pending guest action once redirected back after login
     if (token && parsedUser && !resumedActionRef.current) {
@@ -438,7 +423,10 @@ export default function AdDetailsClient({
       }
     }
 
-    return () => window.removeEventListener('ji_wishlist_updated', syncSaved);
+    return () => {
+      clearTimeout(reviewsTimer);
+      window.removeEventListener('ji_wishlist_updated', syncSaved);
+    };
   }, [ad.id]);
 
   const handleStartInAppChat = async () => {
@@ -868,8 +856,10 @@ export default function AdDetailsClient({
                 {images.map((img: string, idx: number) => (
                   <img
                     key={idx}
-                    src={img}
+                    src={resolveThumbImg(img)}
                     alt={`${ad.title} ${idx + 1}`}
+                    loading="lazy"
+                    decoding="async"
                     onClick={() => setCurrentImageIndex(idx)}
                     className={`w-16 h-16 object-cover rounded-lg cursor-pointer border-2 transition shrink-0 ${
                       idx === safeImageIndex

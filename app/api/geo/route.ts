@@ -88,6 +88,8 @@ const CITY_TO_STATE: Array<{ match: string; state: string }> = [
   { match: "damaturu", state: "Yobe" },
 ];
 
+export const runtime = "edge";
+
 function decodeHeaderValue(raw: string | null): string {
   if (!raw) return "";
   try {

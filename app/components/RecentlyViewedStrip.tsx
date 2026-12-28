@@ -8,7 +8,17 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Clock, X } from "lucide-react";
 
-const API_BASE = "https://ji-africa-backend.onrender.com";
+import { API_ORIGIN } from "../lib/api";
+
+const API_BASE = API_ORIGIN;
+
+function optimizeTinyThumb(src: string | undefined): string {
+  if (!src) return "https://placehold.co/80x80?text=Ad";
+  if (src.includes("res.cloudinary.com") && src.includes("/upload/") && !src.includes("/upload/w_")) {
+    return src.replace("/upload/", "/upload/w_120,h_120,c_fill,q_auto,f_auto/");
+  }
+  return src;
+}
 
 export function recordRecentlyViewedAd(ad: any) {
   if (typeof window === "undefined" || !ad?.id) return;
@@ -102,14 +112,14 @@ export default function RecentlyViewedStrip() {
               prefetch={false}
               onMouseEnter={prefetch}
               onPointerDown={prefetch}
-              onTouchStart={prefetch}
               onClick={() => saveAdPreview(item)}
               className="w-44 shrink-0 rounded-lg border border-gray-200 hover:border-brand-orange p-2 flex items-center gap-2.5 transition bg-gray-50/50 hover:bg-orange-50/30"
             >
               <img
-                src={item.image || "https://placehold.co/80x80?text=Ad"}
+                src={optimizeTinyThumb(item.image)}
                 alt={item.title}
                 loading="lazy"
+                decoding="async"
                 className="w-11 h-11 rounded-md object-cover shrink-0 bg-gray-100"
               />
               <div className="min-w-0 flex-1">

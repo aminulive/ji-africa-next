@@ -10,6 +10,14 @@ export interface BlogGuideItem {
   created_at?: string;
 }
 
+function optimizeGuideCover(src?: string): string {
+  if (!src) return "";
+  if (src.includes("res.cloudinary.com") && src.includes("/upload/") && !src.includes("/upload/w_")) {
+    return src.replace("/upload/", "/upload/w_600,c_fill,q_auto,f_auto/");
+  }
+  return src;
+}
+
 export default function LatestGuidesStrip({ posts = [] }: { posts: BlogGuideItem[] }) {
   if (!Array.isArray(posts) || posts.length === 0) return null;
 
@@ -43,9 +51,10 @@ export default function LatestGuidesStrip({ posts = [] }: { posts: BlogGuideItem
             <div className="aspect-[16/9] bg-gray-100 overflow-hidden">
               {post.cover_image ? (
                 <img
-                  src={post.cover_image}
+                  src={optimizeGuideCover(post.cover_image)}
                   alt={post.title}
                   loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
                 />
               ) : (

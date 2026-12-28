@@ -112,7 +112,7 @@ export default function BrandLogo({
     );
   }
 
-  // Auto surface (Navbar, Login) -> switch via CSS with zero hydration flash
+  // Auto surface (Navbar, Login) -> switch via CSS; lazy-load secondary dark logo so light-mode LCP isn't doubled
   if (lightSrc && darkSrc) {
     return (
       <span className={`inline-flex items-center shrink-0 ${className}`}>
@@ -122,6 +122,7 @@ export default function BrandLogo({
           style={heightStyle}
           decoding="async"
           loading={priority ? 'eager' : 'lazy'}
+          fetchPriority={priority ? 'high' : undefined}
           className={`block dark:hidden ${imgBase}`}
         />
         <img
@@ -129,7 +130,7 @@ export default function BrandLogo({
           alt={alt}
           style={heightStyle}
           decoding="async"
-          loading={priority ? 'eager' : 'lazy'}
+          loading="lazy"
           className={`hidden dark:block ${imgBase}`}
         />
       </span>

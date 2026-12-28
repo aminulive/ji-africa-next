@@ -104,23 +104,25 @@ export async function getCachedFeaturedAds(
   limit = 24
 ): Promise<{ ads: PublicAdRecord[]; total: number }> {
   "use cache";
-  cacheLife("minutes");
   cacheTag("featured-ads");
 
   try {
     const res = await fetch(`${API_URL}/ads/featured?limit=${Math.min(100, Math.max(1, limit))}`, {
-      signal: AbortSignal.timeout(12000),
+      signal: AbortSignal.timeout(8000),
     });
-    if (!res.ok) return { ads: [], total: 0 };
-    const data = (await res.json()) as { ads?: PublicAdRecord[]; total?: number };
-    const ads = Array.isArray(data?.ads) ? data.ads : [];
-    return {
-      ads,
-      total: typeof data?.total === "number" ? data.total : ads.length,
-    };
-  } catch {
-    return { ads: [], total: 0 };
-  }
+    if (res.ok) {
+      const data = (await res.json()) as { ads?: PublicAdRecord[]; total?: number };
+      const ads = Array.isArray(data?.ads) ? data.ads : [];
+      cacheLife("minutes");
+      return {
+        ads,
+        total: typeof data?.total === "number" ? data.total : ads.length,
+      };
+    }
+  } catch {}
+
+  cacheLife({ stale: 5, revalidate: 20, expire: 60 });
+  return { ads: [], total: 0 };
 }
 
 export async function getStaticAdParamsList(): Promise<{ id: string }[]> {
@@ -128,9 +130,11 @@ export async function getStaticAdParamsList(): Promise<{ id: string }[]> {
     const [trendingRes, featuredRes] = await Promise.all([
       fetch(`${API_URL}/ads?page=1&limit=100&sort=trending`, {
         next: { revalidate: 3600, tags: ["ads"] },
+        signal: AbortSignal.timeout(8000),
       }).catch(() => null),
       fetch(`${API_URL}/ads/featured?limit=40`, {
         next: { revalidate: 3600, tags: ["featured-ads"] },
+        signal: AbortSignal.timeout(8000),
       }).catch(() => null),
     ]);
 

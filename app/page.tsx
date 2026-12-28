@@ -4,11 +4,13 @@ import MarketplaceFeed from './components/MarketplaceFeed';
 import LatestGuidesStrip from './components/LatestGuidesStrip';
 import { getCachedSiteCms } from './lib/cmsServer';
 import { getCachedFeaturedAds } from './lib/adServer';
+import { API_URL } from './lib/api';
 
 async function getCategories() {
   try {
-    const res = await fetch('https://ji-africa-backend.onrender.com/api/categories', {
+    const res = await fetch(`${API_URL}/categories`, {
       next: { revalidate: 900, tags: ['categories'] },
+      signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return [];
     return res.json();
@@ -19,8 +21,9 @@ async function getCategories() {
 
 async function getAds() {
   try {
-    const res = await fetch('https://ji-africa-backend.onrender.com/api/ads?page=1&limit=20&sort=trending', {
+    const res = await fetch(`${API_URL}/ads?page=1&limit=20&sort=trending`, {
       next: { revalidate: 1800, tags: ['ads'] },
+      signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return [];
     const data = await res.json();
@@ -32,8 +35,9 @@ async function getAds() {
 
 async function getLatestBlogPosts() {
   try {
-    const res = await fetch('https://ji-africa-backend.onrender.com/api/blog', {
+    const res = await fetch(`${API_URL}/blog`, {
       next: { revalidate: 3600, tags: ['blog'] },
+      signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return [];
     const data = await res.json();

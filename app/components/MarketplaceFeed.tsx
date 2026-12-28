@@ -3,6 +3,7 @@
 import { getAdPath } from '../lib/adUrl';
 import { getCategoryPath } from '../lib/categoryUrl';
 import { useState, useEffect, useCallback, useMemo, useRef, Suspense } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -29,15 +30,15 @@ import FeaturedAdsStrip, { type FeaturedAdItem } from './FeaturedAdsStrip';
 import NearbyDealsStrip from './NearbyDealsStrip';
 import RecommendedForYouStrip from './RecommendedForYouStrip';
 import ProductCard from './ProductCard';
-import LocationModal from './LocationModal';
 import { CategoryIcon } from '../lib/categoryIcons';
 import { getCategoryVisualMeta } from '../lib/categoryThumbs';
 import { getCategorySpecConfig } from '../lib/categorySpecs';
 import { recordSearchBehavior, saveUserLocation } from '../utils/activity';
 import { useSiteCms } from './SiteCmsProvider';
 import { saveAdPreview } from '../lib/adPreviewCache';
+import { API_URL } from '../lib/api';
 
-const API_URL = 'https://ji-africa-backend.onrender.com/api';
+const LocationModal = dynamic(() => import('./LocationModal'), { ssr: false });
 
 interface CategoryNode {
   name: string;

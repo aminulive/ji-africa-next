@@ -19,13 +19,14 @@ import {
   CheckCheck,
 } from 'lucide-react';
 import { useEffect, useState, useRef, useCallback, Suspense } from 'react';
-import LocationModal from './LocationModal';
+import dynamic from 'next/dynamic';
 import BrandLogo from './BrandLogo';
 import { getCategoryPath } from '../lib/categoryUrl';
 import { recordSearchBehavior, saveUserLocation } from '../utils/activity';
 import { getCategoryVisualMeta } from '../lib/categoryThumbs';
+import { API_URL } from '../lib/api';
 
-const API_URL = 'https://ji-africa-backend.onrender.com/api';
+const LocationModal = dynamic(() => import('./LocationModal'), { ssr: false });
 
 function NavbarContent() {
   const router = useRouter();

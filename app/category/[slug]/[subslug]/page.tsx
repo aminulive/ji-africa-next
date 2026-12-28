@@ -20,7 +20,10 @@ type Props = {
 
 async function fetchCategories() {
   try {
-    const res = await fetch(API_URL + "/categories", { next: { revalidate: 3600 } });
+    const res = await fetch(API_URL + "/categories", {
+      next: { revalidate: 3600, tags: ["categories"] },
+      signal: AbortSignal.timeout(8000),
+    });
     if (!res.ok) return [];
     return res.json();
   } catch {
@@ -84,7 +87,10 @@ async function SubcategoryContent({ params }: Props) {
       "&subcategory=" +
       encodeURIComponent(subName) +
       "&page=1&limit=24";
-    const res = await fetch(url, { next: { revalidate: 1800, tags: ["ads"] } });
+    const res = await fetch(url, {
+      next: { revalidate: 1800, tags: ["ads"] },
+      signal: AbortSignal.timeout(8000),
+    });
     if (res.ok) {
       const data = await res.json();
       initialAds = data.ads || [];

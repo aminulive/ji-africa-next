@@ -5,9 +5,7 @@ import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import AnnouncementBar from "./components/AnnouncementBar";
 import NavigationProgress from "./components/NavigationProgress";
-import PwaInstallBanner from "./components/PwaInstallBanner";
-import FeedbackWidget from "./components/FeedbackWidget";
-import GoogleAuthWrapper from "./components/GoogleAuthWrapper";
+import LazyGlobalWidgets from "./components/LazyGlobalWidgets";
 import { SiteBrandingProvider } from "./components/SiteBrandingProvider";
 import { SiteCmsProvider } from "./components/SiteCmsProvider";
 import { getResolvedFaviconHref } from "./lib/branding";
@@ -68,6 +66,9 @@ export default async function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        <link rel="preconnect" href="https://res.cloudinary.com" crossOrigin="anonymous" />
+        <link rel="dns-prefetch" href="https://res.cloudinary.com" />
+        <link rel="preconnect" href="https://ji-africa-backend.onrender.com" />
         <script
           dangerouslySetInnerHTML={{
             __html: `
@@ -85,21 +86,16 @@ export default async function RootLayout({
       <body className="bg-brand-bg text-brand-dark antialiased flex flex-col min-h-screen transition-colors duration-200">
         <SiteBrandingProvider initialBranding={branding}>
           <SiteCmsProvider initialCms={cms}>
-            <GoogleAuthWrapper>
-              <Suspense fallback={null}>
-                <NavigationProgress />
-              </Suspense>
-              <AnnouncementBar />
-              <Navbar />
-              <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-5 lg:px-6 py-4 min-h-[85vh]">
-                {children}
-              </main>
-              <Footer />
-              <PwaInstallBanner />
-              <Suspense fallback={null}>
-                <FeedbackWidget />
-              </Suspense>
-            </GoogleAuthWrapper>
+            <Suspense fallback={null}>
+              <NavigationProgress />
+            </Suspense>
+            <AnnouncementBar />
+            <Navbar />
+            <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-5 lg:px-6 py-4 min-h-[85vh]">
+              {children}
+            </main>
+            <Footer />
+            <LazyGlobalWidgets />
           </SiteCmsProvider>
         </SiteBrandingProvider>
       </body>

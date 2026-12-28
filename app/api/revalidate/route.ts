@@ -86,14 +86,14 @@ export async function POST(req: NextRequest) {
   const wantsAd = scope === 'ad' || scope === 'ads' || rawTags.includes('ads');
 
   if (wantsCms) {
-    revalidateTag('site-cms', { expire: 0 });
+    revalidateTag('site-cms', 'max');
     revalidated.push('tag:site-cms');
 
-    revalidateTag('categories', { expire: 0 });
+    revalidateTag('categories', 'max');
     revalidated.push('tag:categories');
 
     if (rawTags.includes('featured-ads')) {
-      revalidateTag('featured-ads', { expire: 0 });
+      revalidateTag('featured-ads', 'max');
       revalidated.push('tag:featured-ads');
       revalidatePagePath('/featured');
     }
@@ -129,7 +129,9 @@ export async function POST(req: NextRequest) {
   }
 
   if (wantsAd) {
-    revalidateTag('ads', { expire: 0 });
+    // Use stale-while-revalidate ('max') on broad collection tags to prevent cache stampedes,
+    // while immediately expiring ({ expire: 0 }) the specific edited ad's page tags below.
+    revalidateTag('ads', 'max');
     revalidated.push('tag:ads');
 
     const rawAdId =
@@ -171,7 +173,7 @@ export async function POST(req: NextRequest) {
       revalidated.push('/ad/[id]');
     }
     if (rawTags.includes('featured-ads')) {
-      revalidateTag('featured-ads', { expire: 0 });
+      revalidateTag('featured-ads', 'max');
       revalidated.push('tag:featured-ads');
       revalidatePagePath('/featured');
     }

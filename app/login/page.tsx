@@ -19,6 +19,7 @@ import {
   EyeOff,
 } from 'lucide-react';
 import { GoogleLogin } from '@react-oauth/google';
+import GoogleAuthWrapper from '../components/GoogleAuthWrapper';
 import BrandLogo from '../components/BrandLogo';
 import TurnstileWidget, { useTurnstileSiteKey } from '../components/TurnstileWidget';
 
@@ -33,7 +34,7 @@ function isSafeInternalPath(path: string | null | undefined): path is string {
   );
 }
 
-export default function LoginPage() {
+function LoginPageContent() {
   const router = useRouter();
   const [mode, setMode] = useState<'login' | 'register' | 'forgot' | 'verify'>('login');
   const [accountType, setAccountType] = useState<'buyer' | 'seller'>('buyer');
@@ -1461,5 +1462,13 @@ export default function LoginPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <GoogleAuthWrapper>
+      <LoginPageContent />
+    </GoogleAuthWrapper>
   );
 }

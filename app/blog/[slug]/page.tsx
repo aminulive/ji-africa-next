@@ -14,6 +14,7 @@ async function fetchPostBySlug(slug: string) {
   try {
     const res = await fetch(`${API_URL}/blog/${encodeURIComponent(slug)}`, {
       next: { revalidate: 3600, tags: ["blog", `blog:${slug}`] },
+      signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return null;
     return await res.json();
@@ -26,6 +27,7 @@ async function fetchAllPosts() {
   try {
     const res = await fetch(`${API_URL}/blog`, {
       next: { revalidate: 3600, tags: ["blog"] },
+      signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return [];
     const data = await res.json();

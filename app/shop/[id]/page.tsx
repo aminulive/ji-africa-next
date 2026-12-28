@@ -25,7 +25,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   try {
     const res = await fetch(`${API_URL}/users/${encodeURIComponent(identifier)}/shop`, {
-      cache: "no-store",
+      next: { revalidate: 120 },
+      signal: AbortSignal.timeout(7000),
     });
     if (res.ok) {
       const data = await res.json();

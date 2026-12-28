@@ -6,17 +6,22 @@ const API_URL =
 
 export async function getCachedSiteBranding(): Promise<SiteBranding> {
   'use cache';
-  cacheLife('hours');
   cacheTag('site-branding');
 
   try {
-    const res = await fetch(`${API_URL}/branding`);
-    if (!res.ok) return DEFAULT_BRANDING;
-    const data = await res.json();
-    const payload =
-      data && typeof data === 'object' && 'branding' in data ? data.branding : data;
-    return normalizeBranding(payload);
-  } catch {
-    return DEFAULT_BRANDING;
-  }
+    const res = await fetch(`${API_URL}/branding`, {
+      signal: AbortSignal.timeout(6000),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const payload =
+        data && typeof data === 'object' && 'branding' in data ? data.branding : data;
+      cacheLife('hours');
+      return normalizeBranding(payload);
+    }
+  } catch {}
+
+  // Never poison the cache for hours if backend briefly times out or returns 502
+  cacheLife({ stale: 5, revalidate: 20, expire: 60 });
+  return DEFAULT_BRANDING;
 }

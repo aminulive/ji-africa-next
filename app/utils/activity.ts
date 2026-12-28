@@ -215,6 +215,32 @@ function getProfileLocation(): string {
   }
 }
 
+let inFlightGeoPromise: Promise<string> | null = null;
+
+async function fetchEdgeGeoState(): Promise<string> {
+  if (inFlightGeoPromise) return inFlightGeoPromise;
+  inFlightGeoPromise = (async () => {
+    try {
+      const res = await fetch("/api/geo", {
+        cache: "no-store",
+        signal: AbortSignal.timeout(4000),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { state?: string | null };
+        const state = typeof data?.state === "string" ? data.state.trim() : "";
+        if (state) {
+          sessionStorage.setItem(GEO_STATE_SESSION_KEY, state);
+          return state;
+        }
+      }
+    } catch {}
+    return "";
+  })().finally(() => {
+    inFlightGeoPromise = null;
+  });
+  return inFlightGeoPromise;
+}
+
 export async function resolveUserLocation(): Promise<{
   label: string;
   source: "saved" | "profile" | "geo" | "none";
@@ -238,19 +264,18 @@ export async function resolveUserLocation(): Promise<{
     if (cachedGeo) {
       return { label: cachedGeo, source: "geo" };
     }
+    if (inFlightGeoPromise) {
+      const state = await inFlightGeoPromise;
+      return state ? { label: state, source: "geo" } : { label: "", source: "none" };
+    }
     if (sessionStorage.getItem(GEO_FETCHED_SESSION_KEY) === "1") {
       return { label: "", source: "none" };
     }
 
     sessionStorage.setItem(GEO_FETCHED_SESSION_KEY, "1");
-    const res = await fetch("/api/geo", { cache: "no-store" });
-    if (res.ok) {
-      const data = (await res.json()) as { state?: string | null };
-      const state = typeof data?.state === "string" ? data.state.trim() : "";
-      if (state) {
-        sessionStorage.setItem(GEO_STATE_SESSION_KEY, state);
-        return { label: state, source: "geo" };
-      }
+    const state = await fetchEdgeGeoState();
+    if (state) {
+      return { label: state, source: "geo" };
     }
   } catch {}
 

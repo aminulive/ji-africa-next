@@ -146,7 +146,7 @@ export default function FeaturedAdsStrip({
         ref={scrollRef}
         className="flex items-stretch gap-1.5 overflow-x-auto scroll-smooth snap-x snap-mandatory pb-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
       >
-        {visibleAds.map((ad) => {
+        {visibleAds.map((ad, idx) => {
           const adHref = getAdPath(ad);
           const label = ad.featured_priority_label || "Featured";
           const badgeClass = getPriorityBadgeClasses(label, ad.featured_priority_rank);
@@ -165,7 +165,6 @@ export default function FeaturedAdsStrip({
               prefetch={false}
               onMouseEnter={prefetchAd}
               onPointerDown={prefetchAd}
-              onTouchStart={prefetchAd}
               onClick={(e) => {
                 saveAdPreview(ad as unknown as Record<string, unknown>);
                 recordRecentlyViewedAd(ad);
@@ -184,7 +183,7 @@ export default function FeaturedAdsStrip({
                 <img
                   src={resolveFeaturedThumb(ad.image)}
                   alt={ad.title}
-                  loading="lazy"
+                  loading={idx < 4 ? "eager" : "lazy"}
                   decoding="async"
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 />

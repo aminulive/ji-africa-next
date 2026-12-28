@@ -11,48 +11,65 @@ const API_URL =
 
 export async function getCachedSiteCms(): Promise<SiteCmsConfig> {
   "use cache";
-  cacheLife("hours");
   cacheTag("site-cms");
 
   try {
-    const res = await fetch(`${API_URL}/cms/site`);
-    if (!res.ok) return DEFAULT_SITE_CMS;
-    const data = await res.json();
-    return normalizeSiteCms(data);
-  } catch {
-    return DEFAULT_SITE_CMS;
-  }
+    const res = await fetch(`${API_URL}/cms/site`, {
+      signal: AbortSignal.timeout(6000),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      cacheLife("hours");
+      return normalizeSiteCms(data);
+    }
+  } catch {}
+
+  cacheLife({ stale: 5, revalidate: 20, expire: 60 });
+  return DEFAULT_SITE_CMS;
 }
 
 export async function getCachedCmsPage(slug: string): Promise<CmsPageRecord | null> {
   "use cache";
-  cacheLife("hours");
   cacheTag("site-cms");
 
   const cleanSlug = String(slug || "").trim().toLowerCase();
-  if (!cleanSlug) return null;
-
-  try {
-    const res = await fetch(`${API_URL}/cms/pages/${encodeURIComponent(cleanSlug)}`);
-    if (!res.ok) return null;
-    const data = (await res.json()) as CmsPageRecord;
-    return data && data.slug ? data : null;
-  } catch {
+  if (!cleanSlug) {
+    cacheLife({ stale: 5, revalidate: 15, expire: 60 });
     return null;
   }
+
+  try {
+    const res = await fetch(`${API_URL}/cms/pages/${encodeURIComponent(cleanSlug)}`, {
+      signal: AbortSignal.timeout(7000),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as CmsPageRecord;
+      if (data && data.slug) {
+        cacheLife("hours");
+        return data;
+      }
+    }
+  } catch {}
+
+  cacheLife({ stale: 5, revalidate: 20, expire: 60 });
+  return null;
 }
 
 export async function getCachedPublishedCmsPages(): Promise<CmsPageRecord[]> {
   "use cache";
-  cacheLife("hours");
   cacheTag("site-cms");
 
   try {
-    const res = await fetch(`${API_URL}/cms/pages`);
-    if (!res.ok) return [];
-    const data = await res.json();
-    return Array.isArray(data) ? (data as CmsPageRecord[]) : [];
-  } catch {
-    return [];
-  }
+    const res = await fetch(`${API_URL}/cms/pages`, {
+      signal: AbortSignal.timeout(7000),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      cacheLife("hours");
+      return Array.isArray(data) ? (data as CmsPageRecord[]) : [];
+    }
+  } catch {}
+
+  cacheLife({ stale: 5, revalidate: 20, expire: 60 });
+  return [];
 }
