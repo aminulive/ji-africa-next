@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import {
   Globe,
-  Share2,
+  BookOpen,
   MessageCircle,
   Mail,
   CheckCircle2,
@@ -300,7 +300,7 @@ export default function Footer() {
                   aria-label="ji.africa Blog"
                   className="w-9 h-9 rounded-full bg-gray-800/90 border border-gray-700/80 flex items-center justify-center hover:bg-brand-orange hover:border-brand-orange hover:text-white transition"
                 >
-                  <Share2 className="w-4 h-4" />
+                  <BookOpen className="w-4 h-4" />
                 </Link>
                 <Link
                   href="/contact"
@@ -381,18 +381,14 @@ export default function Footer() {
                   </Link>
                 </li>
                 <li>
-                  <button
-                    type="button"
-                    onClick={openFeedbackSurvey}
-                    className="hover:text-brand-orange transition text-left cursor-pointer"
-                  >
-                    Quick Feedback Survey
-                  </button>
-                </li>
-                <li>
-                  <Link href="/dashboard/seller?tab=trust" className="hover:text-brand-orange transition inline-flex items-center gap-1">
+                  <Link href="/about" className="hover:text-brand-orange transition inline-flex items-center gap-1">
                     <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                     <span>JI Trust Escrow</span>
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/featured" className="hover:text-brand-orange transition">
+                    Featured Deals
                   </Link>
                 </li>
                 {customPagesFor('support').map((cp) => (

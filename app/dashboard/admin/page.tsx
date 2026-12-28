@@ -264,7 +264,7 @@ export default function AdminDashboardPage() {
         return;
       }
     } catch {
-      router.push('/login');
+      router.push('/login?redirect=%2Fdashboard%2Fadmin');
       return;
     }
 

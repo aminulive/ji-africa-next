@@ -276,7 +276,11 @@ function FeedContent({
     const user = localStorage.getItem("ji_user");
     const token = localStorage.getItem("ji_token");
     if (!user) {
-      router.push("/login");
+      const current =
+        typeof window !== "undefined"
+          ? `${window.location.pathname}${window.location.search}`
+          : "/";
+      router.push(`/login?redirect=${encodeURIComponent(current)}`);
       return;
     }
     const strId = String(adId);
@@ -313,7 +317,11 @@ function FeedContent({
   const handleSaveSearchAlert = async () => {
     const token = localStorage.getItem('ji_token');
     if (!token) {
-      router.push('/login');
+      const current =
+        typeof window !== 'undefined'
+          ? `${window.location.pathname}${window.location.search}`
+          : '/';
+      router.push(`/login?redirect=${encodeURIComponent(current)}`);
       return;
     }
     setSavingAlert(true);
@@ -648,12 +656,9 @@ function FeedContent({
                     key={c.id}
                     onMouseEnter={(e) => openCategoryFlyout(String(c.id), e.currentTarget)}
                   >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setHoveredCatId(null);
-                        router.push(getCategoryPath(c));
-                      }}
+                    <Link
+                      href={getCategoryPath(c)}
+                      onClick={() => setHoveredCatId(null)}
                       className={`w-full flex items-center justify-between gap-2 text-left px-3 py-1.5 text-xs transition group ${
                         isSelected || isHovered
                           ? 'text-brand-orange font-extrabold bg-orange-50/90 dark:bg-brand-orange/15'
@@ -694,7 +699,7 @@ function FeedContent({
                           }`}
                         />
                       )}
-                    </button>
+                    </Link>
                   </li>
                 );
               })}
@@ -726,17 +731,13 @@ function FeedContent({
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const targetCat = hoveredCatObj;
-                    setHoveredCatId(null);
-                    router.push(getCategoryPath(targetCat));
-                  }}
+                <Link
+                  href={getCategoryPath(hoveredCatObj)}
+                  onClick={() => setHoveredCatId(null)}
                   className="px-3 py-1.5 rounded-lg bg-brand-orange hover:bg-orange-700 text-white text-xs font-bold transition shrink-0"
                 >
                   View All &rarr;
-                </button>
+                </Link>
               </div>
 
               {/* 2-Column Subcategory & Level-3 Grid */}
@@ -746,34 +747,26 @@ function FeedContent({
                     key={l2.name}
                     className="p-2.5 rounded-lg bg-gray-50/80 dark:bg-neutral-800/60 hover:bg-orange-50/60 dark:hover:bg-neutral-800 border border-transparent hover:border-orange-200 transition"
                   >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const targetCat = hoveredCatObj;
-                        setHoveredCatId(null);
-                        router.push(getCategoryPath(targetCat, l2.name));
-                      }}
+                    <Link
+                      href={getCategoryPath(hoveredCatObj, l2.name)}
+                      onClick={() => setHoveredCatId(null)}
                       className="w-full flex items-center justify-between text-left text-xs font-extrabold text-gray-900 dark:text-neutral-100 hover:text-brand-orange transition"
                     >
                       <span className="truncate">{l2.name}</span>
                       <ChevronRight className="w-3.5 h-3.5 text-brand-orange shrink-0" />
-                    </button>
+                    </Link>
 
                     {l2.children && l2.children.length > 0 && (
                       <div className="mt-1.5 flex flex-wrap gap-1">
                         {l2.children.slice(0, 6).map((l3: CategoryNode) => (
-                          <button
+                          <Link
                             key={l3.name}
-                            type="button"
-                            onClick={() => {
-                              const targetCat = hoveredCatObj;
-                              setHoveredCatId(null);
-                              router.push(getCategoryPath(targetCat, l2.name, { sub_subcategory: l3.name }));
-                            }}
+                            href={getCategoryPath(hoveredCatObj, l2.name, { sub_subcategory: l3.name })}
+                            onClick={() => setHoveredCatId(null)}
                             className="text-[10px] font-semibold px-2 py-0.5 rounded bg-white dark:bg-neutral-900 text-gray-600 dark:text-neutral-300 hover:bg-brand-orange hover:text-white border border-gray-200/80 dark:border-neutral-700 transition"
                           >
                             {l3.name}
-                          </button>
+                          </Link>
                         ))}
                       </div>
                     )}

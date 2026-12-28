@@ -417,7 +417,11 @@ export default function CategoryPageClient({
   const handleSaveSearchAlert = async () => {
     const token = localStorage.getItem("ji_token");
     if (!token) {
-      router.push("/login");
+      const current =
+        typeof window !== "undefined"
+          ? `${window.location.pathname}${window.location.search}`
+          : "/";
+      router.push(`/login?redirect=${encodeURIComponent(current)}`);
       return;
     }
     setSavingAlert(true);
@@ -453,7 +457,11 @@ export default function CategoryPageClient({
     const user = localStorage.getItem("ji_user");
     const token = localStorage.getItem("ji_token");
     if (!user) {
-      router.push("/login");
+      const current =
+        typeof window !== "undefined"
+          ? `${window.location.pathname}${window.location.search}`
+          : "/";
+      router.push(`/login?redirect=${encodeURIComponent(current)}`);
       return;
     }
     const strId = String(adId);

@@ -262,7 +262,7 @@ function MessagesWorkspace() {
         setTrustBuyerName(parsed.full_name || "");
         setTrustBuyerPhone(parsed.phone || "");
       } catch {
-        router.push("/login");
+        router.push("/login?redirect=%2Fmessages");
       }
     }, 0);
     return () => clearTimeout(t);

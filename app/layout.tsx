@@ -33,18 +33,33 @@ export async function generateMetadata(): Promise<Metadata> {
     cms.global.metaTitle || `${siteName} - Nigeria's Fast Classifieds Marketplace`;
   const description =
     cms.global.metaDescription || "Buy & Sell Clean Used Items Anywhere in Nigeria";
+  const ogImage =
+    cms.global.ogImageUrl ||
+    branding.logoLightUrl ||
+    "https://www.ji.africa/icon?v=3";
 
   return {
     metadataBase: new URL("https://www.ji.africa"),
     title,
     description,
-    openGraph: cms.global.ogImageUrl
-      ? {
-          title,
-          description,
-          images: [{ url: cms.global.ogImageUrl }],
-        }
-      : { title, description },
+    alternates: {
+      canonical: "https://www.ji.africa",
+    },
+    openGraph: {
+      title,
+      description,
+      url: "https://www.ji.africa",
+      siteName,
+      type: "website",
+      locale: "en_NG",
+      images: [{ url: ogImage, alt: siteName }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [ogImage],
+    },
     icons: {
       icon: [iconEntry],
       shortcut: faviconHref,
@@ -63,12 +78,41 @@ export default async function RootLayout({
     getCachedSiteCms(),
   ]);
 
+  const orgJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: branding.siteName || "ji.africa",
+    url: "https://www.ji.africa",
+    logo: branding.logoLightUrl || "https://www.ji.africa/icon?v=3",
+    sameAs: Object.values(cms.footer.socialLinks || {}).filter(Boolean),
+  };
+
+  const websiteJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: branding.siteName || "ji.africa",
+    url: "https://www.ji.africa",
+    potentialAction: {
+      "@type": "SearchAction",
+      target: "https://www.ji.africa/?search={search_term_string}",
+      "query-input": "required name=search_term_string",
+    },
+  };
+
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
         <link rel="preconnect" href="https://res.cloudinary.com" crossOrigin="anonymous" />
         <link rel="dns-prefetch" href="https://res.cloudinary.com" />
         <link rel="preconnect" href="https://ji-africa-backend.onrender.com" />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }}
+        />
         <script
           dangerouslySetInnerHTML={{
             __html: `

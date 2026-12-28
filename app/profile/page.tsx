@@ -223,7 +223,7 @@ export default function ProfilePage() {
         })
         .catch(() => {});
     } catch {
-      router.push('/login');
+      router.push('/login?redirect=%2Fprofile');
     }
   }, [router]);
 

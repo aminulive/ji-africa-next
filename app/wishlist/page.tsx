@@ -29,7 +29,7 @@ export default function WishlistPage() {
     const user = localStorage.getItem('ji_user');
     const token = localStorage.getItem('ji_token');
     if (!user) {
-      router.push('/login');
+      router.push('/login?redirect=%2Fwishlist');
       return;
     }
 

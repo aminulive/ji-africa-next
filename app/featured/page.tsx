@@ -12,6 +12,20 @@ export const metadata: Metadata = {
   alternates: {
     canonical: "https://www.ji.africa/featured",
   },
+  openGraph: {
+    title: "Featured Ads — Handpicked Top Listings | ji.africa",
+    description:
+      "Browse all handpicked featured listings and priority deals across Nigeria on ji.africa.",
+    url: "https://www.ji.africa/featured",
+    siteName: "ji.africa",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Featured Ads — Handpicked Top Listings | ji.africa",
+    description:
+      "Browse all handpicked featured listings and priority deals across Nigeria on ji.africa.",
+  },
 };
 
 async function FeaturedAdsCatalog() {

@@ -1,5 +1,6 @@
 import { permanentRedirect } from "next/navigation";
 import { getAdPath, getAdUrl } from "../../lib/adUrl";
+import { getCategoryPath } from "../../lib/categoryUrl";
 import { getCachedSingleAd, getStaticAdParamsList } from "../../lib/adServer";
 import { Suspense, cache } from "react";
 import type { Metadata } from "next";
@@ -109,6 +110,15 @@ async function AdLoader({ params }: { params: Promise<{ id: string }> }) {
 
   const canonicalUrl = getAdUrl(ad);
   const primaryImage = resolvePrimaryImage(ad.image);
+  let allImages: string[] = [primaryImage];
+  try {
+    const parsed = typeof ad.image === "string" ? JSON.parse(ad.image) : ad.image;
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      allImages = parsed
+        .map((item) => resolvePrimaryImage(item))
+        .filter(Boolean);
+    }
+  } catch {}
   const isAvailable = ad.status === "Available";
   const schemaCondition =
     String(ad.condition || "").toLowerCase().includes("new")
@@ -118,9 +128,11 @@ async function AdLoader({ params }: { params: Promise<{ id: string }> }) {
   const productJsonLd = {
     "@context": "https://schema.org",
     "@type": "Product",
+    sku: String(ad.id),
+    url: canonicalUrl,
     name: ad.title,
     description: String(ad.description || `${ad.title} available on ji.africa`).slice(0, 500),
-    image: [primaryImage],
+    image: allImages,
     brand: ad.brand ? { "@type": "Brand", name: ad.brand } : undefined,
     category: [ad.category_name, ad.subcategory].filter(Boolean).join(" > ") || undefined,
     offers: {
@@ -139,28 +151,40 @@ async function AdLoader({ params }: { params: Promise<{ id: string }> }) {
     },
   };
 
+  const breadcrumbItems: Array<{
+    "@type": string;
+    position: number;
+    name: string;
+    item: string;
+  }> = [{ "@type": "ListItem", position: 1, name: "Home", item: "https://www.ji.africa" }];
+
+  if (ad.category_name) {
+    breadcrumbItems.push({
+      "@type": "ListItem",
+      position: breadcrumbItems.length + 1,
+      name: ad.category_name,
+      item: `https://www.ji.africa${getCategoryPath({ id: ad.category_id ?? undefined, name: ad.category_name })}`,
+    });
+  }
+  if (ad.category_name && ad.subcategory) {
+    breadcrumbItems.push({
+      "@type": "ListItem",
+      position: breadcrumbItems.length + 1,
+      name: ad.subcategory,
+      item: `https://www.ji.africa${getCategoryPath({ id: ad.category_id ?? undefined, name: ad.category_name }, ad.subcategory)}`,
+    });
+  }
+  breadcrumbItems.push({
+    "@type": "ListItem",
+    position: breadcrumbItems.length + 1,
+    name: ad.title,
+    item: canonicalUrl,
+  });
+
   const breadcrumbJsonLd = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
-    itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Home", item: "https://www.ji.africa" },
-      ...(ad.category_name
-        ? [
-            {
-              "@type": "ListItem",
-              position: 2,
-              name: ad.category_name,
-              item: `https://www.ji.africa/?category=${ad.category_id}`,
-            },
-          ]
-        : []),
-      {
-        "@type": "ListItem",
-        position: ad.category_name ? 3 : 2,
-        name: ad.title,
-        item: canonicalUrl,
-      },
-    ],
+    itemListElement: breadcrumbItems,
   };
 
   return (

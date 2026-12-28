@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Loader2 } from "lucide-react";
 import BlogArticleClient from "./BlogArticleClient";
@@ -93,6 +94,10 @@ async function BlogArticleServer({ params }: Props) {
     fetchPostBySlug(slug),
     fetchAllPosts(),
   ]);
+
+  if (!post) {
+    notFound();
+  }
 
   const relatedPosts = allPosts
     .filter((p: any) => p && p.slug && p.slug !== slug)

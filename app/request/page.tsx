@@ -117,8 +117,12 @@ function BuyerRequestFormContent() {
   };
 
   const handleLoginRedirect = () => {
-    localStorage.setItem("ji_redirect_after_login", "/request");
-    router.push("/login");
+    const current =
+      typeof window !== "undefined"
+        ? `${window.location.pathname}${window.location.search}`
+        : "/request";
+    localStorage.setItem("ji_redirect_after_login", current);
+    router.push(`/login?redirect=${encodeURIComponent(current)}`);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

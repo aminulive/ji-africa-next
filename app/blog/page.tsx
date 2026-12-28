@@ -12,6 +12,20 @@ export const metadata: Metadata = {
   alternates: {
     canonical: "https://www.ji.africa/blog",
   },
+  openGraph: {
+    title: "Marketplace Guides, Buying Tips & Insights in Nigeria | ji.africa Blog",
+    description:
+      "Read verified price guides, product reviews, safety tips, and seller growth advice across Nigeria on the official ji.africa blog.",
+    url: "https://www.ji.africa/blog",
+    siteName: "ji.africa",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Marketplace Guides, Buying Tips & Insights in Nigeria | ji.africa Blog",
+    description:
+      "Read verified price guides, product reviews, safety tips, and seller growth advice across Nigeria on the official ji.africa blog.",
+  },
 };
 
 async function BlogIndexServer() {

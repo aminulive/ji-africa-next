@@ -73,7 +73,11 @@ export default function ProductCard({ ad, priority = false }: { ad: any; priorit
     const user = localStorage.getItem("ji_user");
     const token = localStorage.getItem("ji_token");
     if (!user) {
-      router.push("/login");
+      const current =
+        typeof window !== "undefined"
+          ? `${window.location.pathname}${window.location.search}`
+          : "/";
+      router.push(`/login?redirect=${encodeURIComponent(current)}`);
       return;
     }
 

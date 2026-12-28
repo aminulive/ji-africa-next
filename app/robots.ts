@@ -6,7 +6,15 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: '*',
         allow: '/',
-        disallow: ['/dashboard/', '/profile', '/wishlist'],
+        disallow: [
+          '/dashboard/',
+          '/profile',
+          '/wishlist',
+          '/messages',
+          '/sell',
+          '/login',
+          '/api/',
+        ],
       },
     ],
     sitemap: 'https://www.ji.africa/sitemap.xml',

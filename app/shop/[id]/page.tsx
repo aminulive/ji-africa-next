@@ -39,14 +39,19 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
           user.shop_description ||
           `Browse listings from ${displayName} in ${user.shop_address || "Nigeria"} on ji.africa.`;
         const ogImage = optimizeOgImage(user.shop_image || user.profile_image);
+        const canonicalSlug = user.username || String(user.id || identifier);
+        const canonicalUrl = `${SITE_URL}/shop/${encodeURIComponent(canonicalSlug)}`;
 
         return {
           title,
           description,
+          alternates: {
+            canonical: canonicalUrl,
+          },
           openGraph: {
             title,
             description,
-            url: `${SITE_URL}/shop/${encodeURIComponent(identifier)}`,
+            url: canonicalUrl,
             siteName: "ji.africa",
             type: "profile",
             images: ogImage ? [{ url: ogImage, width: 800, height: 400, alt: displayName }] : [],
