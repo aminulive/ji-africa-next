@@ -15,7 +15,6 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { CategoryIcon } from '../lib/categoryIcons';
-import WhatsAppShareFlyerModal from '../components/WhatsAppShareFlyerModal';
 import { getCategorySpecConfig } from '../lib/categorySpecs';
 import TurnstileWidget, { useTurnstileSiteKey } from '../components/TurnstileWidget';
 
@@ -84,7 +83,6 @@ function SellFormContent() {
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
   const [isNegotiable, setIsNegotiable] = useState('false');
-  const [vipPlan, setVipPlan] = useState('');
   const [jiTrustEnabled, setJiTrustEnabled] = useState(false);
   const [publishedShareAd, setPublishedShareAd] = useState<any>(null);
   const [showJiTrustTerms, setShowJiTrustTerms] = useState(false);
@@ -254,7 +252,8 @@ function SellFormContent() {
   useEffect(() => {
     const token = localStorage.getItem('ji_token');
     if (!token) {
-      router.push('/login');
+      const target = editId ? `/sell?edit=${encodeURIComponent(editId)}` : '/sell';
+      router.push(`/login?redirect=${encodeURIComponent(target)}`);
       return;
     }
     try {
@@ -373,7 +372,6 @@ function SellFormContent() {
             setDescription(adData.description || '');
             setPrice(String(adData.price || ''));
             setIsNegotiable(adData.is_negotiable ? 'true' : 'false');
-            setVipPlan(adData.is_vip ? adData.vip_type || 'top' : '');
             setJiTrustEnabled(Boolean(adData.ji_trust_enabled));
 
             if (adData.image) {
@@ -672,11 +670,6 @@ function SellFormContent() {
     formData.append('region_id', String(parseInt(regionId, 10)));
     if (subRegionId) {
       formData.append('sub_region_id', String(parseInt(subRegionId, 10)));
-    }
-
-    if (vipPlan) {
-      formData.append('is_vip', 'true');
-      formData.append('vip_type', vipPlan);
     }
 
     if (isEdit) {
@@ -1149,20 +1142,22 @@ function SellFormContent() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1.5">
-                Ad Status (Visibility)
-              </label>
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value)}
-                className="w-full px-4 py-3 border border-gray-200 rounded-lg text-sm bg-white outline-none focus:border-brand-orange transition"
-              >
-                <option value="Available">Available (Visible to public)</option>
-                <option value="Out of Stock">Out of Stock / Unavailable (Hidden)</option>
-              </select>
-            </div>
+          <div className={`grid grid-cols-1 ${isEdit ? 'sm:grid-cols-2' : ''} gap-4`}>
+            {isEdit && (
+              <div>
+                <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1.5">
+                  Ad Status (Visibility)
+                </label>
+                <select
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value)}
+                  className="w-full px-4 py-3 border border-gray-200 rounded-lg text-sm bg-white outline-none focus:border-brand-orange transition"
+                >
+                  <option value="Available">Available (Visible to public)</option>
+                  <option value="Out of Stock">Out of Stock / Unavailable (Hidden)</option>
+                </select>
+              </div>
+            )}
 
             <div>
               <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1.5">
@@ -1518,14 +1513,16 @@ function SellFormContent() {
         <button
           type="submit"
           disabled={loading || (!isEdit && Boolean(postingQuota && !postingQuota.unlimited && postingQuota.remainingToday === 0))}
-          className="w-full py-4 bg-[#00b53f] hover:bg-[#009b36] text-white font-bold rounded-xl text-lg shadow-lg shadow-green-500/20 transition flex items-center justify-center disabled:opacity-60 disabled:cursor-not-allowed"
+          className="w-full py-4 bg-brand-orange hover:bg-orange-700 text-white font-black rounded-xl text-base shadow-lg shadow-orange-500/20 transition flex items-center justify-center disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
         >
           {loading ? (
             <Loader2 className="w-6 h-6 animate-spin" />
           ) : !isEdit && postingQuota && !postingQuota.unlimited && postingQuota.remainingToday === 0 ? (
             'Daily Limit Reached (5/5 Today)'
+          ) : isEdit ? (
+            'Save Changes'
           ) : (
-            'Save Ad'
+            'Publish Listing'
           )}
         </button>
       </form>

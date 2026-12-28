@@ -227,6 +227,10 @@ export default function BlogArticleClient({
           border-top: 1px solid #f3f4f6;
           line-height: 1.3;
         }
+        html.dark .ji-article-body h2 {
+          color: #f4f4f5;
+          border-top-color: #27272a;
+        }
         .ji-article-body h2:first-child {
           margin-top: 0;
           border-top: none;
@@ -239,6 +243,9 @@ export default function BlogArticleClient({
           margin-top: 1.5rem;
           margin-bottom: 0.6rem;
           line-height: 1.35;
+        }
+        html.dark .ji-article-body h3 {
+          color: #e4e4e7;
         }
         .ji-article-body p {
           margin-bottom: 1rem;

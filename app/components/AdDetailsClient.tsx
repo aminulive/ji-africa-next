@@ -1,6 +1,7 @@
 "use client";
 
 import { getAdPath, getAdUrl } from '../lib/adUrl';
+import { getCategoryPath } from '../lib/categoryUrl';
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -126,6 +127,8 @@ export default function AdDetailsClient({
     };
   }, [initialAd?.id, initialAd?.category_id, initialAd?.subcategory, initialAd?.brand, initialAd?.region_id, initialSimilarAds]);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const touchStartXRef = useRef<number | null>(null);
   const [showPhone, setShowPhone] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
   const [currentUser, setCurrentUser] = useState<any>(null);
@@ -255,6 +258,20 @@ export default function AdDetailsClient({
   }
 
   const safeImageIndex = currentImageIndex < images.length ? currentImageIndex : 0;
+
+  useEffect(() => {
+    if (!lightboxOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxOpen(false);
+      else if (e.key === 'ArrowRight' && images.length > 1) {
+        setCurrentImageIndex((prev) => (prev + 1) % images.length);
+      } else if (e.key === 'ArrowLeft' && images.length > 1) {
+        setCurrentImageIndex((prev) => (prev - 1 + images.length) % images.length);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [lightboxOpen, images.length]);
 
   // Trust SSR/ISR payload (already purged on every edit via /api/revalidate) so viral traffic
   // stays 100% on Vercel Edge instead of firing an uncached Render refetch on every view.
@@ -787,7 +804,10 @@ export default function AdDetailsClient({
         {ad.category_name && (
           <>
             <ChevronRight className="w-3 h-3" />
-            <Link href={`/?category=${ad.category_id}`} className="hover:text-brand-orange">
+            <Link
+              href={getCategoryPath({ id: ad.category_id, name: ad.category_name })}
+              className="hover:text-brand-orange"
+            >
               {ad.category_name}
             </Link>
           </>
@@ -796,7 +816,10 @@ export default function AdDetailsClient({
           <>
             <ChevronRight className="w-3 h-3" />
             <Link
-              href={`/?category=${ad.category_id}&subcategory=${encodeURIComponent(ad.subcategory)}`}
+              href={getCategoryPath(
+                { id: ad.category_id, name: ad.category_name },
+                ad.subcategory
+              )}
               className="hover:text-brand-orange"
             >
               {ad.subcategory}
@@ -812,35 +835,60 @@ export default function AdDetailsClient({
       <div className="flex flex-col lg:flex-row gap-6 items-start">
         {/* LEFT COLUMN: Gallery -> Title & Specs -> Description -> Buyer Reviews */}
         <div className="flex-1 space-y-5 min-w-0 w-full">
-          {/* Image Gallery */}
+          {/* Image Gallery (touch swipe + tap-to-zoom lightbox) */}
           <div className="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-xs">
-            <div className="relative bg-gray-950 aspect-[4/3] flex items-center justify-center group">
+            <div
+              className="relative bg-gray-950 aspect-[4/3] flex items-center justify-center group select-none touch-pan-y"
+              onTouchStart={(e) => {
+                touchStartXRef.current = e.touches[0]?.clientX ?? null;
+              }}
+              onTouchEnd={(e) => {
+                if (touchStartXRef.current === null || images.length <= 1) return;
+                const endX = e.changedTouches[0]?.clientX ?? touchStartXRef.current;
+                const delta = touchStartXRef.current - endX;
+                touchStartXRef.current = null;
+                if (Math.abs(delta) >= 40) {
+                  if (delta > 0) nextImage();
+                  else prevImage();
+                }
+              }}
+            >
               <img
                 src={images[safeImageIndex]}
                 alt={ad.title}
                 loading="eager"
                 fetchPriority="high"
                 decoding="async"
-                className="w-full h-full object-contain"
+                onClick={() => setLightboxOpen(true)}
+                className="w-full h-full object-contain cursor-zoom-in"
               />
               {ad.is_vip && (
                 <span className="absolute top-3 left-3 bg-amber-400 text-gray-950 font-black text-[10px] uppercase px-2.5 py-1 rounded shadow">
                   {ad.vip_type || 'TOP'}
                 </span>
               )}
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(true)}
+                className="absolute bottom-3 right-3 bg-black/65 hover:bg-black/80 text-white text-[10px] font-bold px-2.5 py-1 rounded-md transition cursor-pointer"
+              >
+                Tap to zoom
+              </button>
               {images.length > 1 && (
                 <>
                   <button
                     type="button"
                     onClick={prevImage}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 bg-white/85 hover:bg-white text-gray-800 w-9 h-9 rounded-full flex items-center justify-center shadow-md opacity-0 group-hover:opacity-100 transition"
+                    aria-label="Previous photo"
+                    className="absolute left-3 top-1/2 -translate-y-1/2 bg-white/90 hover:bg-white text-gray-900 w-9 h-9 rounded-full flex items-center justify-center shadow-md opacity-90 md:opacity-0 md:group-hover:opacity-100 transition cursor-pointer"
                   >
                     <ChevronLeft className="w-5 h-5" />
                   </button>
                   <button
                     type="button"
                     onClick={nextImage}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 bg-white/85 hover:bg-white text-gray-800 w-9 h-9 rounded-full flex items-center justify-center shadow-md opacity-0 group-hover:opacity-100 transition"
+                    aria-label="Next photo"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 bg-white/90 hover:bg-white text-gray-900 w-9 h-9 rounded-full flex items-center justify-center shadow-md opacity-90 md:opacity-0 md:group-hover:opacity-100 transition cursor-pointer"
                   >
                     <ChevronRight className="w-5 h-5" />
                   </button>
@@ -872,8 +920,8 @@ export default function AdDetailsClient({
             )}
           </div>
 
-          {/* Mobile Sticky Price & Clean 3-Button Contact Bar */}
-          <div className="lg:hidden sticky top-[62px] z-30 bg-white dark:bg-zinc-900 rounded-xl border border-gray-200 dark:border-zinc-800 p-3.5 shadow-md space-y-2.5">
+          {/* Mobile Price & Clean Contact Card (inline — never slides under 2-row Navbar) */}
+          <div className="lg:hidden bg-white dark:bg-zinc-900 rounded-xl border border-gray-200 dark:border-zinc-800 p-3.5 shadow-xs space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-baseline gap-2 min-w-0">
                 <span className="text-2xl font-black text-brand-orange dark:text-orange-400 tracking-tight truncate">
@@ -953,25 +1001,26 @@ export default function AdDetailsClient({
             </div>
 
             {!isUnavailable && !isOwner && (
-              <div className="grid grid-cols-2 gap-1.5">
-                <button
-                  type="button"
-                  disabled={startingChat}
-                  onClick={handleStartInAppChat}
-                  className="py-2 px-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition"
-                >
-                  <MessageCircle className="w-3.5 h-3.5 text-brand-orange" />
-                  {startingChat ? 'Opening...' : 'In-App Chat / Quote'}
-                </button>
-                {ad.ji_trust_enabled ? (
+              <div className="space-y-1.5">
+                {ad.ji_trust_enabled && (
                   <button
                     type="button"
                     onClick={openTrustCheckout}
-                    className="py-2 px-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-black flex items-center justify-center gap-1"
+                    className="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-black flex items-center justify-center gap-1.5 transition"
                   >
-                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" /> JI Trust Escrow
+                    <ShieldCheck className="w-4 h-4 shrink-0" /> Buy Safely with JI Trust Escrow
                   </button>
-                ) : (
+                )}
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    disabled={startingChat}
+                    onClick={handleStartInAppChat}
+                    className="py-2 px-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5 text-brand-orange" />
+                    {startingChat ? 'Opening...' : 'Chat / Quote'}
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -983,7 +1032,7 @@ export default function AdDetailsClient({
                   >
                     Make an Offer
                   </button>
-                )}
+                </div>
               </div>
             )}
           </div>
@@ -1978,6 +2027,75 @@ export default function AdDetailsClient({
           </div>
         </div>
       )}
+      {/* FULLSCREEN PHOTO LIGHTBOX */}
+      {lightboxOpen && (
+        <div
+          className="fixed inset-0 z-[70] bg-black/95 flex flex-col items-center justify-center p-4"
+          onClick={() => setLightboxOpen(false)}
+          onTouchStart={(e) => {
+            touchStartXRef.current = e.touches[0]?.clientX ?? null;
+          }}
+          onTouchEnd={(e) => {
+            if (touchStartXRef.current === null || images.length <= 1) return;
+            const endX = e.changedTouches[0]?.clientX ?? touchStartXRef.current;
+            const delta = touchStartXRef.current - endX;
+            touchStartXRef.current = null;
+            if (Math.abs(delta) >= 40) {
+              if (delta > 0) nextImage();
+              else prevImage();
+            }
+          }}
+        >
+          <div className="absolute top-4 inset-x-4 flex items-center justify-between text-white">
+            <span className="text-xs font-bold bg-white/15 px-3 py-1 rounded-full">
+              {safeImageIndex + 1} / {images.length}
+            </span>
+            <button
+              type="button"
+              onClick={() => setLightboxOpen(false)}
+              aria-label="Close fullscreen photo"
+              className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          <img
+            src={images[safeImageIndex]}
+            alt={ad.title}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[82vh] max-w-[94vw] object-contain rounded-lg"
+          />
+
+          {images.length > 1 && (
+            <>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  prevImage();
+                }}
+                aria-label="Previous fullscreen photo"
+                className="absolute left-3 sm:left-6 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/20 hover:bg-white/35 text-white flex items-center justify-center cursor-pointer"
+              >
+                <ChevronLeft className="w-6 h-6" />
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  nextImage();
+                }}
+                aria-label="Next fullscreen photo"
+                className="absolute right-3 sm:right-6 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/20 hover:bg-white/35 text-white flex items-center justify-center cursor-pointer"
+              >
+                <ChevronRight className="w-6 h-6" />
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
       {/* MOBILE STICKY BOTTOM BUYER CTA BAR (Boosts mobile conversion without scrolling) */}
       {!isOwner && !isUnavailable && !['Flagged', 'Pending', 'Pending Review', 'Rejected'].includes(String(ad.status || '')) && (
         <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-neutral-950/95 backdrop-blur-md border-t border-gray-200 dark:border-neutral-800 px-3 py-2.5 shadow-[0_-4px_20px_rgba(0,0,0,0.08)]">

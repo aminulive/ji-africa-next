@@ -25,10 +25,8 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import HeroBanner from './HeroBanner';
-import RecentlyViewedStrip from './RecentlyViewedStrip';
 import FeaturedAdsStrip, { type FeaturedAdItem } from './FeaturedAdsStrip';
-import NearbyDealsStrip from './NearbyDealsStrip';
-import RecommendedForYouStrip from './RecommendedForYouStrip';
+import PersonalizedDiscoveryStrip from './PersonalizedDiscoveryStrip';
 import ProductCard from './ProductCard';
 import { CategoryIcon } from '../lib/categoryIcons';
 import { getCategoryVisualMeta } from '../lib/categoryThumbs';
@@ -81,18 +79,28 @@ function buildCategoryTree(cat: any): CategoryNode[] {
 
 function getAdImage(ad: any) {
   if (!ad?.image) return 'https://placehold.co/400x300/f8fafc/94a3b8?text=Ad';
+  let resolved = '';
   try {
     const parsed = JSON.parse(ad.image);
     const first = Array.isArray(parsed) ? parsed[0] : ad.image;
     if (first) {
-      return first.startsWith('http') || first.startsWith('data:')
-        ? first
-        : `https://ji-africa-backend.onrender.com${first}`;
+      resolved =
+        first.startsWith('http') || first.startsWith('data:')
+          ? first
+          : `https://ji-africa-backend.onrender.com${first}`;
     }
   } catch {
-    if (typeof ad.image === 'string' && ad.image.startsWith('http')) return ad.image;
+    if (typeof ad.image === 'string' && ad.image.startsWith('http')) resolved = ad.image;
   }
-  return 'https://placehold.co/400x300/f8fafc/94a3b8?text=Ad';
+  if (!resolved) return 'https://placehold.co/400x300/f8fafc/94a3b8?text=Ad';
+  if (
+    resolved.includes('res.cloudinary.com') &&
+    resolved.includes('/upload/') &&
+    !resolved.includes('/upload/w_')
+  ) {
+    return resolved.replace('/upload/', '/upload/w_400,h_320,c_fill,q_auto,f_auto/');
+  }
+  return resolved;
 }
 
 function FeedContent({
@@ -780,7 +788,6 @@ function FeedContent({
       {/* Main Feed Column */}
       <div className="flex-1 min-w-0">
         <HeroBanner />
-        {cms.homepageSections.showRecentlyViewed && <RecentlyViewedStrip />}
 
         {/* Compact Featured Ads Strip (7–8 Ads per Line, Horizontally Scrollable + View All) */}
         {cms.homepageSections.showFeaturedAds !== false &&
@@ -1272,14 +1279,14 @@ function FeedContent({
           </div>
         )}
 
-        {/* Location-Aware Deals Near You + Personalized Recommended Section */}
+        {/* Unified Personalized Discovery (For You • Near You • Recently Viewed) */}
         {!hasActiveFilters && (
-          <>
-            {cms.homepageSections.showNearbyDeals && (
-              <NearbyDealsStrip onChangeLocation={() => setShowLocationModal(true)} />
-            )}
-            {cms.homepageSections.showRecommended && <RecommendedForYouStrip />}
-          </>
+          <PersonalizedDiscoveryStrip
+            showRecommended={cms.homepageSections.showRecommended !== false}
+            showNearby={cms.homepageSections.showNearbyDeals !== false}
+            showRecent={cms.homepageSections.showRecentlyViewed !== false}
+            onChangeLocation={() => setShowLocationModal(true)}
+          />
         )}
 
         {/* Feed Header (single clean row on portrait phones down to 360px) */}
@@ -1580,8 +1587,8 @@ function FeedContent({
           <>
             {viewMode === 'grid' ? (
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 pb-4">
-                {visibleAds.map((ad: any) => (
-                  <ProductCard key={ad.id} ad={ad} />
+                {visibleAds.map((ad: any, idx: number) => (
+                  <ProductCard key={ad.id} ad={ad} priority={idx < 4} />
                 ))}
               </div>
             ) : (
@@ -1713,7 +1720,7 @@ function FeedContent({
 
         {/* Buyer Request Discovery CTA */}
         {cms.homepageSections.showBuyerRequestCta && (
-          <div className="mt-8 bg-gradient-to-r from-orange-50 via-amber-50/70 to-orange-50 border border-orange-200 rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-2xs">
+          <div className="ji-buyer-cta mt-8 bg-gradient-to-r from-orange-50 via-amber-50/70 to-orange-50 border border-orange-200 rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-2xs">
             <div className="space-y-1">
               <span className="inline-block text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-brand-orange text-white">
                 {cms.homepageSections.buyerRequestBadge}

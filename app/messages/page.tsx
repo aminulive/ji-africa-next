@@ -188,9 +188,26 @@ function MessagesWorkspace() {
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
+  const msgInputRef = useRef<HTMLInputElement>(null);
+  const headerMenuRef = useRef<HTMLDivElement>(null);
   const threadAbortRef = useRef<AbortController | null>(null);
   const lastNumericMsgIdRef = useRef<number>(0);
   const tempMsgCounterRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (!showHeaderMenu) return;
+    const onOutside = (e: MouseEvent | TouchEvent) => {
+      if (headerMenuRef.current && !headerMenuRef.current.contains(e.target as Node)) {
+        setShowHeaderMenu(false);
+      }
+    };
+    document.addEventListener("mousedown", onOutside);
+    document.addEventListener("touchstart", onOutside);
+    return () => {
+      document.removeEventListener("mousedown", onOutside);
+      document.removeEventListener("touchstart", onOutside);
+    };
+  }, [showHeaderMenu]);
 
   // Seller Custom Quote Modal
   const [showQuoteModal, setShowQuoteModal] = useState(false);
@@ -232,8 +249,11 @@ function MessagesWorkspace() {
       const stored = localStorage.getItem("ji_user");
       const token = localStorage.getItem("ji_token");
       if (!stored || !token) {
-        localStorage.setItem("ji_redirect_after_login", "/messages");
-        router.push("/login");
+        const dest = initialThreadId
+          ? `/messages?thread=${encodeURIComponent(initialThreadId)}`
+          : "/messages";
+        localStorage.setItem("ji_redirect_after_login", dest);
+        router.push(`/login?redirect=${encodeURIComponent(dest)}`);
         return;
       }
       try {
@@ -1078,7 +1098,7 @@ function MessagesWorkspace() {
                   )}
 
                   {/* Clean Overflow Menu: View Listing, Report, Block (Apple 1.2 UGC) */}
-                  <div className="relative">
+                  <div ref={headerMenuRef} className="relative">
                     <button
                       type="button"
                       onClick={() => setShowHeaderMenu((v) => !v)}
@@ -1163,7 +1183,7 @@ function MessagesWorkspace() {
               {/* Messages Stream */}
               <div
                 ref={messagesContainerRef}
-                className="flex-1 overflow-y-auto p-4 space-y-2.5 bg-gray-50/50 dark:bg-neutral-950 max-h-[52vh]"
+                className="flex-1 overflow-y-auto p-4 space-y-2.5 bg-gray-50/50 dark:bg-neutral-950 max-h-[60vh]"
               >
                 {hasMoreMessages && !loadingMessages && (
                   <div className="text-center pb-2">
@@ -1378,14 +1398,17 @@ function MessagesWorkspace() {
                 <div ref={messagesEndRef} />
               </div>
 
-              {/* Quick-Reply Strip (unobtrusive, 1-tap negotiation) */}
+              {/* Quick-Reply Strip (populates input so accidental taps never auto-send) */}
               {!blockedByMe && !blockedByOther && !msgInput.trim() && (
                 <div className="px-3 pt-2 pb-1 bg-white dark:bg-neutral-900 border-t border-gray-100 dark:border-neutral-800 flex items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden">
                   {(isSeller ? SELLER_QUICK_REPLIES : BUYER_QUICK_REPLIES).map((chip) => (
                     <button
                       key={chip}
                       type="button"
-                      onClick={() => void sendMessageText(chip)}
+                      onClick={() => {
+                        setMsgInput(chip);
+                        msgInputRef.current?.focus();
+                      }}
                       className="shrink-0 px-2.5 py-1 rounded-full bg-gray-100 dark:bg-neutral-800 hover:bg-orange-50 dark:hover:bg-brand-orange/20 text-[11px] font-bold text-gray-700 dark:text-neutral-200 hover:text-brand-orange border border-transparent hover:border-orange-200 transition cursor-pointer"
                     >
                       {chip}
@@ -1441,6 +1464,7 @@ function MessagesWorkspace() {
                   </label>
 
                   <input
+                    ref={msgInputRef}
                     type="text"
                     value={msgInput}
                     onChange={(e) => setMsgInput(e.target.value)}

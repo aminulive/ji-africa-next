@@ -727,6 +727,9 @@ export default function RichBlogEditor({
           margin-bottom: 0.75rem;
           line-height: 1.3;
         }
+        html.dark .ji-blog-prose h2 {
+          color: #f4f4f5;
+        }
         .ji-blog-prose h3 {
           font-size: 1.2rem;
           font-weight: 800;
@@ -734,6 +737,9 @@ export default function RichBlogEditor({
           margin-top: 1.35rem;
           margin-bottom: 0.5rem;
           line-height: 1.35;
+        }
+        html.dark .ji-blog-prose h3 {
+          color: #e4e4e7;
         }
         .ji-blog-prose p {
           margin-bottom: 0.9rem;

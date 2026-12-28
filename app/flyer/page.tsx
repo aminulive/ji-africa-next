@@ -2237,8 +2237,8 @@ function FlyerStudioInner() {
           )}
         </div>
 
-        {/* RIGHT 5 COLS: Interactive Sticky Live Preview + 1-Tap Quick Controls */}
-        <div className="lg:col-span-5 lg:sticky lg:top-20 bg-white dark:bg-neutral-900 rounded-2xl border border-gray-200 dark:border-neutral-800 p-4 sm:p-5 shadow-sm flex flex-col items-center space-y-3">
+        {/* RIGHT 5 COLS: Interactive Sticky Live Preview + 1-Tap Quick Controls (shown first on mobile!) */}
+        <div className="order-first lg:order-none lg:col-span-5 lg:sticky lg:top-20 bg-white dark:bg-neutral-900 rounded-2xl border border-gray-200 dark:border-neutral-800 p-4 sm:p-5 shadow-sm flex flex-col items-center space-y-3">
           <div className="w-full flex items-center justify-between gap-2">
             <h2 className="text-xs font-black text-gray-800 dark:text-neutral-100 flex items-center gap-1.5">
               <ImageIcon className="w-4 h-4 text-brand-orange" />

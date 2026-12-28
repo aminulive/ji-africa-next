@@ -85,6 +85,7 @@ function LoginPageContent() {
   const [payoutBankName, setPayoutBankName] = useState('');
   const [payoutAccountNumber, setPayoutAccountNumber] = useState('');
   const [payoutAccountName, setPayoutAccountName] = useState('');
+  const [showOptionalSellerDetails, setShowOptionalSellerDetails] = useState(false);
 
   // Verification & Password Reset States
   const [otpCode, setOtpCode] = useState('');
@@ -613,7 +614,7 @@ function LoginPageContent() {
         {mode === 'register' && referralCode && (
           <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold flex items-center justify-between gap-2">
             <span>
-              🎁 Invited via referral code <strong>{referralCode}</strong> — verify your email after signup to gift your friend a Free Ad Boost!
+              🎁 Invited via referral code <strong>{referralCode}</strong> — verify your email after signup to complete your referral on ji.africa!
             </span>
           </div>
         )}
@@ -811,26 +812,11 @@ function LoginPageContent() {
               </div>
             </div>
 
-            {accountType === 'buyer' && (
-              <p className="text-[11px] text-gray-500 bg-gray-50 border border-gray-200/80 rounded-lg px-3 py-2">
-                Takes 15 seconds. You can add a profile photo, location, or open a shop later in your{" "}
-                <strong className="text-gray-700">Profile Settings</strong>.
-              </p>
-            )}
-
-            {accountType === 'seller' && (
-              <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                  Profile Photo (Optional)
-                </label>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => setProfileImage(e.target.files?.[0] || null)}
-                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white cursor-pointer file:mr-4 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-orange-50 file:text-brand-orange hover:file:bg-orange-100"
-                />
-              </div>
-            )}
+            <p className="text-[11px] text-gray-500 bg-gray-50 border border-gray-200/80 rounded-lg px-3 py-2">
+              {accountType === 'buyer'
+                ? 'Takes 15 seconds. You can add a profile photo or open a shop anytime in Profile Settings.'
+                : 'Quick seller setup — add your shop logo, socials, KYC & payout bank later in Profile Settings.'}
+            </p>
 
             <input
               type="text"
@@ -842,30 +828,13 @@ function LoginPageContent() {
             />
 
             {accountType === 'seller' && (
-              <>
-                <div>
-                  <input
-                    type="text"
-                    placeholder="Shop Username (e.g. aminulive)"
-                    value={username}
-                    onChange={(e) =>
-                      setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))
-                    }
-                    className="w-full px-4 py-3 border border-gray-200 rounded-lg text-sm bg-gray-50 focus:bg-white focus:outline-none focus:border-brand-orange transition"
-                  />
-                  <p className="text-[11px] text-gray-400 mt-1">
-                    Your custom shop link: <span className="font-semibold text-gray-600">ji.africa/shop/{username || 'yourname'}</span>
-                  </p>
-                </div>
-
-                <input
-                  type="text"
-                  placeholder="Shop Name / Brand Name (Optional)"
-                  value={shopName}
-                  onChange={(e) => setShopName(e.target.value)}
-                  className="w-full px-4 py-3 border border-gray-200 rounded-lg text-sm bg-gray-50 focus:bg-white focus:outline-none focus:border-brand-orange transition"
-                />
-              </>
+              <input
+                type="text"
+                placeholder="Shop / Business Name (Optional)"
+                value={shopName}
+                onChange={(e) => setShopName(e.target.value)}
+                className="w-full px-4 py-3 border border-gray-200 rounded-lg text-sm bg-gray-50 focus:bg-white focus:outline-none focus:border-brand-orange transition"
+              />
             )}
 
             <input
@@ -885,26 +854,6 @@ function LoginPageContent() {
               onChange={(e) => setEmail(e.target.value)}
               className="w-full px-4 py-3 border border-gray-200 rounded-lg text-sm bg-gray-50 focus:bg-white focus:outline-none focus:border-brand-orange transition"
             />
-
-            {accountType === 'seller' && (
-              <>
-                <input
-                  type="text"
-                  placeholder="Shop Address / Location (e.g. Wuse 2, Abuja)"
-                  value={shopAddress}
-                  onChange={(e) => setShopAddress(e.target.value)}
-                  className="w-full px-4 py-3 border border-gray-200 rounded-lg text-sm bg-gray-50 focus:bg-white focus:outline-none focus:border-brand-orange transition"
-                />
-
-                <textarea
-                  placeholder="Short description of your shop/business..."
-                  rows={2}
-                  value={shopDescription}
-                  onChange={(e) => setShopDescription(e.target.value)}
-                  className="w-full px-4 py-3 border border-gray-200 rounded-lg text-sm bg-gray-50 focus:bg-white focus:outline-none focus:border-brand-orange transition"
-                />
-              </>
-            )}
 
             {/* Dual Password Confirmation Fields (Shown for Both Regular Users & Sellers) */}
             <div className="space-y-2.5">
@@ -974,132 +923,170 @@ function LoginPageContent() {
             </div>
 
             {accountType === 'seller' && (
-              <>
-                <div className="pt-3 border-t border-gray-100">
-                  <p className="text-xs font-bold text-gray-800 mb-3">
-                    Add Social Media Handles (Optional)
-                  </p>
-                  <div className="grid grid-cols-2 gap-3">
-                    <input
-                      type="text"
-                      placeholder="Facebook URL"
-                      value={socials.facebook}
-                      onChange={(e) => setSocials({ ...socials, facebook: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-xs bg-gray-50 focus:bg-white focus:outline-none focus:border-brand-orange transition"
-                    />
-                    <input
-                      type="text"
-                      placeholder="X (Twitter) URL"
-                      value={socials.twitter}
-                      onChange={(e) => setSocials({ ...socials, twitter: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-xs bg-gray-50 focus:bg-white focus:outline-none focus:border-brand-orange transition"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Instagram URL"
-                      value={socials.instagram}
-                      onChange={(e) => setSocials({ ...socials, instagram: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-xs bg-gray-50 focus:bg-white focus:outline-none focus:border-brand-orange transition"
-                    />
-                    <input
-                      type="text"
-                      placeholder="TikTok URL"
-                      value={socials.tiktok}
-                      onChange={(e) => setSocials({ ...socials, tiktok: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-xs bg-gray-50 focus:bg-white focus:outline-none focus:border-brand-orange transition"
-                    />
-                    <input
-                      type="text"
-                      placeholder="YouTube Channel URL"
-                      value={socials.youtube}
-                      onChange={(e) => setSocials({ ...socials, youtube: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-xs bg-gray-50 focus:bg-white focus:outline-none focus:border-brand-orange transition"
-                    />
-                    <input
-                      type="text"
-                      placeholder="WhatsApp Link (wa.me/)"
-                      value={socials.whatsapp}
-                      onChange={(e) => setSocials({ ...socials, whatsapp: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-xs bg-gray-50 focus:bg-white focus:outline-none focus:border-brand-orange transition"
-                    />
-                  </div>
-                </div>
+              <div className="pt-2 border-t border-gray-100 space-y-3">
+                <button
+                  type="button"
+                  onClick={() => setShowOptionalSellerDetails((v) => !v)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50/70 hover:border-brand-orange text-xs font-bold text-gray-700 flex items-center justify-between transition cursor-pointer"
+                >
+                  <span>Customize shop photo, socials &amp; JI Trust (Optional)</span>
+                  <span className="text-[11px] font-black text-brand-orange">
+                    {showOptionalSellerDetails ? 'Hide' : 'Add now'}
+                  </span>
+                </button>
 
-                {/* Optional Seller Enrollment in JI Trust Escrow Protection */}
-                <div className="pt-3 border-t border-gray-100">
-                  <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3.5 space-y-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="text-xs font-black text-emerald-950 flex items-center gap-1.5">
-                          🛡️ Join JI Trust Escrow Protection (For Sellers)
-                        </p>
-                        <p className="text-[11px] text-emerald-800 mt-0.5 leading-relaxed">
-                          Receive secure escrow payments from buyers across Nigeria. Funds are held by ji.africa and disbursed to your bank after buyer confirmation or 72h inspection (3% fee on completed sales).
-                        </p>
-                      </div>
+                {showOptionalSellerDetails && (
+                  <div className="space-y-3 pt-1">
+                    <div>
+                      <label className="block text-[11px] font-bold text-gray-600 mb-1">
+                        Profile / Shop Logo (Optional)
+                      </label>
                       <input
-                        id="enroll-ji-trust"
-                        type="checkbox"
-                        checked={jiTrustEnrolled}
-                        onChange={(e) => setJiTrustEnrolled(e.target.checked)}
-                        className="mt-1 w-4 h-4 accent-emerald-600 cursor-pointer shrink-0"
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => setProfileImage(e.target.files?.[0] || null)}
+                        className="w-full px-3 py-2 border border-gray-200 rounded-lg text-xs bg-white cursor-pointer file:mr-3 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-orange-50 file:text-brand-orange"
                       />
                     </div>
 
-                    {jiTrustEnrolled && (
-                      <div className="space-y-2.5 pt-2 border-t border-emerald-200/80">
-                        <p className="text-[11px] font-bold text-emerald-900 uppercase">
-                          Seller Settlement Bank Account Details
-                        </p>
-                        <input
-                          type="text"
-                          placeholder="Bank Name (e.g. GTBank, Zenith, Access, OPay) *"
-                          value={payoutBankName}
-                          onChange={(e) => setPayoutBankName(e.target.value)}
-                          className="w-full px-3 py-2 border border-emerald-200 rounded-lg text-xs bg-white focus:outline-none focus:border-emerald-600"
-                        />
-                        <input
-                          type="text"
-                          maxLength={10}
-                          placeholder="10-Digit Account Number *"
-                          value={payoutAccountNumber}
-                          onChange={(e) => setPayoutAccountNumber(e.target.value.replace(/\D/g, ''))}
-                          className="w-full px-3 py-2 border border-emerald-200 rounded-lg text-xs bg-white focus:outline-none focus:border-emerald-600"
-                        />
-                        <input
-                          type="text"
-                          placeholder="Account Holder Full Name *"
-                          value={payoutAccountName}
-                          onChange={(e) => setPayoutAccountName(e.target.value)}
-                          className="w-full px-3 py-2 border border-emerald-200 rounded-lg text-xs bg-white focus:outline-none focus:border-emerald-600"
-                        />
+                    <div>
+                      <input
+                        type="text"
+                        placeholder="Custom Shop Username (e.g. aminulive)"
+                        value={username}
+                        onChange={(e) =>
+                          setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))
+                        }
+                        className="w-full px-3.5 py-2.5 border border-gray-200 rounded-lg text-xs bg-gray-50 focus:bg-white focus:outline-none focus:border-brand-orange transition"
+                      />
+                      <p className="text-[10px] text-gray-400 mt-1">
+                        Shop link: <span className="font-semibold text-gray-600">ji.africa/shop/{username || 'yourname'}</span>
+                      </p>
+                    </div>
 
-                        <div className="flex items-start gap-2 pt-1">
+                    <input
+                      type="text"
+                      placeholder="Shop Address / Location (e.g. Wuse 2, Abuja)"
+                      value={shopAddress}
+                      onChange={(e) => setShopAddress(e.target.value)}
+                      className="w-full px-3.5 py-2.5 border border-gray-200 rounded-lg text-xs bg-gray-50 focus:bg-white focus:outline-none focus:border-brand-orange transition"
+                    />
+
+                    <textarea
+                      placeholder="Short description of your shop/business..."
+                      rows={2}
+                      value={shopDescription}
+                      onChange={(e) => setShopDescription(e.target.value)}
+                      className="w-full px-3.5 py-2.5 border border-gray-200 rounded-lg text-xs bg-gray-50 focus:bg-white focus:outline-none focus:border-brand-orange transition"
+                    />
+
+                    <div className="pt-2 border-t border-gray-100">
+                      <p className="text-[11px] font-bold text-gray-700 mb-2">
+                        Social Media Handles (Optional)
+                      </p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          placeholder="Instagram URL"
+                          value={socials.instagram}
+                          onChange={(e) => setSocials({ ...socials, instagram: e.target.value })}
+                          className="w-full px-3 py-2 border border-gray-200 rounded-lg text-xs bg-gray-50 focus:bg-white focus:outline-none focus:border-brand-orange transition"
+                        />
+                        <input
+                          type="text"
+                          placeholder="WhatsApp Link (wa.me/)"
+                          value={socials.whatsapp}
+                          onChange={(e) => setSocials({ ...socials, whatsapp: e.target.value })}
+                          className="w-full px-3 py-2 border border-gray-200 rounded-lg text-xs bg-gray-50 focus:bg-white focus:outline-none focus:border-brand-orange transition"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Facebook URL"
+                          value={socials.facebook}
+                          onChange={(e) => setSocials({ ...socials, facebook: e.target.value })}
+                          className="w-full px-3 py-2 border border-gray-200 rounded-lg text-xs bg-gray-50 focus:bg-white focus:outline-none focus:border-brand-orange transition"
+                        />
+                        <input
+                          type="text"
+                          placeholder="TikTok URL"
+                          value={socials.tiktok}
+                          onChange={(e) => setSocials({ ...socials, tiktok: e.target.value })}
+                          className="w-full px-3 py-2 border border-gray-200 rounded-lg text-xs bg-gray-50 focus:bg-white focus:outline-none focus:border-brand-orange transition"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3.5 space-y-2.5">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="text-xs font-black text-emerald-950 flex items-center gap-1.5">
+                            🛡️ Join JI Trust Escrow Protection (Optional)
+                          </p>
+                          <p className="text-[11px] text-emerald-800 mt-0.5 leading-relaxed">
+                            Receive secure escrow payments directly to your Nigerian bank account (3% fee on completed sales).
+                          </p>
+                        </div>
+                        <input
+                          id="enroll-ji-trust"
+                          type="checkbox"
+                          checked={jiTrustEnrolled}
+                          onChange={(e) => setJiTrustEnrolled(e.target.checked)}
+                          className="mt-1 w-4 h-4 accent-emerald-600 cursor-pointer shrink-0"
+                        />
+                      </div>
+
+                      {jiTrustEnrolled && (
+                        <div className="space-y-2 pt-2 border-t border-emerald-200/80">
                           <input
-                            id="accept-ji-trust-terms"
-                            type="checkbox"
-                            checked={jiTrustTermsAccepted}
-                            onChange={(e) => setJiTrustTermsAccepted(e.target.checked)}
-                            className="mt-0.5 w-4 h-4 accent-emerald-600 cursor-pointer shrink-0"
+                            type="text"
+                            placeholder="Bank Name (e.g. GTBank, Zenith, Access, OPay) *"
+                            value={payoutBankName}
+                            onChange={(e) => setPayoutBankName(e.target.value)}
+                            className="w-full px-3 py-2 border border-emerald-200 rounded-lg text-xs bg-white focus:outline-none focus:border-emerald-600"
                           />
-                          <div className="text-[11px] text-emerald-950 leading-relaxed">
-                            <label htmlFor="accept-ji-trust-terms" className="cursor-pointer">
-                              I have read and agree to the <strong>JI Trust Escrow Seller Terms &amp; Conditions</strong> (3% escrow fee &amp; 72-hour buyer inspection policy).
-                            </label>
-                            <button
-                              type="button"
-                              onClick={() => setShowJiTrustModal(true)}
-                              className="ml-1.5 inline-flex items-center text-[10px] font-black text-emerald-800 bg-white border border-emerald-300 px-2 py-0.5 rounded hover:bg-emerald-100 transition"
-                            >
-                              Read JI Trust Terms
-                            </button>
+                          <input
+                            type="text"
+                            maxLength={10}
+                            placeholder="10-Digit Account Number *"
+                            value={payoutAccountNumber}
+                            onChange={(e) => setPayoutAccountNumber(e.target.value.replace(/\D/g, ''))}
+                            className="w-full px-3 py-2 border border-emerald-200 rounded-lg text-xs bg-white focus:outline-none focus:border-emerald-600"
+                          />
+                          <input
+                            type="text"
+                            placeholder="Account Holder Full Name *"
+                            value={payoutAccountName}
+                            onChange={(e) => setPayoutAccountName(e.target.value)}
+                            className="w-full px-3 py-2 border border-emerald-200 rounded-lg text-xs bg-white focus:outline-none focus:border-emerald-600"
+                          />
+
+                          <div className="flex items-start gap-2 pt-1">
+                            <input
+                              id="accept-ji-trust-terms"
+                              type="checkbox"
+                              checked={jiTrustTermsAccepted}
+                              onChange={(e) => setJiTrustTermsAccepted(e.target.checked)}
+                              className="mt-0.5 w-4 h-4 accent-emerald-600 cursor-pointer shrink-0"
+                            />
+                            <div className="text-[11px] text-emerald-950 leading-relaxed">
+                              <label htmlFor="accept-ji-trust-terms" className="cursor-pointer">
+                                I agree to the <strong>JI Trust Seller Terms</strong> (3% escrow fee &amp; 72h inspection).
+                              </label>
+                              <button
+                                type="button"
+                                onClick={() => setShowJiTrustModal(true)}
+                                className="ml-1.5 inline-flex items-center text-[10px] font-black text-emerald-800 bg-white border border-emerald-300 px-2 py-0.5 rounded hover:bg-emerald-100 transition"
+                              >
+                                Read Terms
+                              </button>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
-                </div>
-              </>
+                )}
+              </div>
             )}
 
             <div className="pt-3 border-t border-gray-100 space-y-3">

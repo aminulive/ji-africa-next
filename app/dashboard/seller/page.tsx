@@ -4,7 +4,7 @@ import { getAdPath } from '../../lib/adUrl';
 import { useState, useEffect, useCallback, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { MessageCircle, Copy, Check, Star } from 'lucide-react';
+import { MessageCircle, Copy, Check, Star, MoreHorizontal, Pencil } from 'lucide-react';
 import WhatsAppShareFlyerModal from '../../components/WhatsAppShareFlyerModal';
 import {
   LayoutDashboard,
@@ -91,6 +91,11 @@ function SellerDashboardContent() {
   const [statusFilter, setStatusFilter] = useState<'all' | 'Available' | 'Sold' | 'VIP'>('all');
   const [referralStats, setReferralStats] = useState<any>(null);
   const [redeemingAdId, setRedeemingAdId] = useState<number | null>(null);
+  const [openActionMenuId, setOpenActionMenuId] = useState<number | null>(null);
+  const [deleteConfirmAd, setDeleteConfirmAd] = useState<any>(null);
+  const [deletingAd, setDeletingAd] = useState(false);
+  const [redeemModalAd, setRedeemModalAd] = useState<any>(null);
+  const [redeemDaysInput, setRedeemDaysInput] = useState('1');
 
   const loadReferralStats = async (token: string) => {
     try {
@@ -109,17 +114,12 @@ function SellerDashboardContent() {
     if (token) loadReferralStats(token);
   }, []);
 
-  const handleRedeemReferralBoost = async (ad: any) => {
+  const handleRedeemReferralBoost = async (ad: any, days: number) => {
     const token = localStorage.getItem('ji_token');
     if (!token) return;
     const avail = Number(referralStats?.free_boost_credits || 0);
     if (avail <= 0) return;
-    let chosenDays = 1;
-    if (avail > 1) {
-      const raw = prompt(`You have ${avail} Boost Day(s). How many days to boost "${ad.title}"? (1-${avail})`, '1');
-      if (raw === null) return;
-      chosenDays = Math.max(1, Math.min(avail, parseInt(raw, 10) || 1));
-    } else if (!confirm(`Apply 1 Free Boost Day (24h) to "${ad.title}"?`)) return;
+    const chosenDays = Math.max(1, Math.min(avail, Number(days) || 1));
     setRedeemingAdId(Number(ad.id));
     try {
       const res = await fetch(`${API_URL}/users/referrals/redeem`, {
@@ -129,11 +129,12 @@ function SellerDashboardContent() {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        notify(data.message || `Boosted for +${chosenDays} day(s)!`);
+        notify(data.message || `Spotlight applied for +${chosenDays} day(s)!`);
         loadReferralStats(token);
         setAds((prev) => prev.map((it) => Number(it.id) === Number(ad.id) ? { ...it, is_vip: true, vip_type: 'top' } : it));
-      } else notify(data.error || 'Could not redeem boost days');
-    } catch { notify('Network error redeeming boost'); } finally { setRedeemingAdId(null); }
+        setRedeemModalAd(null);
+      } else notify(data.error || 'Could not redeem spotlight days');
+    } catch { notify('Network error applying spotlight'); } finally { setRedeemingAdId(null); }
   };
 
   const [ads, setAds] = useState<any[]>([]);
@@ -153,14 +154,18 @@ function SellerDashboardContent() {
     const token = localStorage.getItem('ji_token');
     const rawUser = localStorage.getItem('ji_user');
     if (!token || !rawUser) {
-      router.push('/login');
+      const current =
+        typeof window !== 'undefined'
+          ? `${window.location.pathname}${window.location.search}`
+          : '/dashboard/seller';
+      router.push(`/login?redirect=${encodeURIComponent(current)}`);
       return;
     }
 
     try {
       setUser(JSON.parse(rawUser));
     } catch {
-      router.push('/login');
+      router.push('/login?redirect=%2Fdashboard%2Fseller');
       return;
     }
 
@@ -441,7 +446,7 @@ function SellerDashboardContent() {
   };
 
   const handleDeleteAd = async (adId: number) => {
-    if (!confirm('Delete this advert permanently?')) return;
+    setDeletingAd(true);
     try {
       const res = await fetch(`${API_URL}/ads/${adId}`, {
         method: 'DELETE',
@@ -449,9 +454,16 @@ function SellerDashboardContent() {
       });
       if (res.ok) {
         notify('Advert deleted');
+        setDeleteConfirmAd(null);
         loadDashboard();
+      } else {
+        notify('Could not delete advert');
       }
-    } catch {}
+    } catch {
+      notify('Network error deleting advert');
+    } finally {
+      setDeletingAd(false);
+    }
   };
 
   const handleSubmitCollabRequest = async (e: React.FormEvent) => {
@@ -527,7 +539,7 @@ function SellerDashboardContent() {
             Seller Command Center
           </h1>
           <p className="text-xs text-gray-500 mt-0.5">
-            Welcome back, <span className="font-bold text-gray-800">{user?.shop_name || user?.full_name}</span>. Manage listings, track buyer leads, and boost adverts.
+            Welcome back, <span className="font-bold text-gray-800">{user?.shop_name || user?.full_name}</span>. Manage your listings, buyer leads, and JI Trust orders in one place.
           </p>
         </div>
 
@@ -601,7 +613,7 @@ function SellerDashboardContent() {
               onClick={async () => {
                 try {
                   await navigator.clipboard?.writeText(referralStats.referral_link || '');
-                  notify('Referral link copied! Share it on WhatsApp to earn free boosts.');
+                  notify('Referral link copied! Share it on WhatsApp to earn free spotlight days.');
                 } catch {}
               }}
               className="px-4 py-2.5 bg-gray-900 hover:bg-black text-white rounded-xl text-xs font-black transition"
@@ -796,20 +808,27 @@ function SellerDashboardContent() {
       {activeTab === 'listings' && (
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
           <div className="p-5 border-b border-gray-100 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-bold text-gray-900 text-base">Inventory &amp; Promotions</h2>
+            <h2 className="font-bold text-gray-900 text-base">My Listings</h2>
             <div className="flex gap-1.5">
-              {(['all', 'Available', 'Sold', 'VIP'] as const).map((st) => (
+              {(
+                [
+                  { id: 'all', label: 'All' },
+                  { id: 'Available', label: 'Active' },
+                  { id: 'Sold', label: 'Sold / Hidden' },
+                  { id: 'VIP', label: 'Spotlighted' },
+                ] as const
+              ).map((st) => (
                 <button
-                  key={st}
+                  key={st.id}
                   type="button"
-                  onClick={() => setStatusFilter(st)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold capitalize transition ${
-                    statusFilter === st
+                  onClick={() => setStatusFilter(st.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    statusFilter === st.id
                       ? 'bg-brand-orange text-white'
                       : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
                   }`}
                 >
-                  {st}
+                  {st.label}
                 </button>
               ))}
             </div>
@@ -888,58 +907,11 @@ function SellerDashboardContent() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {featuredAdIds.includes(Number(ad.id)) ? (
-                      <span className="px-3 py-2 bg-amber-100 text-amber-900 border border-amber-300 rounded-lg text-xs font-black inline-flex items-center gap-1">
-                        <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" /> Featured
+                    {featuredAdIds.includes(Number(ad.id)) && (
+                      <span className="px-2.5 py-1.5 bg-amber-100 text-amber-900 border border-amber-300 rounded-lg text-[11px] font-black inline-flex items-center gap-1">
+                        <Star className="w-3 h-3 fill-amber-500 text-amber-500" /> Featured
                       </span>
-                    ) : collabRequests.some(
-                        (r) => Number(r.ad_id) === Number(ad.id) && r.status === 'pending'
-                      ) ? (
-                      <span className="px-3 py-2 bg-orange-50 text-brand-orange border border-orange-200 rounded-lg text-xs font-bold inline-flex items-center gap-1">
-                        <Clock className="w-3.5 h-3.5" /> Feature Requested
-                      </span>
-                    ) : ad.status === 'Available' ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCollabAd(ad);
-                          setCollabType(COLLAB_TYPES[0]);
-                          setCollabNote('');
-                        }}
-                        className="px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-lg text-xs font-black inline-flex items-center gap-1 transition cursor-pointer"
-                      >
-                        <Star className="w-3.5 h-3.5 text-amber-500" /> Feature on Homepage
-                      </button>
-                    ) : null}
-
-                    {Number(referralStats?.free_boost_credits || 0) > 0 && ad.status === 'Available' && (
-                      <button
-                        type="button"
-                        disabled={redeemingAdId === Number(ad.id)}
-                        onClick={() => handleRedeemReferralBoost(ad)}
-                        className="px-3 py-2 bg-amber-400 hover:bg-amber-500 text-gray-950 rounded-lg text-xs font-black flex items-center gap-1 shadow-xs transition cursor-pointer"
-                      >
-                        <Sparkles className="w-3.5 h-3.5" />
-                        {redeemingAdId === Number(ad.id)
-                          ? 'Applying...'
-                          : `Free Spotlight (${referralStats.free_boost_credits}d)`}
-                      </button>
                     )}
-
-                    <button
-                      type="button"
-                      onClick={() => setWhatsappShareAd(ad)}
-                      className="px-3 py-2 bg-[#25D366] hover:bg-[#128C7E] text-white rounded-lg text-xs font-black flex items-center gap-1 shadow-xs transition"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5" /> Share on WhatsApp
-                    </button>
-
-                    <Link
-                      href={`/sell?edit=${ad.id}`}
-                      className="px-3 py-2 bg-brand-orange hover:bg-orange-700 text-white rounded-lg text-xs font-bold transition"
-                    >
-                      Edit Ad
-                    </Link>
 
                     <button
                       type="button"
@@ -947,7 +919,7 @@ function SellerDashboardContent() {
                         setPriceEditAd(ad);
                         setNewPriceInput(String(ad.price || ""));
                       }}
-                      className="px-3 py-2 bg-orange-50 hover:bg-orange-100 text-brand-orange rounded-lg text-xs font-bold transition"
+                      className="px-3 py-2 bg-orange-50 hover:bg-orange-100 text-brand-orange rounded-lg text-xs font-bold transition cursor-pointer"
                     >
                       Edit Price
                     </button>
@@ -955,26 +927,114 @@ function SellerDashboardContent() {
                     <button
                       type="button"
                       onClick={() => handleToggleStatus(ad)}
-                      className="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg text-xs font-bold transition"
+                      className="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg text-xs font-bold transition cursor-pointer"
                     >
-                      {['Sold', 'Out of Stock', 'Unavailable'].includes(ad.status) ? 'Reactivate (Available)' : 'Mark Out of Stock'}
+                      {['Sold', 'Out of Stock', 'Unavailable'].includes(ad.status)
+                        ? 'Reactivate'
+                        : 'Mark Sold'}
                     </button>
 
-                    <Link
-                      href={getAdPath(ad)}
-                      className="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-xs font-bold flex items-center gap-1"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" /> View
-                    </Link>
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setOpenActionMenuId((prev) =>
+                            prev === Number(ad.id) ? null : Number(ad.id)
+                          )
+                        }
+                        aria-label="More listing actions"
+                        className="px-2.5 py-2 bg-white hover:bg-gray-100 text-gray-700 border border-gray-200 rounded-lg text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
+                      >
+                        <MoreHorizontal className="w-4 h-4" />
+                        <span className="hidden sm:inline">More</span>
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteAd(ad.id)}
-                      className="p-2 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg transition"
-                      title="Delete Ad"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                      {openActionMenuId === Number(ad.id) && (
+                        <>
+                          <div
+                            className="fixed inset-0 z-20"
+                            onClick={() => setOpenActionMenuId(null)}
+                          />
+                          <div className="absolute right-0 top-full mt-1.5 w-52 bg-white dark:bg-neutral-900 rounded-xl shadow-xl border border-gray-200 dark:border-neutral-700 py-1.5 z-30 text-xs">
+                            <Link
+                              href={`/sell?edit=${ad.id}`}
+                              onClick={() => setOpenActionMenuId(null)}
+                              className="px-3.5 py-2 flex items-center gap-2 text-gray-800 dark:text-neutral-200 hover:bg-orange-50 hover:text-brand-orange font-bold"
+                            >
+                              <Pencil className="w-3.5 h-3.5 text-brand-orange" /> Edit Listing Details
+                            </Link>
+                            <Link
+                              href={getAdPath(ad)}
+                              onClick={() => setOpenActionMenuId(null)}
+                              className="px-3.5 py-2 flex items-center gap-2 text-gray-700 dark:text-neutral-200 hover:bg-gray-50 font-semibold"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5 text-gray-400" /> View Live Ad
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenActionMenuId(null);
+                                setWhatsappShareAd(ad);
+                              }}
+                              className="w-full text-left px-3.5 py-2 flex items-center gap-2 text-emerald-700 hover:bg-emerald-50 font-bold cursor-pointer"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" /> WhatsApp Flyer &amp; Share
+                            </button>
+
+                            {!featuredAdIds.includes(Number(ad.id)) &&
+                              ad.status === 'Available' &&
+                              (collabRequests.some(
+                                (r) => Number(r.ad_id) === Number(ad.id) && r.status === 'pending'
+                              ) ? (
+                                <div className="px-3.5 py-2 flex items-center gap-2 text-orange-600 font-semibold">
+                                  <Clock className="w-3.5 h-3.5" /> Feature Requested
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenActionMenuId(null);
+                                    setCollabAd(ad);
+                                    setCollabType(COLLAB_TYPES[0]);
+                                    setCollabNote('');
+                                  }}
+                                  className="w-full text-left px-3.5 py-2 flex items-center gap-2 text-amber-800 hover:bg-amber-50 font-bold cursor-pointer"
+                                >
+                                  <Star className="w-3.5 h-3.5 text-amber-500" /> Request Homepage Feature
+                                </button>
+                              ))}
+
+                            {Number(referralStats?.free_boost_credits || 0) > 0 &&
+                              ad.status === 'Available' && (
+                                <button
+                                  type="button"
+                                  disabled={redeemingAdId === Number(ad.id)}
+                                  onClick={() => {
+                                    setOpenActionMenuId(null);
+                                    setRedeemModalAd(ad);
+                                    setRedeemDaysInput('1');
+                                  }}
+                                  className="w-full text-left px-3.5 py-2 flex items-center gap-2 text-amber-900 hover:bg-amber-50 font-bold cursor-pointer"
+                                >
+                                  <Sparkles className="w-3.5 h-3.5 text-amber-500" /> Apply Free Spotlight ({referralStats.free_boost_credits}d)
+                                </button>
+                              )}
+
+                            <div className="my-1 border-t border-gray-100 dark:border-neutral-800" />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenActionMenuId(null);
+                                setDeleteConfirmAd(ad);
+                              }}
+                              className="w-full text-left px-3.5 py-2 flex items-center gap-2 text-red-600 hover:bg-red-50 font-bold cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" /> Delete Listing
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </div>
                   </div>
                 </div>
               ))}
@@ -1838,6 +1898,100 @@ function SellerDashboardContent() {
               >
                 {releasingTrustOrder && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 Yes, Confirm Receipt &amp; Release
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deleteConfirmAd && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-gray-950/70 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-gray-200 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-black text-gray-900">Delete Listing?</h3>
+                <p className="text-xs text-gray-600 mt-1 leading-relaxed">
+                  Are you sure you want to permanently delete <strong>{deleteConfirmAd.title}</strong>? This action cannot be undone.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={deletingAd}
+                onClick={() => setDeleteConfirmAd(null)}
+                className="px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingAd}
+                onClick={() => handleDeleteAd(Number(deleteConfirmAd.id))}
+                className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-black inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+              >
+                {deletingAd && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Delete Permanently
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {redeemModalAd && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-gray-950/70 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-gray-200 space-y-4">
+            <div>
+              <h3 className="text-base font-black text-gray-900 flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-amber-500" /> Apply Free Spotlight Days
+              </h3>
+              <p className="text-xs text-gray-600 mt-1">
+                You have <strong>{Number(referralStats?.free_boost_credits || 0)}</strong> free spotlight day(s) available to highlight <strong>{redeemModalAd.title}</strong>.
+              </p>
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
+                Number of Days (1 – {Number(referralStats?.free_boost_credits || 1)})
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={Number(referralStats?.free_boost_credits || 1)}
+                value={redeemDaysInput}
+                onChange={(e) => setRedeemDaysInput(e.target.value)}
+                className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-sm font-bold outline-none focus:border-brand-orange"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={redeemingAdId !== null}
+                onClick={() => setRedeemModalAd(null)}
+                className="px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={redeemingAdId !== null}
+                onClick={() =>
+                  handleRedeemReferralBoost(redeemModalAd, parseInt(redeemDaysInput, 10) || 1)
+                }
+                className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-500 text-gray-950 text-xs font-black inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+              >
+                {redeemingAdId !== null && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Apply Spotlight
               </button>
             </div>
           </div>

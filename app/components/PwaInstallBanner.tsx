@@ -71,7 +71,7 @@ export default function PwaInstallBanner() {
   if (!showBanner) return null;
 
   return (
-    <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-6 sm:w-96 z-40 bg-gray-900 text-white rounded-2xl p-3.5 shadow-2xl border border-gray-700">
+    <div className="fixed bottom-20 md:bottom-4 left-4 right-4 sm:left-auto sm:right-6 sm:w-96 z-40 bg-gray-900 text-white rounded-2xl p-3.5 shadow-2xl border border-gray-700">
       <div className="flex items-center justify-between gap-3">
         <button
           type="button"
@@ -115,7 +115,7 @@ export default function PwaInstallBanner() {
 
       {iosHint && (
         <p className="mt-2 pt-2 border-t border-gray-800 text-[11px] text-orange-200 leading-snug">
-          Tap the <strong>Share icon (↑)</strong> at the top-left of your browser bar, scroll down, and tap <strong>&ldquo;Add to Home Screen&rdquo;</strong>.
+          Tap the <strong>Share icon (↑)</strong> at the bottom-center of your Safari bar, scroll down, and tap <strong>&ldquo;Add to Home Screen&rdquo;</strong>.
         </p>
       )}
     </div>

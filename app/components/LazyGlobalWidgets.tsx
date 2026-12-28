@@ -5,6 +5,7 @@ import { Suspense } from "react";
 
 const PwaInstallBanner = dynamic(() => import("./PwaInstallBanner"), { ssr: false });
 const FeedbackWidget = dynamic(() => import("./FeedbackWidget"), { ssr: false });
+const MobileBottomNav = dynamic(() => import("./MobileBottomNav"), { ssr: false });
 
 export default function LazyGlobalWidgets() {
   return (
@@ -13,6 +14,7 @@ export default function LazyGlobalWidgets() {
       <Suspense fallback={null}>
         <FeedbackWidget />
       </Suspense>
+      <MobileBottomNav />
     </>
   );
 }

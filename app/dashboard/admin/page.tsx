@@ -155,12 +155,24 @@ export default function AdminDashboardPage() {
     unreadMessages: 0,
     openReports: 0,
     featuredAdsCount: 0,
+    trustOrdersCount: 0,
+    openBuyerRequestsCount: 0,
+    reviewsCount: 0,
+    openFeedbackCount: 0,
+    newsletterSubscribersCount: 0,
+    chatQuotesCount: 0,
+    openChatReportsCount: 0,
+    pendingCollabCount: 0,
+    pendingKycCount: 0,
   });
 
   // Moderation State
   const [ads, setAds] = useState<any[]>([]);
   const [reports, setReports] = useState<any[]>([]);
   const [chatReports, setChatReports] = useState<any[]>([]);
+  const [moderationKeywordsText, setModerationKeywordsText] = useState('');
+  const [savingKeywords, setSavingKeywords] = useState(false);
+  const [restoringDefaultCats, setRestoringDefaultCats] = useState(false);
   const [adFilter, setAdFilter] = useState<'all' | 'Flagged' | 'Available' | 'Rejected'>('all');
   const [pendingTrustAction, setPendingTrustAction] = useState<{
     order: any;
@@ -171,6 +183,7 @@ export default function AdminDashboardPage() {
   // Users & KYC State
   const [users, setUsers] = useState<any[]>([]);
   const [userSearch, setUserSearch] = useState("");
+  const [debouncedUserSearch, setDebouncedUserSearch] = useState("");
   const [kycFilter, setKycFilter] = useState<"all" | "pending" | "verified" | "staff" | "suspended">("all");
   const [reviewUser, setReviewUser] = useState<any>(null);
   const [rejectReason, setRejectReason] = useState("");
@@ -229,11 +242,18 @@ export default function AdminDashboardPage() {
     campaignSegmentRef.current = campaignSegment;
   }, [campaignSegment]);
 
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedUserSearch(userSearch);
+    }, 350);
+    return () => clearTimeout(t);
+  }, [userSearch]);
+
   const loadAdminData = useCallback(async (targetTab?: string) => {
     const token = localStorage.getItem('ji_token');
     const rawUser = localStorage.getItem('ji_user');
     if (!token || !rawUser) {
-      router.push('/login');
+      router.push('/login?redirect=%2Fdashboard%2Fadmin');
       return;
     }
 
@@ -274,9 +294,12 @@ export default function AdminDashboardPage() {
 
       // 2. Lazy per-tab loading — only fetch data needed for the active tab (cuts initial load from 13 calls -> 3)
       if (tabToFetch === 'moderation' && can('ads.moderate')) {
-        const [adsRes, chatRepRes] = await Promise.all([
+        const [adsRes, chatRepRes, kwRes] = await Promise.all([
           fetch(`${API_URL}/admin/ads?status=${adFilter}`, { headers }),
           fetch(`${API_URL}/chat/admin/reports`, { headers }),
+          can('keywords.manage')
+            ? fetch(`${API_URL}/admin/moderation/keywords`, { headers }).catch(() => null)
+            : Promise.resolve(null),
         ]);
         if (adsRes.ok) {
           const d = await adsRes.json();
@@ -287,8 +310,14 @@ export default function AdminDashboardPage() {
           const cr = await chatRepRes.json();
           setChatReports(cr.reports || []);
         }
+        if (kwRes && kwRes.ok) {
+          const kwData = await kwRes.json().catch(() => ({}));
+          if (Array.isArray(kwData.keywords)) {
+            setModerationKeywordsText(kwData.keywords.join(', '));
+          }
+        }
       } else if (tabToFetch === 'users' && can('users.view')) {
-        const usersRes = await fetch(`${API_URL}/admin/users?search=${encodeURIComponent(userSearch)}`, { headers });
+        const usersRes = await fetch(`${API_URL}/admin/users?search=${encodeURIComponent(debouncedUserSearch)}`, { headers });
         if (usersRes.ok) setUsers(await usersRes.json());
       } else if (tabToFetch === 'categories' && can('categories.view')) {
         const catsRes = await fetch(`${API_URL}/admin/categories`, { headers });
@@ -359,13 +388,15 @@ export default function AdminDashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, [router, activeTab, adFilter, userSearch, computeSegmentEmails, getAuthHeaders]);
+  }, [router, activeTab, adFilter, debouncedUserSearch, computeSegmentEmails, getAuthHeaders]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const sp = new URLSearchParams(window.location.search);
       const tabParam = sp.get('tab');
-      if (
+      if (tabParam === 'reports') {
+        setActiveTab('moderation');
+      } else if (
         tabParam &&
         ['moderation', 'featured', 'cms', 'media', 'users', 'trust', 'chat-quotes', 'intelligence', 'reviews', 'categories', 'blog', 'messages', 'requests', 'newsletter', 'branding', 'feedback', 'audit'].includes(tabParam)
       ) {
@@ -377,6 +408,58 @@ export default function AdminDashboardPage() {
       }
     }
   }, []);
+
+  const handleSaveModerationKeywords = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (savingKeywords) return;
+    setSavingKeywords(true);
+    try {
+      const list = moderationKeywordsText
+        .split(/[\n,]+/)
+        .map((s) => s.trim().toLowerCase())
+        .filter((s) => s.length >= 2);
+      const res = await fetch(`${API_URL}/admin/moderation/keywords`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({ keywords: list }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        if (Array.isArray(data.keywords)) {
+          setModerationKeywordsText(data.keywords.join(', '));
+        }
+        notify(data.message || 'Sensitive moderation keywords saved!');
+      } else {
+        notify(data.error || 'Could not update moderation keywords.');
+      }
+    } catch {
+      notify('Network error updating moderation keywords.');
+    } finally {
+      setSavingKeywords(false);
+    }
+  };
+
+  const handleRestoreDefaultCategories = async () => {
+    if (restoringDefaultCats) return;
+    setRestoringDefaultCats(true);
+    try {
+      const res = await fetch(`${API_URL}/admin/categories/restore-defaults`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        notify(data.message || 'Default categories restored!');
+        loadAdminData('categories');
+      } else {
+        notify(data.error || 'Could not restore default categories.');
+      }
+    } catch {
+      notify('Network error restoring categories.');
+    } finally {
+      setRestoringDefaultCats(false);
+    }
+  };
 
   useEffect(() => {
     loadAdminData();
@@ -989,9 +1072,9 @@ export default function AdminDashboardPage() {
         </div>
       </div>
 
-      {/* Unified Clickable Metric & Section Tiles (Filtered by 3-Tier Admin Role) */}
-      <div className="bg-white p-3 sm:p-4 rounded-2xl border border-gray-200 shadow-sm space-y-2.5">
-        <div className="flex items-center justify-between px-1">
+      {/* Grouped Clickable Command Overview (4 Clear Sections, Real Live Counts) */}
+      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-sm space-y-4">
+        <div className="flex items-center justify-between">
           <p className="text-[11px] font-black uppercase tracking-wider text-gray-500">
             Command Overview — Tap any card to open section
           </p>
@@ -1000,257 +1083,296 @@ export default function AdminDashboardPage() {
           </span>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-          {[
+        {(
+          [
             {
-              key: 'moderation' as const,
-              perm: 'ads.moderate',
-              label: 'Ad Moderation',
-              value: stats.totalAds || ads.length,
-              sub:
-                stats.flaggedAds + stats.openReports > 0
-                  ? `${stats.flaggedAds + stats.openReports} flagged / reports`
-                  : 'All listings clean',
-              subAlert: stats.flaggedAds + stats.openReports > 0,
-              valueColor: 'text-gray-900',
-              activeBg: 'bg-brand-orange text-white border-brand-orange',
-              icon: <Package className="w-4 h-4" />,
+              group: 'Operations & Moderation',
+              tiles: [
+                {
+                  key: 'moderation' as const,
+                  perm: 'ads.moderate',
+                  label: 'Ad Moderation',
+                  value: stats.totalAds || ads.length,
+                  sub:
+                    stats.flaggedAds + stats.openReports + (stats.openChatReportsCount || 0) > 0
+                      ? `${stats.flaggedAds + stats.openReports + (stats.openChatReportsCount || 0)} pending attention`
+                      : 'All listings clean',
+                  subAlert: stats.flaggedAds + stats.openReports + (stats.openChatReportsCount || 0) > 0,
+                  valueColor: 'text-gray-900',
+                  activeBg: 'bg-brand-orange text-white border-brand-orange',
+                  icon: <Package className="w-4 h-4" />,
+                },
+                {
+                  key: 'featured' as const,
+                  perm: 'featured.manage',
+                  label: 'Featured Ads',
+                  value: stats.featuredAdsCount || 0,
+                  sub:
+                    (stats.pendingCollabCount || 0) > 0
+                      ? `${stats.pendingCollabCount} collab request(s)`
+                      : 'Homepage strip & priority',
+                  subAlert: (stats.pendingCollabCount || 0) > 0,
+                  valueColor: 'text-amber-600',
+                  activeBg: 'bg-amber-500 text-white border-amber-500',
+                  icon: <Star className="w-4 h-4" />,
+                },
+                {
+                  key: 'requests' as const,
+                  perm: 'requests.view',
+                  label: 'Buyer Requests',
+                  value: stats.openBuyerRequestsCount || adminBuyerRequests.length,
+                  sub: 'Open buyer leads',
+                  subAlert: false,
+                  valueColor: 'text-brand-orange',
+                  activeBg: 'bg-brand-orange text-white border-brand-orange',
+                  icon: <Megaphone className="w-4 h-4" />,
+                },
+                {
+                  key: 'messages' as const,
+                  perm: 'messages.view',
+                  label: 'Contact Inbox',
+                  value: stats.unreadMessages,
+                  sub: 'Unread messages',
+                  subAlert: stats.unreadMessages > 0,
+                  valueColor: 'text-emerald-600',
+                  activeBg: 'bg-brand-orange text-white border-brand-orange',
+                  icon: <Mail className="w-4 h-4" />,
+                },
+              ],
             },
             {
-              key: 'featured' as const,
-              perm: 'featured.manage',
-              label: 'Featured Ads',
-              value: stats.featuredAdsCount || 0,
-              sub: 'Homepage strip & priority',
-              subAlert: false,
-              valueColor: 'text-amber-600',
-              activeBg: 'bg-amber-500 text-white border-amber-500',
-              icon: <Star className="w-4 h-4" />,
+              group: 'Trust, Safety & Users',
+              tiles: [
+                {
+                  key: 'users' as const,
+                  perm: 'users.view',
+                  label: 'Users & KYC',
+                  value: stats.totalUsers || users.length,
+                  sub:
+                    (stats.pendingKycCount || 0) > 0
+                      ? `${stats.pendingKycCount} pending KYC • ${stats.verifiedSellers} verified`
+                      : `${stats.verifiedSellers} verified sellers`,
+                  subAlert: (stats.pendingKycCount || 0) > 0,
+                  valueColor: 'text-blue-600',
+                  activeBg: 'bg-brand-orange text-white border-brand-orange',
+                  icon: <Users className="w-4 h-4" />,
+                },
+                {
+                  key: 'trust' as const,
+                  perm: 'trust.view',
+                  label: 'JI Trust Escrow',
+                  value: stats.trustOrdersCount || trustOrders.length,
+                  sub: 'Escrow orders',
+                  subAlert: false,
+                  valueColor: 'text-emerald-600',
+                  activeBg: 'bg-emerald-700 text-white border-emerald-700',
+                  icon: <ShieldCheck className="w-4 h-4" />,
+                },
+                {
+                  key: 'chat-quotes' as const,
+                  perm: 'chat.quotes_audit',
+                  label: 'Chat Quotes',
+                  value: stats.chatQuotesCount || adminChatQuotes.length,
+                  sub: '3-way quote audit',
+                  subAlert: false,
+                  valueColor: 'text-gray-900',
+                  activeBg: 'bg-brand-orange text-white border-brand-orange',
+                  icon: <ShieldCheck className="w-4 h-4" />,
+                },
+                {
+                  key: 'reviews' as const,
+                  perm: 'reviews.moderate',
+                  label: 'Reviews',
+                  value: stats.reviewsCount || adminReviews.length,
+                  sub: 'Seller feedback',
+                  subAlert: false,
+                  valueColor: 'text-gray-900',
+                  activeBg: 'bg-brand-orange text-white border-brand-orange',
+                  icon: <BadgeCheck className="w-4 h-4" />,
+                },
+              ],
             },
             {
-              key: 'cms' as const,
-              perm: 'cms.view',
-              label: 'Site CMS',
-              value: 'Studio',
-              sub: 'Hero, Pages & Footer',
-              subAlert: false,
-              valueColor: 'text-brand-orange',
-              activeBg: 'bg-brand-orange text-white border-brand-orange',
-              icon: <LayoutTemplate className="w-4 h-4" />,
+              group: 'Growth & Content',
+              tiles: [
+                {
+                  key: 'cms' as const,
+                  perm: 'cms.view',
+                  label: 'Site CMS',
+                  value: 'Studio',
+                  sub: 'Hero, Pages & Footer',
+                  subAlert: false,
+                  valueColor: 'text-brand-orange',
+                  activeBg: 'bg-brand-orange text-white border-brand-orange',
+                  icon: <LayoutTemplate className="w-4 h-4" />,
+                },
+                {
+                  key: 'blog' as const,
+                  perm: 'blog.view',
+                  label: 'Blog CMS',
+                  value: stats.publishedPosts || posts.length,
+                  sub: 'SEO articles',
+                  subAlert: false,
+                  valueColor: 'text-gray-900',
+                  activeBg: 'bg-brand-orange text-white border-brand-orange',
+                  icon: <FileText className="w-4 h-4" />,
+                },
+                {
+                  key: 'newsletter' as const,
+                  perm: 'newsletter.view',
+                  label: 'Newsletter',
+                  value: stats.newsletterSubscribersCount || newsletterData.stats.totalActive,
+                  sub: 'Active subscribers',
+                  subAlert: false,
+                  valueColor: 'text-gray-900',
+                  activeBg: 'bg-brand-orange text-white border-brand-orange',
+                  icon: <Send className="w-4 h-4" />,
+                },
+                {
+                  key: 'feedback' as const,
+                  perm: 'feedback.view',
+                  label: 'Feedback',
+                  value: feedbackSummary.total || stats.openFeedbackCount || 0,
+                  sub:
+                    (feedbackSummary.newCount || stats.openFeedbackCount || 0) > 0
+                      ? `${feedbackSummary.newCount || stats.openFeedbackCount} unread`
+                      : 'Surveys & ratings',
+                  subAlert: (feedbackSummary.newCount || stats.openFeedbackCount || 0) > 0,
+                  valueColor: 'text-brand-orange',
+                  activeBg: 'bg-brand-orange text-white border-brand-orange',
+                  icon: <MessageCircle className="w-4 h-4" />,
+                },
+                {
+                  key: 'intelligence' as const,
+                  perm: 'intelligence.view',
+                  label: 'Market Intel',
+                  value: 'Live',
+                  sub: 'Demand & searches',
+                  subAlert: false,
+                  valueColor: 'text-brand-orange',
+                  activeBg: 'bg-brand-orange text-white border-brand-orange',
+                  icon: <Sparkles className="w-4 h-4" />,
+                },
+              ],
             },
             {
-              key: 'media' as const,
-              perm: 'cms.view',
-              label: 'Media Library',
-              value: 'Assets',
-              sub: 'Logos & saved photos',
-              subAlert: false,
-              valueColor: 'text-brand-orange',
-              activeBg: 'bg-brand-orange text-white border-brand-orange',
-              icon: <ImageIcon className="w-4 h-4" />,
+              group: 'System & Catalog',
+              tiles: [
+                {
+                  key: 'categories' as const,
+                  perm: 'categories.view',
+                  label: 'Categories',
+                  value: categories.length || 'Tree',
+                  sub: 'Popularity & photos',
+                  subAlert: false,
+                  valueColor: 'text-brand-orange',
+                  activeBg: 'bg-brand-orange text-white border-brand-orange',
+                  icon: <FolderTree className="w-4 h-4" />,
+                },
+                {
+                  key: 'media' as const,
+                  perm: 'cms.view',
+                  label: 'Media Library',
+                  value: 'Assets',
+                  sub: 'Logos & saved photos',
+                  subAlert: false,
+                  valueColor: 'text-brand-orange',
+                  activeBg: 'bg-brand-orange text-white border-brand-orange',
+                  icon: <ImageIcon className="w-4 h-4" />,
+                },
+                {
+                  key: 'branding' as const,
+                  perm: 'branding.manage',
+                  label: 'Site Branding',
+                  value: 'Logos',
+                  sub: 'Light, dark & favicon',
+                  subAlert: false,
+                  valueColor: 'text-brand-orange',
+                  activeBg: 'bg-brand-orange text-white border-brand-orange',
+                  icon: <Palette className="w-4 h-4" />,
+                },
+                {
+                  key: 'audit' as const,
+                  perm: 'audit.view',
+                  label: 'Audit Log',
+                  value: 'Tier 1',
+                  sub: 'Admin activity trail',
+                  subAlert: false,
+                  valueColor: 'text-purple-700',
+                  activeBg: 'bg-purple-700 text-white border-purple-700',
+                  icon: <Shield className="w-4 h-4" />,
+                },
+              ],
             },
-            {
-              key: 'users' as const,
-              perm: 'users.view',
-              label: 'Users & KYC',
-              value: stats.totalUsers || users.length,
-              sub: `${stats.verifiedSellers} verified sellers`,
-              subAlert: false,
-              valueColor: 'text-blue-600',
-              activeBg: 'bg-brand-orange text-white border-brand-orange',
-              icon: <Users className="w-4 h-4" />,
-            },
-            {
-              key: 'trust' as const,
-              perm: 'trust.view',
-              label: 'JI Trust Escrow',
-              value: trustOrders.length,
-              sub: 'Escrow orders',
-              subAlert: false,
-              valueColor: 'text-emerald-600',
-              activeBg: 'bg-emerald-700 text-white border-emerald-700',
-              icon: <ShieldCheck className="w-4 h-4" />,
-            },
-            {
-              key: 'requests' as const,
-              perm: 'requests.view',
-              label: 'Buyer Requests',
-              value: adminBuyerRequests.length,
-              sub: 'Active buyer leads',
-              subAlert: false,
-              valueColor: 'text-brand-orange',
-              activeBg: 'bg-brand-orange text-white border-brand-orange',
-              icon: <Megaphone className="w-4 h-4" />,
-            },
-            {
-              key: 'chat-quotes' as const,
-              perm: 'chat.quotes_audit',
-              label: 'Chat Quotes',
-              value: adminChatQuotes.length,
-              sub: '3-way quote audit',
-              subAlert: false,
-              valueColor: 'text-gray-900',
-              activeBg: 'bg-brand-orange text-white border-brand-orange',
-              icon: <ShieldCheck className="w-4 h-4" />,
-            },
-            {
-              key: 'messages' as const,
-              perm: 'messages.view',
-              label: 'Contact Inbox',
-              value: stats.unreadMessages,
-              sub: 'Unread messages',
-              subAlert: stats.unreadMessages > 0,
-              valueColor: 'text-emerald-600',
-              activeBg: 'bg-brand-orange text-white border-brand-orange',
-              icon: <Mail className="w-4 h-4" />,
-            },
-            {
-              key: 'feedback' as const,
-              perm: 'feedback.view',
-              label: 'Feedback Surveys',
-              value: feedbackSummary.total,
-              sub:
-                feedbackSummary.newCount > 0
-                  ? `${feedbackSummary.newCount} new unread`
-                  : 'Discovery & ratings',
-              subAlert: feedbackSummary.newCount > 0,
-              valueColor: 'text-brand-orange',
-              activeBg: 'bg-brand-orange text-white border-brand-orange',
-              icon: <MessageCircle className="w-4 h-4" />,
-            },
-            {
-              key: 'categories' as const,
-              perm: 'categories.view',
-              label: 'Categories',
-              value: categories.length || 'Tree',
-              sub: 'Popularity & photos',
-              subAlert: false,
-              valueColor: 'text-brand-orange',
-              activeBg: 'bg-brand-orange text-white border-brand-orange',
-              icon: <FolderTree className="w-4 h-4" />,
-            },
-            {
-              key: 'newsletter' as const,
-              perm: 'newsletter.view',
-              label: 'Newsletter',
-              value: newsletterData.stats.totalActive,
-              sub: 'Active subscribers',
-              subAlert: false,
-              valueColor: 'text-gray-900',
-              activeBg: 'bg-brand-orange text-white border-brand-orange',
-              icon: <Send className="w-4 h-4" />,
-            },
-            {
-              key: 'reviews' as const,
-              perm: 'reviews.moderate',
-              label: 'Reviews',
-              value: adminReviews.length,
-              sub: 'Seller feedback',
-              subAlert: false,
-              valueColor: 'text-gray-900',
-              activeBg: 'bg-brand-orange text-white border-brand-orange',
-              icon: <BadgeCheck className="w-4 h-4" />,
-            },
-            {
-              key: 'blog' as const,
-              perm: 'blog.view',
-              label: 'Blog CMS',
-              value: stats.publishedPosts || posts.length,
-              sub: 'SEO articles',
-              subAlert: false,
-              valueColor: 'text-gray-900',
-              activeBg: 'bg-brand-orange text-white border-brand-orange',
-              icon: <FileText className="w-4 h-4" />,
-            },
-            {
-              key: 'intelligence' as const,
-              perm: 'intelligence.view',
-              label: 'Market Intel',
-              value: 'Live',
-              sub: 'Demand & searches',
-              subAlert: false,
-              valueColor: 'text-brand-orange',
-              activeBg: 'bg-brand-orange text-white border-brand-orange',
-              icon: <Sparkles className="w-4 h-4" />,
-            },
-            {
-              key: 'branding' as const,
-              perm: 'branding.manage',
-              label: 'Site Branding',
-              value: 'Logos',
-              sub: 'Light, dark & favicon',
-              subAlert: false,
-              valueColor: 'text-brand-orange',
-              activeBg: 'bg-brand-orange text-white border-brand-orange',
-              icon: <Palette className="w-4 h-4" />,
-            },
-            {
-              key: 'audit' as const,
-              perm: 'audit.view',
-              label: 'Audit Log',
-              value: 'Tier 1',
-              sub: 'Admin activity trail',
-              subAlert: false,
-              valueColor: 'text-purple-700',
-              activeBg: 'bg-purple-700 text-white border-purple-700',
-              icon: <Shield className="w-4 h-4" />,
-            },
-          ]
-            .filter((tile) => !adminAccess || canPerm(adminAccess, tile.perm))
-            .map((tile) => {
-            const isActive = activeTab === tile.key;
-            return (
-              <button
-                key={tile.key}
-                type="button"
-                onClick={() => {
-                  setActiveTab(tile.key);
-                  if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-                    document
-                      .getElementById('admin-section-panel')
-                      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                  }
-                }}
-                className={`text-left p-3.5 rounded-xl border transition-all flex flex-col justify-between shadow-2xs ${
-                  isActive
-                    ? `${tile.activeBg} shadow-md ring-2 ring-brand-orange/30`
-                    : 'ji-metric-tile bg-white dark:bg-neutral-900 hover:bg-orange-50/40 dark:hover:bg-neutral-800 border-gray-200 dark:border-neutral-800 hover:border-brand-orange text-gray-900 dark:text-neutral-100'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1.5">
-                  <span
-                    className={`text-[10px] font-extrabold uppercase tracking-wide truncate ${
-                      isActive ? 'text-white/85' : 'text-gray-500'
-                    }`}
-                  >
-                    {tile.label}
-                  </span>
-                  <span className={isActive ? 'text-white' : 'text-gray-400'}>
-                    {tile.icon}
-                  </span>
-                </div>
-                <p
-                  className={`text-2xl font-black mt-1.5 leading-none ${
-                    isActive ? 'text-white' : tile.valueColor
-                  }`}
-                >
-                  {tile.value}
-                </p>
-                <p
-                  className={`text-[10px] font-bold mt-1.5 truncate ${
-                    isActive
-                      ? 'text-white/80'
-                      : tile.subAlert
-                      ? 'text-red-600'
-                      : 'text-gray-400'
-                  }`}
-                >
-                  {tile.sub}
-                </p>
-              </button>
-            );
-          })}
-        </div>
+          ] as const
+        ).map((section) => {
+          const visibleTiles = section.tiles.filter(
+            (tile) => !adminAccess || canPerm(adminAccess, tile.perm)
+          );
+          if (visibleTiles.length === 0) return null;
+          return (
+            <div key={section.group} className="space-y-2">
+              <p className="text-[10px] font-black uppercase tracking-wider text-gray-400">
+                {section.group}
+              </p>
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-2.5">
+                {visibleTiles.map((tile) => {
+                  const isActive = activeTab === tile.key;
+                  return (
+                    <button
+                      key={tile.key}
+                      type="button"
+                      onClick={() => {
+                        setActiveTab(tile.key);
+                        if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                          document
+                            .getElementById('admin-section-panel')
+                            ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }
+                      }}
+                      className={`text-left p-3 rounded-xl border transition-all flex flex-col justify-between shadow-2xs cursor-pointer ${
+                        isActive
+                          ? `${tile.activeBg} shadow-md ring-2 ring-brand-orange/30`
+                          : 'ji-metric-tile bg-white dark:bg-neutral-900 hover:bg-orange-50/40 dark:hover:bg-neutral-800 border-gray-200 dark:border-neutral-800 hover:border-brand-orange text-gray-900 dark:text-neutral-100'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span
+                          className={`text-[10px] font-extrabold uppercase tracking-wide truncate ${
+                            isActive ? 'text-white/85' : 'text-gray-500'
+                          }`}
+                        >
+                          {tile.label}
+                        </span>
+                        <span className={isActive ? 'text-white' : 'text-gray-400'}>
+                          {tile.icon}
+                        </span>
+                      </div>
+                      <p
+                        className={`text-xl font-black mt-1.5 leading-none ${
+                          isActive ? 'text-white' : tile.valueColor
+                        }`}
+                      >
+                        {tile.value}
+                      </p>
+                      <p
+                        className={`text-[10px] font-bold mt-1.5 truncate ${
+                          isActive
+                            ? 'text-white/80'
+                            : tile.subAlert
+                            ? 'text-red-600'
+                            : 'text-gray-400'
+                        }`}
+                      >
+                        {tile.sub}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
       </div>
 
       <div id="admin-section-panel" className="scroll-mt-4" />
@@ -1431,6 +1553,40 @@ export default function AdminDashboardPage() {
                   ))}
               </div>
             </div>
+          )}
+
+          {/* Sensitive Moderation Keywords Editor (Tier 2+) */}
+          {canPerm(adminAccess, 'keywords.manage') && (
+            <form
+              onSubmit={handleSaveModerationKeywords}
+              className="bg-white rounded-2xl border border-gray-200 p-5 shadow-sm space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-black text-gray-900 flex items-center gap-1.5">
+                    <Shield className="w-4 h-4 text-brand-orange" /> Sensitive Keyword Auto-Hold Filter
+                  </h3>
+                  <p className="text-[11px] text-gray-500 mt-0.5">
+                    New adverts containing any comma-separated word below are automatically held privately as <strong>Flagged</strong> until an admin approves them.
+                  </p>
+                </div>
+                <button
+                  type="submit"
+                  disabled={savingKeywords}
+                  className="px-4 py-2 bg-gray-900 hover:bg-brand-orange text-white rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition disabled:opacity-50 cursor-pointer"
+                >
+                  {savingKeywords && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  Save Keywords
+                </button>
+              </div>
+              <textarea
+                rows={2}
+                value={moderationKeywordsText}
+                onChange={(e) => setModerationKeywordsText(e.target.value)}
+                placeholder="gun, pistol, rifle, weapon, ammunition, kill, murder, explosives..."
+                className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-xs outline-none focus:border-brand-orange"
+              />
+            </form>
           )}
 
           <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
@@ -2123,6 +2279,17 @@ export default function AdminDashboardPage() {
                   >
                     Reset All + Unpin
                   </button>
+                  {canPerm(adminAccess, 'categories.delete') && (
+                    <button
+                      type="button"
+                      disabled={restoringDefaultCats}
+                      onClick={() => void handleRestoreDefaultCategories()}
+                      className="px-3 py-1.5 rounded-lg bg-orange-50 hover:bg-orange-100 text-brand-orange border border-orange-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition disabled:opacity-50"
+                    >
+                      {restoringDefaultCats && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      Restore Defaults
+                    </button>
+                  )}
                 </div>
               )}
             </div>

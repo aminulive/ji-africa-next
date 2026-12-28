@@ -17,9 +17,39 @@ import {
   ShieldCheck,
   FileCheck2,
   Clock,
+  KeyRound,
+  Building2,
 } from 'lucide-react';
 
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
+
+const NIGERIAN_BANKS: Array<{ name: string; code: string }> = [
+  { name: 'Access Bank', code: '044' },
+  { name: 'Citibank Nigeria', code: '023' },
+  { name: 'Ecobank Nigeria', code: '050' },
+  { name: 'FCMB', code: '214' },
+  { name: 'Fidelity Bank', code: '070' },
+  { name: 'First Bank of Nigeria', code: '011' },
+  { name: 'Globus Bank', code: '00103' },
+  { name: 'GTBank (Guaranty Trust Bank)', code: '058' },
+  { name: 'Jaiz Bank', code: '301' },
+  { name: 'Keystone Bank', code: '082' },
+  { name: 'Kuda Bank', code: '50211' },
+  { name: 'Lotus Bank', code: '303' },
+  { name: 'Moniepoint MFB', code: '50515' },
+  { name: 'OPay', code: '999992' },
+  { name: 'PalmPay', code: '999991' },
+  { name: 'Polaris Bank', code: '076' },
+  { name: 'Providus Bank', code: '101' },
+  { name: 'Stanbic IBTC Bank', code: '221' },
+  { name: 'Sterling Bank', code: '232' },
+  { name: 'TAJBank', code: '302' },
+  { name: 'UBA (United Bank for Africa)', code: '033' },
+  { name: 'Union Bank of Nigeria', code: '032' },
+  { name: 'Unity Bank', code: '215' },
+  { name: 'Wema Bank', code: '035' },
+  { name: 'Zenith Bank', code: '057' },
+];
 
 function resolveImageUrl(path: string | null | undefined, fallback: string) {
   if (!path) return fallback;
@@ -61,8 +91,17 @@ export default function ProfilePage() {
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [payoutBankName, setPayoutBankName] = useState('');
+  const [payoutBankCode, setPayoutBankCode] = useState('');
   const [payoutAccountNumber, setPayoutAccountNumber] = useState('');
   const [payoutAccountName, setPayoutAccountName] = useState('');
+  const [verifyingBank, setVerifyingBank] = useState(false);
+  const [savingCrop, setSavingCrop] = useState(false);
+
+  // Security: Change Password State
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPasswordInput, setNewPasswordInput] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [changingPassword, setChangingPassword] = useState(false);
   const [socials, setSocials] = useState({
     facebook: '',
     twitter: '',
@@ -107,7 +146,7 @@ export default function ProfilePage() {
     const token = localStorage.getItem('ji_token');
     const storedUser = localStorage.getItem('ji_user');
     if (!token || !storedUser) {
-      router.push('/login');
+      router.push('/login?redirect=%2Fprofile');
       return;
     }
 
@@ -122,6 +161,10 @@ export default function ProfilePage() {
       setShopDescription(u.shop_description || '');
       setJiTrustEnrolled(Boolean(u.ji_trust_enrolled || (u.payout_bank_name && u.payout_account_number)));
       setPayoutBankName(u.payout_bank_name || '');
+      const initialMatchedBank = NIGERIAN_BANKS.find(
+        (b) => b.name.toLowerCase() === String(u.payout_bank_name || '').toLowerCase()
+      );
+      if (initialMatchedBank) setPayoutBankCode(initialMatchedBank.code);
       setPayoutAccountNumber(u.payout_account_number || '');
       setPayoutAccountName(u.payout_account_name || '');
       setSocials({
@@ -148,8 +191,22 @@ export default function ProfilePage() {
             setShopDescription(fresh.shop_description || '');
             setJiTrustEnrolled(Boolean(fresh.ji_trust_enrolled || (fresh.payout_bank_name && fresh.payout_account_number)));
             setPayoutBankName(fresh.payout_bank_name || '');
+            const matchedBank = NIGERIAN_BANKS.find(
+              (b) => b.name.toLowerCase() === String(fresh.payout_bank_name || '').toLowerCase()
+            );
+            if (matchedBank) setPayoutBankCode(matchedBank.code);
             setPayoutAccountNumber(fresh.payout_account_number || '');
             setPayoutAccountName(fresh.payout_account_name || '');
+            setSocials({
+              facebook: fresh.facebook || '',
+              twitter: fresh.twitter || '',
+              instagram: fresh.instagram || '',
+              tiktok: fresh.tiktok || '',
+              youtube: fresh.youtube || '',
+              whatsapp: fresh.whatsapp_link || fresh.whatsapp || '',
+            });
+            setProfilePreview(resolveImageUrl(fresh.profile_image, 'https://placehold.co/150x150?text=U'));
+            setBannerPreview(resolveImageUrl(fresh.shop_image, 'https://placehold.co/800x200?text=Banner'));
             localStorage.setItem('ji_user', JSON.stringify(fresh));
           }
         })
@@ -422,7 +479,7 @@ export default function ProfilePage() {
     );
 
     canvas.toBlob(
-      (blob) => {
+      async (blob) => {
         if (!blob) return;
         const previewUrl = URL.createObjectURL(blob);
         if (cropTarget === 'profile') {
@@ -432,11 +489,136 @@ export default function ProfilePage() {
           setBannerBlob(blob);
           setBannerPreview(previewUrl);
         }
+
+        // Upload cropped photo immediately so "Crop & Save" never gets lost if user leaves the page
+        const token = localStorage.getItem('ji_token');
+        if (token) {
+          setSavingCrop(true);
+          try {
+            const fd = new FormData();
+            if (cropTarget === 'profile') {
+              fd.append('profile_image', blob, 'profile.jpg');
+            } else {
+              fd.append('shop_image', blob, 'banner.jpg');
+            }
+            const res = await fetch(`${API_URL}/users/profile`, {
+              method: 'PUT',
+              headers: { Authorization: `Bearer ${token}` },
+              body: fd,
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.user) {
+              setUser(data.user);
+              if (cropTarget === 'profile') {
+                setProfileBlob(null);
+                setProfilePreview(resolveImageUrl(data.user.profile_image, previewUrl));
+              } else {
+                setBannerBlob(null);
+                setBannerPreview(resolveImageUrl(data.user.shop_image, previewUrl));
+              }
+              localStorage.setItem('ji_user', JSON.stringify(data.user));
+              window.dispatchEvent(new Event('ji_user_updated'));
+              notify(
+                cropTarget === 'profile'
+                  ? 'Profile photo saved!'
+                  : 'Shop banner saved!',
+                'success'
+              );
+            }
+          } catch {
+            notify('Cropped locally — click Save Changes below to upload.', 'error');
+          } finally {
+            setSavingCrop(false);
+          }
+        }
         closeCropModal();
       },
       'image/jpeg',
       0.9
     );
+  };
+
+  const handleVerifyBankAccount = async () => {
+    const cleanNum = payoutAccountNumber.replace(/\D/g, '');
+    if (cleanNum.length !== 10) {
+      notify('Enter a valid 10-digit account number first.', 'error');
+      return;
+    }
+    if (!payoutBankCode) {
+      notify('Select your bank from the dropdown to verify your account name.', 'error');
+      return;
+    }
+    const token = localStorage.getItem('ji_token');
+    if (!token) return;
+    setVerifyingBank(true);
+    try {
+      const res = await fetch(`${API_URL}/users/verify-bank`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          account_number: cleanNum,
+          bank_code: payoutBankCode,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.account_name) {
+        setPayoutAccountName(data.account_name);
+        notify(`Verified: ${data.account_name}`, 'success');
+      } else {
+        notify(data.error || 'Could not verify bank account.', 'error');
+      }
+    } catch {
+      notify('Network error verifying bank account.', 'error');
+    } finally {
+      setVerifyingBank(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPasswordInput.length < 6) {
+      notify('New password must be at least 6 characters.', 'error');
+      return;
+    }
+    if (newPasswordInput !== confirmNewPassword) {
+      notify('New passwords do not match.', 'error');
+      return;
+    }
+    const token = localStorage.getItem('ji_token');
+    if (!token) return;
+    setChangingPassword(true);
+    try {
+      const res = await fetch(`${API_URL}/auth/change-password`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          current_password: currentPassword,
+          new_password: newPasswordInput,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        if (data.token) {
+          localStorage.setItem('ji_token', data.token);
+        }
+        setCurrentPassword('');
+        setNewPasswordInput('');
+        setConfirmNewPassword('');
+        notify(data.message || 'Password updated! Other sessions signed out.', 'success');
+      } else {
+        notify(data.error || 'Could not update password.', 'error');
+      }
+    } catch {
+      notify('Network error updating password.', 'error');
+    } finally {
+      setChangingPassword(false);
+    }
   };
 
   const handleProfileUpdate = async (e: React.FormEvent) => {
@@ -928,26 +1110,59 @@ export default function ProfilePage() {
             <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1.5">
               Bank Name
             </label>
+            <select
+              value={payoutBankCode}
+              onChange={(e) => {
+                const code = e.target.value;
+                setPayoutBankCode(code);
+                const found = NIGERIAN_BANKS.find((b) => b.code === code);
+                if (found) setPayoutBankName(found.name);
+              }}
+              className="w-full px-3.5 py-2.5 border border-gray-200 rounded-lg text-sm bg-white outline-none focus:border-brand-orange mb-1.5"
+            >
+              <option value="">Select Nigerian Bank...</option>
+              {NIGERIAN_BANKS.map((bank) => (
+                <option key={bank.code} value={bank.code}>
+                  {bank.name}
+                </option>
+              ))}
+            </select>
             <input
               type="text"
-              placeholder="e.g. GTBank, Access, Zenith, OPay"
+              placeholder="Or type bank name manually"
               value={payoutBankName}
               onChange={(e) => setPayoutBankName(e.target.value)}
-              className="w-full px-4 py-2.5 border border-gray-200 rounded-lg text-sm outline-none focus:border-brand-orange"
+              className="w-full px-3.5 py-2 border border-gray-200 rounded-lg text-xs outline-none focus:border-brand-orange"
             />
           </div>
           <div>
             <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1.5">
               Account Number (10 Digits)
             </label>
-            <input
-              type="text"
-              maxLength={10}
-              placeholder="0123456789"
-              value={payoutAccountNumber}
-              onChange={(e) => setPayoutAccountNumber(e.target.value.replace(/\D/g, ''))}
-              className="w-full px-4 py-2.5 border border-gray-200 rounded-lg text-sm outline-none focus:border-brand-orange"
-            />
+            <div className="flex gap-1.5">
+              <input
+                type="text"
+                maxLength={10}
+                placeholder="0123456789"
+                value={payoutAccountNumber}
+                onChange={(e) => setPayoutAccountNumber(e.target.value.replace(/\D/g, ''))}
+                className="w-full px-3.5 py-2.5 border border-gray-200 rounded-lg text-sm outline-none focus:border-brand-orange"
+              />
+              <button
+                type="button"
+                disabled={verifyingBank || payoutAccountNumber.length !== 10 || !payoutBankCode}
+                onClick={handleVerifyBankAccount}
+                className="px-3 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-black transition shrink-0 inline-flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+                title="Verify 10-digit NUBAN account via Paystack"
+              >
+                {verifyingBank ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Building2 className="w-3.5 h-3.5" />
+                )}
+                Verify
+              </button>
+            </div>
           </div>
           <div>
             <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1.5">
@@ -955,7 +1170,7 @@ export default function ProfilePage() {
             </label>
             <input
               type="text"
-              placeholder="Exact account holder name"
+              placeholder="Auto-fills on Verify or type manually"
               value={payoutAccountName}
               onChange={(e) => setPayoutAccountName(e.target.value)}
               className="w-full px-4 py-2.5 border border-gray-200 rounded-lg text-sm outline-none focus:border-brand-orange"
@@ -1019,6 +1234,77 @@ export default function ProfilePage() {
           >
             {saving && <Loader2 className="w-4 h-4 animate-spin" />}
             Save Changes
+          </button>
+        </div>
+      </form>
+
+      {/* Security: Change Password */}
+      <form
+        onSubmit={handleChangePassword}
+        className="bg-white rounded-2xl p-6 sm:p-8 border border-gray-200 shadow-sm space-y-4"
+      >
+        <div className="border-b border-gray-100 pb-3">
+          <h3 className="font-bold text-gray-900 flex items-center gap-2 text-base">
+            <KeyRound className="w-5 h-5 text-brand-orange" />
+            Security &amp; Password
+          </h3>
+          <p className="text-xs text-gray-500 mt-0.5">
+            Update your password anytime. Changing your password automatically signs out older sessions on other devices.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1.5">
+              Current Password
+            </label>
+            <input
+              type="password"
+              required
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              placeholder="Current password"
+              className="w-full px-3.5 py-2.5 border border-gray-200 rounded-lg text-sm outline-none focus:border-brand-orange"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1.5">
+              New Password (min 6 chars)
+            </label>
+            <input
+              type="password"
+              required
+              minLength={6}
+              value={newPasswordInput}
+              onChange={(e) => setNewPasswordInput(e.target.value)}
+              placeholder="New password"
+              className="w-full px-3.5 py-2.5 border border-gray-200 rounded-lg text-sm outline-none focus:border-brand-orange"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1.5">
+              Confirm New Password
+            </label>
+            <input
+              type="password"
+              required
+              minLength={6}
+              value={confirmNewPassword}
+              onChange={(e) => setConfirmNewPassword(e.target.value)}
+              placeholder="Repeat new password"
+              className="w-full px-3.5 py-2.5 border border-gray-200 rounded-lg text-sm outline-none focus:border-brand-orange"
+            />
+          </div>
+        </div>
+
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={changingPassword || !currentPassword || newPasswordInput.length < 6}
+            className="px-5 py-2.5 bg-gray-900 hover:bg-gray-800 text-white rounded-xl text-xs font-bold shadow-sm transition inline-flex items-center gap-2 disabled:opacity-50 cursor-pointer"
+          >
+            {changingPassword && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            Update Password
           </button>
         </div>
       </form>
@@ -1247,10 +1533,12 @@ export default function ProfilePage() {
               </button>
               <button
                 type="button"
+                disabled={savingCrop}
                 onClick={confirmCrop}
-                className="px-5 py-2.5 rounded-lg text-sm font-bold bg-brand-orange hover:bg-orange-700 text-white shadow-sm transition"
+                className="px-5 py-2.5 rounded-lg text-sm font-bold bg-brand-orange hover:bg-orange-700 text-white shadow-sm transition inline-flex items-center gap-2 disabled:opacity-60"
               >
-                Crop &amp; Save
+                {savingCrop && <Loader2 className="w-4 h-4 animate-spin" />}
+                {savingCrop ? 'Saving...' : 'Crop & Save'}
               </button>
             </div>
           </div>

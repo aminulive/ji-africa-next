@@ -31,8 +31,14 @@ html.dark .bg-gray-100 {
   background-color: #27272a !important;
 }
 
-html.dark .text-gray-900 {
+html.dark .text-gray-900:not(.bg-amber-400):not(.bg-amber-300):not(.bg-yellow-400):not(.ji-sell-cta) {
   color: #f4f4f5 !important;
+}
+
+html.dark .ji-sell-cta,
+html.dark .bg-amber-400,
+html.dark .bg-amber-300 {
+  color: #111827 !important;
 }
 
 html.dark .text-gray-800 {
@@ -130,29 +136,93 @@ html:not(.dark) .ji-light-drawer-item:hover {
   color: #c2410c !important;
 }
 
-/* Dark Mode Opacity Surface Overrides for Messenger & Quote Cards */
-html.dark .bg-gray-50\/40 {
-  background-color: #09090b !important;
+/* Dark Mode Opacity Surface Overrides for Messenger, Alerts, Badges & Cards */
+html.dark .bg-gray-50\/40,
+html.dark .bg-gray-50\/50,
+html.dark .bg-gray-50\/60,
+html.dark .bg-gray-50\/70,
+html.dark .bg-gray-50\/80 {
+  background-color: #121215 !important;
 }
+html.dark .bg-gray-200 {
+  background-color: #27272a !important;
+}
+html.dark .bg-orange-50\/40,
 html.dark .bg-orange-50\/60,
-html.dark .bg-orange-50\/80 {
-  background-color: rgba(234, 88, 12, 0.14) !important;
+html.dark .bg-orange-50\/70,
+html.dark .bg-orange-50\/80,
+html.dark .bg-orange-100 {
+  background-color: rgba(234, 88, 12, 0.16) !important;
 }
-html.dark .bg-emerald-50 {
+html.dark .text-orange-950,
+html.dark .text-orange-900 {
+  color: #fed7aa !important;
+}
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-50\/70,
+html.dark .bg-emerald-100,
+html.dark .bg-green-50 {
   background-color: rgba(16, 185, 129, 0.14) !important;
 }
-html.dark .border-emerald-200 {
+html.dark .border-emerald-200,
+html.dark .border-emerald-100,
+html.dark .border-green-200 {
   border-color: rgba(16, 185, 129, 0.35) !important;
 }
 html.dark .text-emerald-950,
-html.dark .text-emerald-900 {
+html.dark .text-emerald-900,
+html.dark .text-green-800 {
   color: #a7f3d0 !important;
 }
-html.dark .text-emerald-800 {
+html.dark .text-emerald-800,
+html.dark .text-emerald-700,
+html.dark .text-green-700 {
   color: #6ee7b7 !important;
 }
+html.dark .bg-amber-50,
+html.dark .bg-amber-50\/70,
+html.dark .bg-amber-100 {
+  background-color: rgba(245, 158, 11, 0.15) !important;
+}
+html.dark .border-amber-200,
+html.dark .border-amber-300 {
+  border-color: rgba(245, 158, 11, 0.35) !important;
+}
+html.dark .text-amber-950,
+html.dark .text-amber-900,
+html.dark .text-amber-800 {
+  color: #fde68a !important;
+}
+html.dark .bg-red-50,
+html.dark .bg-red-50\/40,
+html.dark .bg-red-100 {
+  background-color: rgba(239, 68, 68, 0.14) !important;
+}
+html.dark .border-red-200,
+html.dark .border-red-100 {
+  border-color: rgba(239, 68, 68, 0.35) !important;
+}
+html.dark .text-red-800,
+html.dark .text-red-700,
+html.dark .text-red-600 {
+  color: #fca5a5 !important;
+}
+html.dark .bg-blue-50,
+html.dark .bg-blue-50\/70,
+html.dark .bg-blue-100 {
+  background-color: rgba(59, 130, 246, 0.15) !important;
+}
+html.dark .border-blue-200,
+html.dark .border-blue-100 {
+  border-color: rgba(59, 130, 246, 0.35) !important;
+}
+html.dark .text-blue-900,
+html.dark .text-blue-800,
+html.dark .text-blue-700 {
+  color: #93c5fd !important;
+}
 
-/* Dark-mode surface overrides for Dashboard Metric Tiles & Referral Banner */
+/* Dark-mode surface overrides for Dashboard Metric Tiles, Referral & Buyer Request Banners */
 html.dark .ji-metric-tile,
 [data-theme="dark"] .ji-metric-tile {
   background-color: #141414 !important;
@@ -164,7 +234,9 @@ html.dark .ji-metric-tile:hover,
   border-color: #ea580c !important;
 }
 html.dark .ji-refer-banner,
-[data-theme="dark"] .ji-refer-banner {
+html.dark .ji-buyer-cta,
+[data-theme="dark"] .ji-refer-banner,
+[data-theme="dark"] .ji-buyer-cta {
   background: linear-gradient(135deg, #181412 0%, #1c1613 100%) !important;
   border-color: rgba(234, 88, 12, 0.35) !important;
 }

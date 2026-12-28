@@ -91,7 +91,7 @@ export default async function RootLayout({
             </Suspense>
             <AnnouncementBar />
             <Navbar />
-            <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-5 lg:px-6 py-4 min-h-[85vh]">
+            <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-5 lg:px-6 pt-4 pb-20 md:pb-4 min-h-[85vh]">
               {children}
             </main>
             <Footer />

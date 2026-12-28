@@ -239,6 +239,9 @@ function NavbarContent() {
   const handleLogout = () => {
     localStorage.removeItem('ji_user');
     localStorage.removeItem('ji_token');
+    localStorage.removeItem('ji_wishlist');
+    window.dispatchEvent(new Event('ji_wishlist_updated'));
+    window.dispatchEvent(new Event('ji_user_updated'));
     setUser(null);
     window.location.href = '/';
   };
@@ -281,11 +284,12 @@ function NavbarContent() {
       }
 
       const qs = params.toString();
-      const target = qs ? `/?${qs}` : '/';
+      const basePath = pathname?.startsWith('/category/') ? pathname : '/';
+      const target = qs ? `${basePath}?${qs}` : basePath;
       if (useReplace) router.replace(target);
       else router.push(target);
     },
-    [router, searchParams]
+    [pathname, router, searchParams]
   );
 
   useEffect(() => {
@@ -514,7 +518,7 @@ function NavbarContent() {
 
               <Link
                 href="/blog"
-                className="text-gray-500 hover:text-brand-orange transition flex items-center gap-1 text-xs font-bold"
+                className="hidden md:flex text-gray-500 hover:text-brand-orange transition items-center gap-1 text-xs font-bold"
                 title="ji.africa Blog"
               >
                 <BookOpen className="w-[1.05rem] h-[1.05rem] sm:w-[1.15rem] sm:h-[1.15rem]" />
@@ -523,7 +527,7 @@ function NavbarContent() {
 
               <Link
                 href="/wishlist"
-                className="text-gray-500 hover:text-brand-orange transition relative flex items-center"
+                className="hidden md:flex text-gray-500 hover:text-brand-orange transition relative items-center"
                 title="Saved Ads"
               >
                 <Heart className="w-[1.05rem] h-[1.05rem] sm:w-[1.15rem] sm:h-[1.15rem]" />
@@ -536,7 +540,7 @@ function NavbarContent() {
 
               <Link
                 href="/messages"
-                className="text-gray-500 hover:text-brand-orange transition relative flex items-center"
+                className="hidden md:flex text-gray-500 hover:text-brand-orange transition relative items-center"
                 title="Messages & Custom Order Quotes"
               >
                 <MessageSquare className="w-[1.05rem] h-[1.05rem] sm:w-[1.15rem] sm:h-[1.15rem]" />
@@ -553,7 +557,11 @@ function NavbarContent() {
                   type="button"
                   onClick={() => {
                     if (!user) {
-                      router.push('/login');
+                      const currentUrl =
+                        typeof window !== 'undefined'
+                          ? `${window.location.pathname}${window.location.search}`
+                          : '/';
+                      router.push(`/login?redirect=${encodeURIComponent(currentUrl)}`);
                       return;
                     }
                     setNotifOpen((prev) => {
@@ -575,7 +583,7 @@ function NavbarContent() {
                 </button>
 
                 {notifOpen && user && (
-                  <div className="fixed left-3 right-3 top-[64px] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 z-50 bg-white rounded-xl shadow-xl border border-gray-200 overflow-hidden text-gray-900">
+                  <div className="absolute right-0 top-full mt-2 w-[calc(100vw-24px)] max-w-xs sm:w-80 z-50 bg-white rounded-xl shadow-xl border border-gray-200 overflow-hidden text-gray-900">
                     <div className="px-4 py-3 border-b border-gray-100 bg-gray-50 flex items-center justify-between">
                       <span className="font-bold text-xs text-gray-900">Notifications</span>
                       {unreadCount > 0 && (
@@ -652,7 +660,7 @@ function NavbarContent() {
                     </button>
 
                     {menuOpen && (
-                      <div className="fixed left-3 right-3 top-[64px] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-56 z-50">
+                      <div className="absolute right-0 top-full mt-2 w-60 sm:w-56 z-50">
                         <div className="bg-white rounded-xl shadow-xl border border-gray-100 overflow-hidden text-gray-900">
                           <div className="px-4 py-3 border-b border-gray-100 bg-gray-50 relative overflow-hidden">
                             {user.is_verified && (
@@ -733,7 +741,7 @@ function NavbarContent() {
 
               <Link
                 href="/sell"
-                className="bg-amber-400 hover:bg-amber-500 text-gray-900 px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-lg text-[11px] sm:text-xs font-black tracking-wide shadow-sm transition shrink-0"
+                className="hidden md:inline-flex items-center justify-center bg-amber-400 hover:bg-amber-500 text-gray-950 px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-lg text-xs font-black tracking-wide shadow-sm transition shrink-0 ji-sell-cta"
               >
                 SELL
               </Link>
