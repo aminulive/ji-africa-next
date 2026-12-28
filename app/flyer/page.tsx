@@ -69,7 +69,8 @@ import {
 
 const API_URL = "https://ji-africa-backend.onrender.com/api";
 const API_BASE = "https://ji-africa-backend.onrender.com";
-const FLYER_PREFS_KEY = "ji_flyer_studio_prefs_v2";
+const FLYER_PREFS_KEY = "ji_flyer_studio_prefs_v3";
+const LEGACY_FLYER_PREFS_KEY = "ji_flyer_studio_prefs_v2";
 const BRAND_KIT_KEY = "ji_flyer_brand_kit_v1";
 
 type EditorTab = "photo" | "details" | "style" | "brand";
@@ -414,12 +415,31 @@ function FlyerStudioInner() {
   const [logoPlacement, setLogoPlacement] = useState<LogoPlacement>("footer-right");
   const [logoSize, setLogoSize] = useState<LogoSize>("md");
   const [sellerLogoScale, setSellerLogoScale] = useState<number>(1);
-  const [platformLogoScale, setPlatformLogoScale] = useState<number>(1.12);
+  const [platformLogoScale, setPlatformLogoScale] = useState<number>(1.0);
   const [logoBackdrop, setLogoBackdrop] = useState<LogoBackdrop>("auto");
   const [exportFormat, setExportFormat] = useState<ExportFormat>("png");
   const [savedBrandKit, setSavedBrandKit] = useState<SavedBrandKit | null>(null);
   const [brandKitNotice, setBrandKitNotice] = useState("");
   const [prefsLoaded, setPrefsLoaded] = useState(false);
+
+  // Mobile-First Preview Dock State (compact sticky preview while editing on phones!)
+  const [mobilePreviewExpanded, setMobilePreviewExpanded] = useState(false);
+  const [mobilePreviewPinned, setMobilePreviewPinned] = useState(true);
+  const [mobileStickyTop, setMobileStickyTop] = useState(96);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const measureHeader = () => {
+      const hdr = document.querySelector("header");
+      if (hdr) {
+        const h = Math.round(hdr.getBoundingClientRect().height);
+        if (h >= 48 && h <= 160) setMobileStickyTop(h + 4);
+      }
+    };
+    measureHeader();
+    window.addEventListener("resize", measureHeader);
+    return () => window.removeEventListener("resize", measureHeader);
+  }, []);
 
   // Export & Share State
   const [publishingAndDownloading, setPublishingAndDownloading] = useState(false);
@@ -511,9 +531,10 @@ function FlyerStudioInner() {
     let cancelled = false;
 
     const hydrate = async () => {
-      // 1. Restore saved preferences
+      // 1. Restore saved preferences (v3 cleanly adopts balanced default footer logo size while keeping v2 user style choices)
       try {
-        const rawPrefs = localStorage.getItem(FLYER_PREFS_KEY);
+        const rawV3 = localStorage.getItem(FLYER_PREFS_KEY);
+        const rawPrefs = rawV3 || localStorage.getItem(LEGACY_FLYER_PREFS_KEY);
         if (rawPrefs) {
           const parsed = JSON.parse(rawPrefs) as SavedFlyerPrefs;
           if (!cancelled) {
@@ -535,8 +556,8 @@ function FlyerStudioInner() {
             if (typeof parsed.priceScale === "number") setPriceScale(parsed.priceScale);
             if (typeof parsed.detailsScale === "number") setDetailsScale(parsed.detailsScale);
             if (typeof parsed.sellerLogoScale === "number") setSellerLogoScale(parsed.sellerLogoScale);
-            if (typeof parsed.platformLogoScale === "number") {
-              setPlatformLogoScale(Math.max(0.85, Math.min(1.45, parsed.platformLogoScale)));
+            if (rawV3 && typeof parsed.platformLogoScale === "number") {
+              setPlatformLogoScale(Math.max(0.65, Math.min(1.45, parsed.platformLogoScale)));
             }
           }
         }
@@ -817,7 +838,7 @@ function FlyerStudioInner() {
     setShowSellerShopName(kit.showSellerShopName);
     setLogoPlacement(kit.logoPlacement);
     setSellerLogoScale(kit.sellerLogoScale);
-    setPlatformLogoScale(Math.max(0.85, Math.min(1.45, kit.platformLogoScale || 1.12)));
+    setPlatformLogoScale(Math.max(0.65, Math.min(1.45, kit.platformLogoScale || 1.0)));
     setLogoBackdrop(kit.logoBackdrop);
     setTitleScale(kit.titleScale || 1);
     setPriceScale(kit.priceScale || 1);
@@ -1140,8 +1161,11 @@ function FlyerStudioInner() {
     };
   }, [renderConfig]);
 
-  // Direct pointer drag-to-pan on preview canvas (moves active photo slot!)
+  // Direct pointer drag-to-pan on preview canvas (moves active photo slot; tapping compact mobile preview expands it instead!)
   const handlePreviewPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!mobilePreviewExpanded && typeof window !== "undefined" && window.innerWidth < 1024) {
+      return;
+    }
     const activeSrc = activePhotoSlot === 0 ? imageDataUrl : extraImages[activePhotoSlot - 1];
     if (!activeSrc) return;
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -1414,10 +1438,10 @@ function FlyerStudioInner() {
   const aspectMeta = FLYER_ASPECT_DIMENSIONS[aspect];
 
   return (
-    <div className="max-w-6xl mx-auto space-y-4 pb-14">
-      {/* Slim Compact Studio Header (keeps Editor + Live Preview immediately visible above the fold) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-        <div className="flex items-center gap-3 min-w-0">
+    <div className="max-w-6xl mx-auto space-y-3 sm:space-y-4 pb-24 md:pb-14">
+      {/* Slim Compact Studio Header (single row on phones) */}
+      <div className="flex items-center justify-between gap-2 pt-0.5 sm:pt-1">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <Link
             href="/"
             className="inline-flex items-center gap-1 text-xs font-bold text-gray-500 hover:text-brand-orange transition shrink-0"
@@ -1426,19 +1450,20 @@ function FlyerStudioInner() {
           </Link>
           <span className="text-gray-300 dark:text-neutral-700">|</span>
           <div className="min-w-0">
-            <h1 className="text-base sm:text-xl font-black text-gray-900 dark:text-neutral-100 flex items-center gap-1.5 truncate">
+            <h1 className="text-sm sm:text-xl font-black text-gray-900 dark:text-neutral-100 flex items-center gap-1.5 truncate">
               <Sparkles className="w-4 h-4 text-brand-orange shrink-0" />
-              Free WhatsApp &amp; Social Flyer Studio
+              <span className="sm:hidden">Flyer Studio</span>
+              <span className="hidden sm:inline">Free WhatsApp &amp; Social Flyer Studio</span>
             </h1>
           </div>
         </div>
-        <span className="inline-flex items-center gap-1.5 bg-orange-50 dark:bg-brand-orange/15 text-brand-orange border border-orange-200 dark:border-brand-orange/30 px-3 py-1 rounded-full text-[11px] font-black">
+        <span className="hidden sm:inline-flex items-center gap-1.5 bg-orange-50 dark:bg-brand-orange/15 text-brand-orange border border-orange-200 dark:border-brand-orange/30 px-3 py-1 rounded-full text-[11px] font-black shrink-0">
           100% Free • HD Flyer Studio
         </span>
       </div>
 
-      {/* Main 2-Column Studio */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      {/* Main 2-Column Studio (Mobile: compact sticky preview dock above thumb-friendly editor) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-5 items-start">
         {/* LEFT 7 COLS: Unified Editing Card (Integrated Studio Editor / My Existing Ads Switcher) */}
         <div className="lg:col-span-7 bg-white dark:bg-neutral-900 rounded-2xl border border-gray-200 dark:border-neutral-800 shadow-sm overflow-hidden">
           {/* Primary Top Switcher INSIDE Editing Block — Impossible to miss! */}
@@ -1617,35 +1642,36 @@ function FlyerStudioInner() {
             </div>
           )}
 
-          {/* MODE B: STUDIO EDITOR (4 Clean Tabs) */}
+          {/* MODE B: STUDIO EDITOR (4 Clean Thumb-Friendly Tabs) */}
           {mode === "editor" && (
             <>
-              <div className="grid grid-cols-4 border-b border-gray-200 dark:border-neutral-800 bg-gray-50/80 dark:bg-neutral-950 p-1.5 gap-1">
+              <div className="grid grid-cols-4 border-b border-gray-200 dark:border-neutral-800 bg-gray-50/80 dark:bg-neutral-950 p-1 sm:p-1.5 gap-1">
                 {(
                   [
-                    { id: "photo", label: "Photo & Crop", icon: <Crop className="w-3.5 h-3.5" /> },
-                    { id: "details", label: "Details", icon: <Tag className="w-3.5 h-3.5" /> },
-                    { id: "style", label: "Style & Colors", icon: <Palette className="w-3.5 h-3.5" /> },
-                    { id: "brand", label: "Logo & Brand", icon: <Store className="w-3.5 h-3.5" /> },
+                    { id: "photo", label: "Photo & Crop", shortLabel: "Photo", icon: <Crop className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> },
+                    { id: "details", label: "Details", shortLabel: "Details", icon: <Tag className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> },
+                    { id: "style", label: "Style & Colors", shortLabel: "Style", icon: <Palette className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> },
+                    { id: "brand", label: "Logo & Brand", shortLabel: "Brand", icon: <Store className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> },
                   ] as const
                 ).map((t) => (
                   <button
                     key={t.id}
                     type="button"
                     onClick={() => setActiveTab(t.id)}
-                    className={`py-2.5 px-2 rounded-xl text-[11px] sm:text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                    className={`py-2 sm:py-2.5 px-1 sm:px-2 rounded-xl text-[10.5px] sm:text-xs font-black flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 transition cursor-pointer ${
                       activeTab === t.id
                         ? "bg-white dark:bg-neutral-800 text-brand-orange shadow-xs border border-orange-200/80 dark:border-brand-orange/30"
                         : "text-gray-600 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white"
                     }`}
                   >
                     {t.icon}
-                    <span className="truncate">{t.label}</span>
+                    <span className="sm:hidden leading-tight">{t.shortLabel}</span>
+                    <span className="hidden sm:inline truncate">{t.label}</span>
                   </button>
                 ))}
               </div>
 
-              <div className="p-5 sm:p-6 space-y-5">
+              <div className="p-3.5 sm:p-6 space-y-4 sm:space-y-5">
                 {/* TAB 1: PHOTO, COLLAGE & CROP */}
                 {activeTab === "photo" && (
                   <div className="space-y-5">
@@ -1990,7 +2016,7 @@ function FlyerStudioInner() {
                           </button>
                         )}
                       </div>
-                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                      <div className="flex overflow-x-auto pb-1 sm:pb-0 sm:grid sm:grid-cols-6 gap-1.5 -mx-0.5 px-0.5">
                         {FLYER_PHOTO_FILTERS.map((flt) => {
                           const active = photoFilter === flt.id;
                           return (
@@ -1998,7 +2024,7 @@ function FlyerStudioInner() {
                               key={flt.id}
                               type="button"
                               onClick={() => setPhotoFilter(flt.id)}
-                              className={`p-1.5 rounded-xl border text-center transition cursor-pointer ${
+                              className={`shrink-0 w-[72px] sm:w-auto p-1.5 rounded-xl border text-center transition cursor-pointer ${
                                 active
                                   ? "border-brand-orange bg-orange-50/70 dark:bg-brand-orange/15 ring-1 ring-brand-orange/25"
                                   : "border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 hover:border-brand-orange/60"
@@ -2146,7 +2172,7 @@ function FlyerStudioInner() {
                           value={title}
                           onChange={(e) => setTitle(e.target.value)}
                           placeholder="e.g. Velvet Hair Ribbon Scrunchie Set"
-                          className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm outline-none focus:border-brand-orange"
+                          className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-base sm:text-sm outline-none focus:border-brand-orange"
                         />
                       </div>
 
@@ -2160,7 +2186,7 @@ function FlyerStudioInner() {
                           value={tagline}
                           onChange={(e) => setTagline(e.target.value)}
                           placeholder="e.g. Available in 4 luxury colors • Ready to ship"
-                          className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm outline-none focus:border-brand-orange"
+                          className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-base sm:text-sm outline-none focus:border-brand-orange"
                         />
                       </div>
 
@@ -2177,7 +2203,7 @@ function FlyerStudioInner() {
                           value={highlights}
                           onChange={(e) => setHighlights(e.target.value)}
                           placeholder="e.g. 256GB, UK Used, Free Delivery, 6-Month Warranty"
-                          className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm outline-none focus:border-brand-orange"
+                          className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-base sm:text-sm outline-none focus:border-brand-orange"
                         />
                       </div>
 
@@ -2229,7 +2255,7 @@ function FlyerStudioInner() {
                           value={price}
                           onChange={(e) => setPrice(e.target.value.replace(/[^0-9]/g, ""))}
                           placeholder="e.g. 15000"
-                          className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm font-bold outline-none focus:border-brand-orange"
+                          className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-base sm:text-sm font-bold outline-none focus:border-brand-orange"
                         />
                       </div>
 
@@ -2248,7 +2274,7 @@ function FlyerStudioInner() {
                           value={oldPrice}
                           onChange={(e) => setOldPrice(e.target.value.replace(/[^0-9]/g, ""))}
                           placeholder="e.g. 20000"
-                          className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm outline-none focus:border-brand-orange"
+                          className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-base sm:text-sm outline-none focus:border-brand-orange"
                         />
                       </div>
 
@@ -2259,11 +2285,11 @@ function FlyerStudioInner() {
                         <div className="relative">
                           <Phone className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
                           <input
-                            type="text"
+                            type="tel"
                             value={phoneOnFlyer}
                             onChange={(e) => setPhoneOnFlyer(e.target.value)}
                             placeholder="e.g. 0801 234 5678"
-                            className="w-full pl-9 pr-3 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm outline-none focus:border-brand-orange"
+                            className="w-full pl-9 pr-3 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-base sm:text-sm outline-none focus:border-brand-orange"
                           />
                         </div>
                       </div>
@@ -2277,7 +2303,7 @@ function FlyerStudioInner() {
                           value={location}
                           onChange={(e) => setLocation(e.target.value)}
                           placeholder="e.g. Kaduna, Lagos, Abuja"
-                          className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm outline-none focus:border-brand-orange"
+                          className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-base sm:text-sm outline-none focus:border-brand-orange"
                         />
                       </div>
 
@@ -2308,7 +2334,7 @@ function FlyerStudioInner() {
                           value={promoTag}
                           onChange={(e) => setPromoTag(e.target.value)}
                           placeholder="e.g. New Arrival, Flash Sale"
-                          className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm outline-none focus:border-brand-orange"
+                          className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-base sm:text-sm outline-none focus:border-brand-orange"
                         />
                       </div>
 
@@ -2316,7 +2342,7 @@ function FlyerStudioInner() {
                         <label className="flex items-center justify-between text-[11px] font-bold text-gray-500 uppercase mb-1">
                           <span>Instagram / TikTok Handle (Optional)</span>
                           <span className="text-[10px] font-semibold normal-case text-gray-400">
-                            Printed in flyer footer
+                            Dedicated line in flyer footer
                           </span>
                         </label>
                         <input
@@ -2325,7 +2351,7 @@ function FlyerStudioInner() {
                           value={socialHandle}
                           onChange={(e) => setSocialHandle(e.target.value)}
                           placeholder="e.g. @salmahijabs"
-                          className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm outline-none focus:border-brand-orange"
+                          className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-base sm:text-sm outline-none focus:border-brand-orange"
                         />
                       </div>
                     </div>
@@ -3076,15 +3102,40 @@ function FlyerStudioInner() {
                         </div>
                       </div>
                       <div>
-                        <div className="flex items-center justify-between text-[11px] font-bold text-gray-700 dark:text-neutral-200 mb-1">
+                        <div className="flex items-center justify-between text-[11px] font-bold text-gray-700 dark:text-neutral-200 mb-1.5">
                           <span>Footer Logo Size</span>
                           <span className="text-brand-orange font-black">
                             {Math.round(platformLogoScale * 100)}%
                           </span>
                         </div>
+                        <div className="grid grid-cols-3 gap-1.5 mb-2">
+                          {(
+                            [
+                              { label: "Compact", scale: 0.75 },
+                              { label: "Balanced", scale: 1.0 },
+                              { label: "Larger", scale: 1.25 },
+                            ] as const
+                          ).map((preset) => {
+                            const active = Math.abs(platformLogoScale - preset.scale) < 0.04;
+                            return (
+                              <button
+                                key={preset.label}
+                                type="button"
+                                onClick={() => setPlatformLogoScale(preset.scale)}
+                                className={`py-1 rounded-lg text-[10.5px] font-bold border transition cursor-pointer ${
+                                  active
+                                    ? "bg-gray-900 text-white border-gray-900"
+                                    : "bg-white dark:bg-neutral-900 text-gray-600 border-gray-200 dark:border-neutral-700"
+                                }`}
+                              >
+                                {preset.label}
+                              </button>
+                            );
+                          })}
+                        </div>
                         <input
                           type="range"
-                          min={0.85}
+                          min={0.65}
                           max={1.45}
                           step={0.05}
                           value={platformLogoScale}
@@ -3212,51 +3263,193 @@ function FlyerStudioInner() {
           )}
         </div>
 
-        {/* RIGHT 5 COLS: Interactive Sticky Live Preview + 1-Tap Quick Controls (shown first on mobile!) */}
-        <div className="order-first lg:order-none lg:col-span-5 lg:sticky lg:top-20 bg-white dark:bg-neutral-900 rounded-2xl border border-gray-200 dark:border-neutral-800 p-4 sm:p-5 shadow-sm flex flex-col items-center space-y-3">
-          <div className="w-full flex items-center justify-between gap-2">
+        {/* RIGHT 5 COLS: Interactive Sticky Live Preview (Mobile: compact pinned dock while editing, 1-tap Expand!) */}
+        <div
+          style={
+            !mobilePreviewExpanded && mobilePreviewPinned
+              ? { top: `${mobileStickyTop}px` }
+              : undefined
+          }
+          className={`order-first lg:order-none lg:col-span-5 ${
+            !mobilePreviewExpanded && mobilePreviewPinned ? "sticky z-30" : "relative"
+          } lg:sticky lg:top-20 bg-white/95 dark:bg-neutral-900/95 backdrop-blur-md lg:bg-white lg:dark:bg-neutral-900 rounded-2xl border border-gray-200 dark:border-neutral-800 ${
+            mobilePreviewExpanded ? "p-3.5 sm:p-5 space-y-3" : "p-2.5 sm:p-4 lg:p-5 space-y-2 lg:space-y-3"
+          } shadow-md lg:shadow-sm flex flex-col items-center`}
+        >
+          {/* Desktop Header Row (always visible on lg+, and visible on mobile when expanded) */}
+          <div
+            className={`w-full items-center justify-between gap-2 ${
+              mobilePreviewExpanded ? "flex" : "hidden lg:flex"
+            }`}
+          >
             <h2 className="text-xs font-black text-gray-800 dark:text-neutral-100 flex items-center gap-1.5">
               <ImageIcon className="w-4 h-4 text-brand-orange" />
               Live Preview ({aspectMeta.width}×{aspectMeta.height})
             </h2>
-            <button
-              type="button"
-              onClick={() => {
-                navigator.clipboard?.writeText(whatsappCaption);
-                setCopiedCaption(true);
-                setTimeout(() => setCopiedCaption(false), 2200);
-              }}
-              className="text-[11px] font-bold text-brand-orange hover:underline inline-flex items-center gap-1 cursor-pointer"
-            >
-              {copiedCaption ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-              {copiedCaption ? "Copied!" : "Copy Caption"}
-            </button>
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(whatsappCaption);
+                  setCopiedCaption(true);
+                  setTimeout(() => setCopiedCaption(false), 2200);
+                }}
+                className="text-[11px] font-bold text-brand-orange hover:underline inline-flex items-center gap-1 cursor-pointer"
+              >
+                {copiedCaption ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                {copiedCaption ? "Copied!" : "Copy Caption"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobilePreviewExpanded(false)}
+                className="lg:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-neutral-800 text-[11px] font-extrabold text-gray-700 dark:text-neutral-200 cursor-pointer"
+              >
+                <Minimize2 className="w-3 h-3" /> Compact
+              </button>
+            </div>
           </div>
 
-          {/* Interactive Draggable High-DPI Canvas */}
+          {/* Stage Wrapper: Compact Side-by-Side Dock on Mobile (<lg collapsed) | Centered Full Canvas on Mobile Expanded & Desktop */}
           <div
-            className={`relative w-full ${
-              aspect === "story" ? "max-w-[265px]" : "max-w-[325px]"
-            } ${aspectMeta.ratioClass} rounded-2xl overflow-hidden shadow-xl border border-gray-200 dark:border-neutral-700 bg-gray-950 select-none`}
+            className={`w-full flex ${
+              mobilePreviewExpanded
+                ? "flex-col items-center gap-2.5"
+                : "flex-row lg:flex-col items-center gap-3"
+            }`}
           >
-            <canvas
-              ref={canvasRef}
-              onPointerDown={handlePreviewPointerDown}
-              onPointerMove={handlePreviewPointerMove}
-              onPointerUp={handlePreviewPointerUp}
-              onPointerCancel={handlePreviewPointerUp}
-              className={`w-full h-full block ${
-                imageDataUrl
-                  ? isDraggingPhoto
-                    ? "cursor-grabbing touch-none"
-                    : "cursor-grab touch-none"
-                  : ""
+            {/* Interactive Draggable High-DPI Canvas */}
+            <div
+              onClick={() => {
+                if (!mobilePreviewExpanded && typeof window !== "undefined" && window.innerWidth < 1024) {
+                  setMobilePreviewExpanded(true);
+                }
+              }}
+              className={`relative shrink-0 ${aspectMeta.ratioClass} rounded-xl lg:rounded-2xl overflow-hidden shadow-lg lg:shadow-xl border border-gray-200 dark:border-neutral-700 bg-gray-950 select-none transition-all ${
+                mobilePreviewExpanded
+                  ? `w-full ${aspect === "story" ? "max-w-[265px]" : "max-w-[325px]"}`
+                  : `${
+                      aspect === "story"
+                        ? "h-[138px] sm:h-[164px] w-auto lg:h-auto lg:w-full lg:max-w-[265px]"
+                        : "h-[126px] sm:h-[150px] w-auto lg:h-auto lg:w-full lg:max-w-[325px]"
+                    }`
               }`}
-            />
+            >
+              <canvas
+                ref={canvasRef}
+                onPointerDown={handlePreviewPointerDown}
+                onPointerMove={handlePreviewPointerMove}
+                onPointerUp={handlePreviewPointerUp}
+                onPointerCancel={handlePreviewPointerUp}
+                className={`w-full h-full block ${
+                  imageDataUrl
+                    ? isDraggingPhoto
+                      ? "cursor-grabbing touch-none"
+                      : "cursor-grab touch-none"
+                    : ""
+                }`}
+              />
+              {!mobilePreviewExpanded && (
+                <span className="lg:hidden absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-black/70 text-white text-[9px] font-black inline-flex items-center gap-0.5 pointer-events-none">
+                  <Maximize2 className="w-2.5 h-2.5" /> Zoom
+                </span>
+              )}
+            </div>
+
+            {/* Mobile Compact Quick Action Panel (visible ONLY on <lg when collapsed — instant 1-tap export while editing!) */}
+            {!mobilePreviewExpanded && (
+              <div className="lg:hidden flex-1 min-w-0 flex flex-col justify-between gap-2">
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="text-[11px] font-black text-gray-800 dark:text-neutral-100 truncate">
+                    Live Preview
+                  </span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setMobilePreviewPinned((p) => !p)}
+                      className={`px-2 py-1 rounded-lg text-[10px] font-extrabold border transition cursor-pointer ${
+                        mobilePreviewPinned
+                          ? "bg-orange-50 text-brand-orange border-orange-200 dark:bg-brand-orange/15 dark:border-brand-orange/30"
+                          : "bg-gray-100 text-gray-600 border-gray-200 dark:bg-neutral-800 dark:text-neutral-300 dark:border-neutral-700"
+                      }`}
+                    >
+                      {mobilePreviewPinned ? "Pinned" : "Pin"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMobilePreviewExpanded(true)}
+                      className="px-2 py-1 rounded-lg bg-gray-900 text-white text-[10px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Maximize2 className="w-2.5 h-2.5" /> Expand
+                    </button>
+                  </div>
+                </div>
+
+                {/* 1-Tap Mobile Download + WhatsApp Share */}
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={triggerDownload}
+                    className="py-2 px-2 bg-brand-orange active:scale-[0.98] text-white rounded-xl text-[11px] font-black flex items-center justify-center gap-1 shadow-xs cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5 shrink-0" />
+                    <span>{exportFormat === "jpg" ? "JPG" : "Save"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={sharingNative}
+                    onClick={() => void handleShareFlyer()}
+                    className="py-2 px-2 bg-[#25D366] active:scale-[0.98] text-white rounded-xl text-[11px] font-black flex items-center justify-center gap-1 shadow-xs disabled:opacity-60 cursor-pointer"
+                  >
+                    {sharingNative ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                    ) : (
+                      <Share2 className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    <span>Share</span>
+                  </button>
+                </div>
+
+                {/* Mobile Quick Format + Copy Caption Row */}
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="flex items-center gap-1">
+                    {(["story", "post", "square"] as FlyerAspect[]).map((asp) => (
+                      <button
+                        key={asp}
+                        type="button"
+                        onClick={() => setAspect(asp)}
+                        className={`px-2 py-1 rounded-md text-[10px] font-black border transition cursor-pointer ${
+                          aspect === asp
+                            ? "bg-gray-900 text-white border-gray-900 dark:bg-white dark:text-gray-900"
+                            : "bg-gray-50 dark:bg-neutral-800 text-gray-600 dark:text-neutral-300 border-gray-200 dark:border-neutral-700"
+                        }`}
+                      >
+                        {asp === "story" ? "9:16" : asp === "post" ? "4:5" : "1:1"}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(whatsappCaption);
+                      setCopiedCaption(true);
+                      setTimeout(() => setCopiedCaption(false), 2200);
+                    }}
+                    className="text-[10.5px] font-extrabold text-brand-orange inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                  >
+                    {copiedCaption ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                    {copiedCaption ? "Copied" : "Caption"}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
-          {/* Quick Zoom & Pan Bar */}
-          <div className="w-full flex items-center justify-between gap-2 text-[11px] text-gray-500 px-1">
+          {/* Quick Zoom & Pan Bar (desktop + mobile expanded) */}
+          <div
+            className={`w-full items-center justify-between gap-2 text-[11px] text-gray-500 px-1 ${
+              mobilePreviewExpanded ? "flex" : "hidden lg:flex"
+            }`}
+          >
             <span className="inline-flex items-center gap-1 font-semibold">
               <Move className="w-3.5 h-3.5 text-brand-orange" />
               Drag to move {activeSlotCount > 1 ? `Photo ${activePhotoSlot + 1}` : "photo"}
@@ -3299,15 +3492,23 @@ function FlyerStudioInner() {
             </div>
           </div>
 
-          {/* 1-Tap Quick Style & Format Strip Directly Under Preview */}
-          <div className="w-full pt-2.5 border-t border-gray-100 dark:border-neutral-800 space-y-2">
-            <div className="flex flex-wrap justify-center gap-1">
+          {/* 1-Tap Quick Style & Format Strip (Mobile compact: horizontal swipeable single row! Desktop/Expanded: full wrap) */}
+          <div
+            className={`w-full pt-1.5 lg:pt-2.5 border-t border-gray-100 dark:border-neutral-800 space-y-2`}
+          >
+            <div
+              className={`gap-1 ${
+                mobilePreviewExpanded
+                  ? "flex flex-wrap justify-center"
+                  : "flex overflow-x-auto pb-0.5 lg:pb-0 lg:flex-wrap lg:justify-center"
+              }`}
+            >
               {TEMPLATE_OPTIONS.map((tpl) => (
                 <button
                   key={tpl.id}
                   type="button"
                   onClick={() => setTemplate(tpl.id)}
-                  className={`px-2.5 py-1 rounded-lg text-[10.5px] font-extrabold border transition cursor-pointer ${
+                  className={`shrink-0 px-2.5 py-1 rounded-lg text-[10.5px] font-extrabold border transition cursor-pointer ${
                     template === tpl.id
                       ? "bg-brand-orange text-white border-brand-orange"
                       : "bg-gray-50 dark:bg-neutral-800 text-gray-700 dark:text-neutral-300 border-gray-200 dark:border-neutral-700 hover:border-brand-orange"
@@ -3317,7 +3518,11 @@ function FlyerStudioInner() {
                 </button>
               ))}
             </div>
-            <div className="flex items-center justify-center gap-1.5">
+            <div
+              className={`items-center justify-center gap-1.5 ${
+                mobilePreviewExpanded ? "flex" : "hidden lg:flex"
+              }`}
+            >
               {(["story", "post", "square"] as FlyerAspect[]).map((asp) => (
                 <button
                   key={asp}
@@ -3335,8 +3540,12 @@ function FlyerStudioInner() {
             </div>
           </div>
 
-          {/* Quick WhatsApp Text Link fallback note */}
-          <div className="w-full pt-1 flex items-center justify-center">
+          {/* Quick WhatsApp Text Link fallback note (desktop + mobile expanded) */}
+          <div
+            className={`w-full pt-1 items-center justify-center ${
+              mobilePreviewExpanded ? "flex" : "hidden lg:flex"
+            }`}
+          >
             <a
               href={`https://wa.me/?text=${encodeURIComponent(whatsappCaption)}`}
               target="_blank"

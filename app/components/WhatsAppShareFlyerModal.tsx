@@ -159,7 +159,7 @@ export default function WhatsAppShareFlyerModal({
         showPhone: Boolean(sellerPhone),
         showJiTrust: Boolean(ad.ji_trust_enabled),
         showPlatformLogo: true,
-        platformLogoScale: 1.12,
+        platformLogoScale: 1.0,
         platformSiteName: branding.siteName || "Ji.Africa",
         platformLogoLightUrl: withAssetVersion(branding.logoLightUrl, branding.version),
         platformLogoDarkUrl: withAssetVersion(branding.logoDarkUrl, branding.version),

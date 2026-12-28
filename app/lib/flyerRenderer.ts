@@ -621,6 +621,14 @@ function wrapLines(
 ): string[] {
   const clean = String(text || "").trim().replace(/\s+/g, " ");
   if (!clean) return [];
+  if (maxLines <= 1) {
+    if (ctx.measureText(clean).width <= maxWidth) return [clean];
+    let trimmed = clean;
+    while (trimmed.length > 2 && ctx.measureText(`${trimmed}…`).width > maxWidth) {
+      trimmed = trimmed.slice(0, -1);
+    }
+    return [`${trimmed.trimEnd()}…`];
+  }
   const words = clean.split(" ");
   const lines: string[] = [];
   let current = "";
@@ -658,6 +666,32 @@ function wrapLines(
   }
   if (current && lines.length < maxLines) lines.push(current);
   return lines;
+}
+
+/** Auto-shrinks font size gently so long handles, locations, or phone numbers stay 100% readable without clipping */
+function fitSingleLineText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  fontWeight: number,
+  fontFamily: string,
+  startPx: number,
+  minPx: number,
+  maxWidth: number
+): { text: string; fontSize: number } {
+  const clean = String(text || "").trim().replace(/\s+/g, " ");
+  if (!clean) return { text: "", fontSize: startPx };
+
+  let px = startPx;
+  ctx.font = `${fontWeight} ${px}px ${fontFamily}`;
+  while (px > minPx && ctx.measureText(clean).width > maxWidth) {
+    px -= 1;
+    ctx.font = `${fontWeight} ${px}px ${fontFamily}`;
+  }
+  if (ctx.measureText(clean).width <= maxWidth) {
+    return { text: clean, fontSize: px };
+  }
+  const truncated = wrapLines(ctx, clean, maxWidth, 1)[0] || clean;
+  return { text: truncated, fontSize: px };
 }
 
 function drawPhoneVector(
@@ -1189,8 +1223,8 @@ function drawBrandLogo(
     const srcW = trimmed ? trimmed.width : img.naturalWidth;
     const srcH = trimmed ? trimmed.height : img.naturalHeight;
 
-    const padX = contrastBackdrop ? 18 : 0;
-    const padY = contrastBackdrop ? 10 : 0;
+    const padX = contrastBackdrop ? 12 : 0;
+    const padY = contrastBackdrop ? 6 : 0;
     const availW = Math.max(20, maxW - padX * 2);
     const availH = Math.max(16, maxH - padY * 2);
     const scale = Math.min(availW / srcW, availH / srcH);
@@ -1561,8 +1595,8 @@ export async function renderFlyerToCanvas(
   const detailsScale = Math.max(0.75, Math.min(1.35, Number(config.detailsScale ?? 1) || 1));
   const sellerLogoScale = Math.max(0.55, Math.min(1.85, Number(config.sellerLogoScale ?? 1) || 1));
   const platformLogoScale = Math.max(
-    0.85,
-    Math.min(1.45, Number(config.platformLogoScale ?? 1.12) || 1.12)
+    0.65,
+    Math.min(1.45, Number(config.platformLogoScale ?? 1) || 1)
   );
 
   // Platform logo is ALWAYS shown prominently in the bottom-right footer (cannot be removed)
@@ -1672,8 +1706,10 @@ export async function renderFlyerToCanvas(
   const priceSize = Math.round(64 * scaleFactor * priceScale);
   const phoneFontPx = Math.round(34 * scaleFactor * detailsScale);
   const metaFontPx = Math.round(25 * scaleFactor * detailsScale);
-  const platformLogoMaxH = Math.round(68 * scaleFactor * platformLogoScale);
-  const platformLogoMaxW = Math.round(340 * scaleFactor * Math.min(1.25, platformLogoScale));
+  const socialFontPx = Math.round(23 * scaleFactor * detailsScale);
+  // Keep bottom-right Ji.Africa logo tastefully proportional to the phone number font size by default
+  const platformLogoMaxH = Math.round(36 * scaleFactor * platformLogoScale);
+  const platformLogoMaxW = Math.round(205 * scaleFactor * Math.min(1.25, platformLogoScale));
 
   ctx.save();
   ctx.font = buildDisplayFont(config.fontStyle, titleSize);
@@ -1688,16 +1724,23 @@ export async function renderFlyerToCanvas(
   const metaParts: string[] = [];
   if (config.showLocation && config.location.trim()) metaParts.push(config.location.trim());
   if (config.showCondition && config.condition.trim()) metaParts.push(config.condition.trim());
-  if (cleanSocial) metaParts.push(cleanSocial);
   const hasMeta = metaParts.length > 0;
+  const hasSocial = Boolean(cleanSocial);
   const hasFooterRow =
     hasPhone ||
     hasMeta ||
+    hasSocial ||
     alwaysShowPlatformLogo ||
     (hasSellerBrand && logoPlacement === "footer-right");
 
+  const leftFooterEstimatedH =
+    (hasPhone ? Math.round(phoneFontPx * 1.28) : 0) +
+    (hasMeta ? Math.round(metaFontPx * 1.28) : 0) +
+    (hasSocial ? Math.round(socialFontPx * 1.32) : 0);
+
   const footerContentH = Math.max(
-    Math.round(86 * scaleFactor * detailsScale),
+    Math.round(74 * scaleFactor * detailsScale),
+    leftFooterEstimatedH + 6,
     platformLogoMaxH + 14
   );
 
@@ -1723,7 +1766,7 @@ export async function renderFlyerToCanvas(
   const blockPadTop = Math.round(32 * scaleFactor);
   const blockPadBot = Math.round(36 * scaleFactor);
   const idealLowerPanelH = Math.min(
-    Math.round(H * (isCompactH ? 0.54 : 0.51)),
+    Math.round(H * (isCompactH ? 0.56 : 0.53)),
     Math.max(Math.round(H * 0.25), neededTextH + blockPadTop + blockPadBot)
   );
 
@@ -2131,59 +2174,28 @@ export async function renderFlyerToCanvas(
       );
     }
 
-    // 6. Hairline Divider + Contact / Location / Social + Optional QR + Prominent Mandatory Live Ji.Africa Logo
+    // 6. Hairline Divider + Contact / Location / Dedicated Social Handle + Optional QR + Balanced Live Ji.Africa Logo
     if (hasFooterRow) {
+      const effSocialPx = Math.round(socialFontPx * (isNarrow ? 0.86 : 1));
       const qrFooterH = showQrInFooter ? effQrSize + Math.round(effQrSize * 0.16) : 0;
-      const footerH = Math.max(footerContentH, qrFooterH);
-      const footerY = Math.max(y + Math.round(24 * scaleFactor), maxBottomY - footerH);
+      const effLeftLinesH =
+        (hasPhone ? Math.round(effPhonePx * 1.28) : 0) +
+        (hasMeta ? Math.round(effMetaPx * 1.28) : 0) +
+        (hasSocial ? Math.round(effSocialPx * 1.32) : 0);
+      const footerH = Math.max(footerContentH, effLeftLinesH + 6, qrFooterH);
+      const footerY = Math.max(y + Math.round(20 * scaleFactor), maxBottomY - footerH);
 
       ctx.save();
       ctx.strokeStyle = dividerColor;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(bx, footerY - 16);
-      ctx.lineTo(bx + bw, footerY - 16);
+      ctx.moveTo(bx, footerY - 14);
+      ctx.lineTo(bx + bw, footerY - 14);
       ctx.stroke();
       ctx.restore();
 
-      const rightBlockW =
-        effPlatformMaxW + (showQrInFooter ? effQrSize + 18 : 0) + 28;
-      const leftMaxW = Math.max(180, bw - rightBlockW);
-
-      let contactY = footerY;
-      const phoneIconSize = Math.round(28 * scaleFactor * detailsScale * (isNarrow ? 0.84 : 1));
-
-      if (hasPhone) {
-        drawPhoneVector(ctx, bx, contactY + Math.round(effPhonePx * 0.1), phoneIconSize, accentInk);
-        ctx.save();
-        ctx.fillStyle = primaryInk;
-        ctx.font = `800 ${effPhonePx}px ${resolveFontFamily("modern", false)}`;
-        ctx.textAlign = "left";
-        ctx.textBaseline = "top";
-        const phoneStr = wrapLines(ctx, config.phone.trim(), leftMaxW - phoneIconSize - 14, 1)[0] || "";
-        ctx.fillText(phoneStr, bx + phoneIconSize + 14, contactY - 1);
-        ctx.restore();
-        contactY += Math.round(effPhonePx * 1.32);
-      }
-
-      if (hasMeta) {
-        const pinSize = Math.round(24 * scaleFactor * detailsScale * (isNarrow ? 0.84 : 1));
-        drawPinVector(ctx, bx, contactY + 2, pinSize, secondaryInk);
-        ctx.save();
-        ctx.fillStyle = secondaryInk;
-        ctx.font = `600 ${effMetaPx}px ${resolveFontFamily("modern", false)}`;
-        ctx.textAlign = "left";
-        ctx.textBaseline = "top";
-        const metaText = wrapLines(ctx, metaParts.join("  •  "), leftMaxW - pinSize - 12, 1)[0] || "";
-        ctx.fillText(metaText, bx + pinSize + 12, contactY);
-        ctx.restore();
-      }
-
-      // Bottom-right slot: Prominent, vertically centered live Ji.Africa brand logo (+ optional mini QR left of it)
-      const contactBlockH = Math.max(
-        footerH - 8,
-        (hasPhone ? Math.round(effPhonePx * 1.32) : 0) + (hasMeta ? Math.round(effMetaPx * 1.25) : 0)
-      );
+      // Draw bottom-right Ji.Africa logo (+ optional mini QR) FIRST so we measure exact width and never squeeze left text needlessly
+      const contactBlockH = Math.max(footerH - 6, effLeftLinesH);
       const logoTopY = footerY + Math.max(0, Math.round((contactBlockH - effPlatformMaxH) / 2));
       const contrastBackdrop = usedContrastFallbackLogo
         ? surfaceIsDark
@@ -2205,9 +2217,10 @@ export async function renderFlyerToCanvas(
         contrastBackdrop
       );
 
+      let rightOccupiedW = Math.max(drawnLogo.width, 60);
       if (showQrInFooter && config.qrUrl) {
-        const smallQr = Math.min(effQrSize, Math.round(footerH * 0.84));
-        const qrAnchorX = bx + bw - drawnLogo.width - 16;
+        const smallQr = Math.min(effQrSize, Math.round(footerH * 0.86));
+        const qrAnchorX = bx + bw - drawnLogo.width - 14;
         const qrAnchorY = footerY + Math.max(0, Math.round((contactBlockH - smallQr * 1.16) / 2));
         drawQrBadge(
           ctx,
@@ -2218,6 +2231,75 @@ export async function renderFlyerToCanvas(
           smallQr,
           config.qrLabel || "SCAN"
         );
+        rightOccupiedW += smallQr + 16;
+      }
+
+      const leftMaxW = Math.max(190, bw - rightOccupiedW - 22);
+      const modernFont = resolveFontFamily("modern", false);
+
+      let contactY = footerY;
+      const phoneIconSize = Math.round(27 * scaleFactor * detailsScale * (isNarrow ? 0.84 : 1));
+
+      if (hasPhone) {
+        ctx.save();
+        const fittedPhone = fitSingleLineText(
+          ctx,
+          config.phone.trim(),
+          800,
+          modernFont,
+          effPhonePx,
+          Math.max(18, Math.round(effPhonePx * 0.76)),
+          leftMaxW - phoneIconSize - 12
+        );
+        drawPhoneVector(ctx, bx, contactY + Math.round(fittedPhone.fontSize * 0.08), phoneIconSize, accentInk);
+        ctx.fillStyle = primaryInk;
+        ctx.font = `800 ${fittedPhone.fontSize}px ${modernFont}`;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText(fittedPhone.text, bx + phoneIconSize + 12, contactY - 1);
+        ctx.restore();
+        contactY += Math.round(effPhonePx * 1.28);
+      }
+
+      if (hasMeta) {
+        const pinSize = Math.round(23 * scaleFactor * detailsScale * (isNarrow ? 0.84 : 1));
+        ctx.save();
+        const fittedMeta = fitSingleLineText(
+          ctx,
+          metaParts.join("  •  "),
+          600,
+          modernFont,
+          effMetaPx,
+          Math.max(15, Math.round(effMetaPx * 0.74)),
+          leftMaxW - pinSize - 10
+        );
+        drawPinVector(ctx, bx, contactY + 2, pinSize, secondaryInk);
+        ctx.fillStyle = secondaryInk;
+        ctx.font = `600 ${fittedMeta.fontSize}px ${modernFont}`;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText(fittedMeta.text, bx + pinSize + 10, contactY);
+        ctx.restore();
+        contactY += Math.round(effMetaPx * 1.28);
+      }
+
+      if (hasSocial) {
+        ctx.save();
+        const fittedSocial = fitSingleLineText(
+          ctx,
+          cleanSocial,
+          700,
+          modernFont,
+          effSocialPx,
+          Math.max(14, Math.round(effSocialPx * 0.7)),
+          leftMaxW
+        );
+        ctx.fillStyle = accentInk;
+        ctx.font = `700 ${fittedSocial.fontSize}px ${modernFont}`;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText(fittedSocial.text, bx, contactY);
+        ctx.restore();
       }
     }
   };
