@@ -26,9 +26,6 @@ import {
   Star,
   Eye,
   Tag,
-  CreditCard,
-  Building2,
-  Smartphone,
   PlusCircle,
 } from 'lucide-react';
 import ProductCard from './ProductCard';
@@ -149,10 +146,8 @@ export default function AdDetailsClient({
   const [trustBuyerPhone, setTrustBuyerPhone] = useState('');
   const [trustAddress, setTrustAddress] = useState('');
   const [startingTrust, setStartingTrust] = useState(false);
-  const [trustCheckoutStep, setTrustCheckoutStep] = useState<'details' | 'paystack' | 'receipt'>('details');
+  const [trustCheckoutStep, setTrustCheckoutStep] = useState<'details' | 'receipt'>('details');
   const [trustOrderData, setTrustOrderData] = useState<any>(null);
-  const [payMethod, setPayMethod] = useState<'card' | 'transfer' | 'ussd'>('card');
-  const [confirmingPaystack, setConfirmingPaystack] = useState(false);
 
   // Callback Modal State
   const [showCallbackModal, setShowCallbackModal] = useState(false);
@@ -714,55 +709,15 @@ export default function AdDetailsClient({
         }),
       });
       const data = await res.json().catch(() => ({}));
-      if (res.ok && data.reference) {
-        setStartingTrust(false);
-        if (!data.demo_mode && data.authorization_url && !data.authorization_url.includes('demo=1')) {
-          window.location.href = data.authorization_url;
-          return;
-        }
-        setTrustOrderData({
-          reference: data.reference,
-          amount: Number(ad.price || 0),
-          buyer_name: trustBuyerName.trim(),
-          buyer_phone: trustBuyerPhone.trim(),
-          delivery_address: trustAddress.trim(),
-          demo_mode: Boolean(data.demo_mode),
-        });
-        setTrustCheckoutStep('paystack');
-      } else {
-        notify(data.error || 'Could not initialize JI Trust checkout');
-        setStartingTrust(false);
+      if (res.ok && data.authorization_url && !data.demo_mode && !String(data.authorization_url).includes('demo=1')) {
+        window.location.href = data.authorization_url;
+        return;
       }
+      notify(data.error || 'JI Trust Paystack checkout is currently unavailable. Please try again shortly.');
+      setStartingTrust(false);
     } catch {
       notify('Network error initializing JI Trust');
       setStartingTrust(false);
-    }
-  };
-
-  const handleCompletePaystackTrustPayment = async () => {
-    if (!trustOrderData?.reference) return;
-    const token = localStorage.getItem('ji_token');
-    setConfirmingPaystack(true);
-    try {
-      const demoParam = trustOrderData.demo_mode ? '?demo=1' : '';
-      const res = await fetch(
-        `${API_URL}/payments/trust/verify/${encodeURIComponent(trustOrderData.reference)}${demoParam}`,
-        {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        }
-      );
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.status === 'funded') {
-        setTrustCheckoutStep('receipt');
-        window.dispatchEvent(new Event('ji_notifications_updated'));
-        notify('Payment confirmed! Funds secured in JI Trust Escrow.');
-      } else {
-        notify(data.error || 'Could not verify payment yet');
-      }
-    } catch {
-      notify('Network error confirming payment');
-    } finally {
-      setConfirmingPaystack(false);
     }
   };
 
@@ -1891,151 +1846,9 @@ export default function AdDetailsClient({
                   disabled={startingTrust}
                   className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black shadow-md disabled:opacity-60"
                 >
-                  {startingTrust ? 'Initializing Paystack Checkout...' : 'Proceed to Paystack Payment'}
+                  {startingTrust ? 'Opening Paystack Checkout...' : 'Proceed to Paystack Escrow'}
                 </button>
               </form>
-            </div>
-          )}
-
-          {trustCheckoutStep === 'paystack' && trustOrderData && (
-            <div className="bg-white w-full max-w-md rounded-2xl overflow-hidden shadow-2xl border border-gray-200 text-gray-900">
-              <div className="p-4 bg-[#011B33] text-white flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-7 h-7 rounded bg-[#0BA4DB] flex items-center justify-center font-black text-xs text-white">
-                    P
-                  </div>
-                  <div>
-                    <p className="text-xs font-black tracking-wide">Paystack Secure Checkout</p>
-                    <p className="text-[10px] text-sky-200">{currentUser?.email || 'buyer@ji.africa'}</p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <p className="text-[10px] text-gray-300 uppercase">Pay</p>
-                  <p className="text-sm font-black text-[#0BA4DB]">
-                    ₦{Number(trustOrderData.amount).toLocaleString('en-NG')}
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 border-b border-gray-200 bg-gray-50 text-xs font-bold">
-                <button
-                  type="button"
-                  onClick={() => setPayMethod('card')}
-                  className={`py-3 flex items-center justify-center gap-1.5 border-b-2 transition ${
-                    payMethod === 'card'
-                      ? 'border-[#0BA4DB] text-[#011B33] bg-white'
-                      : 'border-transparent text-gray-500 hover:text-gray-700'
-                  }`}
-                >
-                  <CreditCard className="w-3.5 h-3.5 text-[#0BA4DB]" /> Card
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPayMethod('transfer')}
-                  className={`py-3 flex items-center justify-center gap-1.5 border-b-2 transition ${
-                    payMethod === 'transfer'
-                      ? 'border-[#0BA4DB] text-[#011B33] bg-white'
-                      : 'border-transparent text-gray-500 hover:text-gray-700'
-                  }`}
-                >
-                  <Building2 className="w-3.5 h-3.5 text-[#0BA4DB]" /> Transfer
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPayMethod('ussd')}
-                  className={`py-3 flex items-center justify-center gap-1.5 border-b-2 transition ${
-                    payMethod === 'ussd'
-                      ? 'border-[#0BA4DB] text-[#011B33] bg-white'
-                      : 'border-transparent text-gray-500 hover:text-gray-700'
-                  }`}
-                >
-                  <Smartphone className="w-3.5 h-3.5 text-[#0BA4DB]" /> USSD
-                </button>
-              </div>
-
-              <div className="p-5 space-y-4">
-                {payMethod === 'card' && (
-                  <div className="space-y-3">
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Card Number</label>
-                      <input
-                        type="text"
-                        defaultValue="4084 0840 8408 4081"
-                        className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-xs font-mono font-bold tracking-wider outline-none focus:border-[#0BA4DB]"
-                      />
-                    </div>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Card Expiry</label>
-                        <input
-                          type="text"
-                          defaultValue="09 / 29"
-                          className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-xs font-mono font-bold outline-none focus:border-[#0BA4DB]"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">CVV</label>
-                        <input
-                          type="password"
-                          defaultValue="408"
-                          maxLength={4}
-                          className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-xs font-mono font-bold outline-none focus:border-[#0BA4DB]"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {payMethod === 'transfer' && (
-                  <div className="bg-sky-50 border border-sky-200 rounded-xl p-4 text-center space-y-1.5">
-                    <p className="text-[11px] font-bold text-gray-600">Transfer exact amount to JI Trust Escrow Account:</p>
-                    <p className="text-lg font-black font-mono text-[#011B33] tracking-wider">9940281745</p>
-                    <p className="text-xs font-bold text-[#0BA4DB]">Paystack-Titan • JI AFRICA ESCROW</p>
-                    <p className="text-[11px] text-gray-500 pt-1">Ref: {trustOrderData.reference}</p>
-                  </div>
-                )}
-
-                {payMethod === 'ussd' && (
-                  <div className="bg-sky-50 border border-sky-200 rounded-xl p-4 text-center space-y-1.5">
-                    <p className="text-[11px] font-bold text-gray-600">Dial your bank USSD code to authorize escrow:</p>
-                    <p className="text-lg font-black font-mono text-[#011B33]">*737*000*9582#</p>
-                    <p className="text-[11px] text-gray-500">GTBank • Access • Zenith • FirstBank • UBA</p>
-                  </div>
-                )}
-
-                <button
-                  type="button"
-                  disabled={confirmingPaystack}
-                  onClick={handleCompletePaystackTrustPayment}
-                  className="w-full py-3 bg-[#3BB75E] hover:bg-[#32a050] text-white rounded-xl text-xs font-black shadow-md flex items-center justify-center gap-2 disabled:opacity-60"
-                >
-                  {confirmingPaystack ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" /> Confirming Payment with Paystack...
-                    </>
-                  ) : (
-                    `Pay NGN ${Number(trustOrderData.amount).toLocaleString('en-NG')}`
-                  )}
-                </button>
-
-                <div className="flex items-center justify-between pt-1 text-[11px]">
-                  <button
-                    type="button"
-                    onClick={() => setTrustCheckoutStep('details')}
-                    className="text-gray-500 hover:text-gray-800 font-bold"
-                  >
-                    &larr; Back
-                  </button>
-                  <span className="text-gray-400 font-semibold">🔒 Secured by Paystack</span>
-                  <button
-                    type="button"
-                    onClick={() => setShowTrustModal(false)}
-                    className="text-red-500 hover:text-red-700 font-bold"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
             </div>
           )}
 

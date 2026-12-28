@@ -1481,67 +1481,19 @@ function SellFormContent() {
           )}
         </div>
 
-        {/* Card 4: Promote your ad (Free Mode Active) */}
-        <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
-          <h3 className="font-bold text-gray-900 mb-4">Promote your ad (Optional)</h3>
-          <div className="space-y-3">
-            <label
-              onClick={() => setVipPlan('')}
-              className={`block rounded-lg p-4 cursor-pointer flex justify-between items-center transition ${
-                vipPlan === ''
-                  ? 'border-2 border-brand-orange bg-orange-50'
-                  : 'border border-gray-200 hover:border-orange-300'
-              }`}
-            >
-              <div>
-                <p
-                  className={`font-bold text-sm ${
-                    vipPlan === '' ? 'text-orange-800' : 'text-gray-800'
-                  }`}
-                >
-                  Post for Free
-                </p>
-                <span className="text-[10px] bg-orange-200 text-orange-800 px-2 py-0.5 rounded font-bold">
-                  Standard Visibility • ₦0
-                </span>
-              </div>
-              <input
-                type="radio"
-                name="post-vip"
-                value=""
-                checked={vipPlan === ''}
-                onChange={() => setVipPlan('')}
-                className="w-5 h-5 accent-brand-orange"
-              />
-            </label>
-
-            <div
-              aria-disabled="true"
-              className="block rounded-lg p-4 border border-gray-200 bg-gray-50 opacity-60 cursor-not-allowed select-none flex justify-between items-center"
-            >
-              <div>
-                <p className="font-bold text-gray-600 text-sm">
-                  TOP Promo <span className="text-xs text-gray-500">₦3,499</span>
-                </p>
-                <div className="flex items-center gap-1.5 mt-0.5">
-                  <span className="text-[10px] bg-gray-200 text-gray-700 px-2 py-0.5 rounded font-bold">
-                    7 Days Boost
-                  </span>
-                  <span className="text-[10px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded font-bold">
-                    Coming Soon
-                  </span>
-                </div>
-              </div>
-              <input
-                type="radio"
-                name="post-vip"
-                value="top"
-                checked={false}
-                disabled
-                className="w-5 h-5 accent-gray-400 cursor-not-allowed"
-              />
-            </div>
+        {/* Clean Free Posting Notice (App Store & Play Store Compliant — Zero Paid Boosts) */}
+        <div className="bg-orange-50/70 rounded-xl border border-orange-200/80 px-4 py-3 flex items-center justify-between gap-3">
+          <div>
+            <p className="font-bold text-xs text-gray-900">
+              100% Free Listing — No Posting or Boost Fees
+            </p>
+            <p className="text-[11px] text-gray-600 mt-0.5">
+              Once published, you can request a free Homepage Featured Collaboration anytime from your Seller Dashboard.
+            </p>
           </div>
+          <span className="text-[10px] font-black uppercase px-2.5 py-1 rounded-full bg-brand-orange text-white shrink-0">
+            Free
+          </span>
         </div>
 
         {!isEdit && !isAdminUser && (

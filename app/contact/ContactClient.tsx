@@ -23,7 +23,13 @@ export default function ContactClient({ page }: { page: CmsPageRecord | null }) 
   const topics =
     cms.contact.topics && cms.contact.topics.length > 0
       ? cms.contact.topics
-      : ["General Support", "Seller KYC Verification", "VIP Boost & Billing", "Safety & Fraud Report"];
+      : [
+          "General Support",
+          "Seller KYC Verification",
+          "Featured Collaborations",
+          "JI Trust Escrow Support",
+          "Safety & Fraud Report",
+        ];
 
   const [form, setForm] = useState({
     full_name: "",
@@ -92,7 +98,7 @@ export default function ContactClient({ page }: { page: CmsPageRecord | null }) 
         </h1>
         <p className="text-sm text-gray-300 mt-2 max-w-xl">
           {page?.subtitle ||
-            "Have questions about seller verification, VIP ad promotions, or reporting a suspicious listing? Send us a direct message below."}
+            "Have questions about seller verification, JI Trust Escrow, Featured Collaborations, or reporting a suspicious listing? Send us a direct message below."}
         </p>
       </div>
 

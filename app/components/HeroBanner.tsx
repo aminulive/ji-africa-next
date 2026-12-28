@@ -15,6 +15,7 @@ import {
   Sparkles,
   Star,
   Tag,
+  ChevronRight,
 } from "lucide-react";
 import { useSiteCms } from "./SiteCmsProvider";
 import { CmsShortcutCard } from "../lib/cms";
@@ -26,43 +27,67 @@ const HERO_THEME_CLASSES: Record<string, string> = {
   royal: "bg-gradient-to-r from-indigo-700 via-blue-700 to-sky-600",
 };
 
-function renderShortcutIcon(icon: CmsShortcutCard["icon"]) {
+function renderShortcutStyle(icon: CmsShortcutCard["icon"], id?: string) {
   switch (icon) {
-    case "megaphone":
-      return {
-        node: <Megaphone className="w-4 h-4" />,
-        boxClass: "bg-amber-100 text-amber-700",
-        hoverBorder: "hover:border-amber-500 hover:bg-amber-50/70",
-      };
     case "sparkles":
       return {
         node: <Sparkles className="w-4 h-4" />,
-        boxClass: "bg-[#25D366]/15 text-[#128C7E]",
-        hoverBorder: "hover:border-emerald-500 hover:bg-emerald-50/70",
+        boxClass: "bg-gradient-to-br from-[#25D366] to-teal-600 text-white shadow-sm shadow-emerald-500/20",
+        surfaceClass:
+          "bg-gradient-to-br from-emerald-50/90 via-white to-teal-50/50 dark:from-emerald-950/35 dark:via-neutral-900 dark:to-neutral-900 border-emerald-200/80 dark:border-emerald-800/40 hover:border-emerald-400",
+        badge: id === "flyer" ? "Free" : "",
+        badgeClass: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200",
+        chevronClass: "text-emerald-600",
+      };
+    case "megaphone":
+      return {
+        node: <Megaphone className="w-4 h-4" />,
+        boxClass: "bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-sm shadow-amber-500/20",
+        surfaceClass:
+          "bg-gradient-to-br from-amber-50/90 via-white to-orange-50/45 dark:from-amber-950/30 dark:via-neutral-900 dark:to-neutral-900 border-amber-200/80 dark:border-amber-800/40 hover:border-amber-400",
+        badge: "",
+        badgeClass: "",
+        chevronClass: "text-amber-600",
       };
     case "shield":
       return {
         node: <ShieldCheck className="w-4 h-4" />,
-        boxClass: "bg-emerald-100 text-emerald-700",
-        hoverBorder: "hover:border-emerald-600 hover:bg-emerald-50/70",
+        boxClass: "bg-gradient-to-br from-teal-600 to-emerald-700 text-white shadow-sm shadow-teal-600/20",
+        surfaceClass:
+          "bg-gradient-to-br from-teal-50/85 via-white to-emerald-50/45 dark:from-teal-950/30 dark:via-neutral-900 dark:to-neutral-900 border-teal-200/80 dark:border-teal-800/40 hover:border-teal-500",
+        badge: id === "trust" ? "72h" : "",
+        badgeClass: "bg-teal-100 text-teal-800 dark:bg-teal-900/60 dark:text-teal-200",
+        chevronClass: "text-teal-600",
       };
     case "star":
       return {
         node: <Star className="w-4 h-4" />,
-        boxClass: "bg-purple-100 text-purple-700",
-        hoverBorder: "hover:border-purple-500 hover:bg-purple-50/70",
+        boxClass: "bg-gradient-to-br from-violet-600 to-purple-600 text-white shadow-sm",
+        surfaceClass:
+          "bg-gradient-to-br from-violet-50/85 via-white to-purple-50/45 dark:from-violet-950/30 dark:via-neutral-900 dark:to-neutral-900 border-violet-200/80 dark:border-violet-800/40 hover:border-violet-400",
+        badge: "",
+        badgeClass: "",
+        chevronClass: "text-violet-600",
       };
     case "tag":
       return {
         node: <Tag className="w-4 h-4" />,
-        boxClass: "bg-sky-100 text-sky-700",
-        hoverBorder: "hover:border-sky-500 hover:bg-sky-50/70",
+        boxClass: "bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-sm",
+        surfaceClass:
+          "bg-gradient-to-br from-sky-50/85 via-white to-blue-50/45 dark:from-sky-950/30 dark:via-neutral-900 dark:to-neutral-900 border-sky-200/80 dark:border-sky-800/40 hover:border-sky-400",
+        badge: "",
+        badgeClass: "",
+        chevronClass: "text-sky-600",
       };
     default:
       return {
         node: <PlusCircle className="w-4 h-4" />,
-        boxClass: "bg-orange-100 text-brand-orange",
-        hoverBorder: "hover:border-brand-orange hover:bg-orange-50/70",
+        boxClass: "bg-gradient-to-br from-brand-orange to-orange-600 text-white shadow-sm shadow-orange-500/25",
+        surfaceClass:
+          "bg-gradient-to-br from-orange-50/90 via-white to-amber-50/50 dark:from-orange-950/35 dark:via-neutral-900 dark:to-neutral-900 border-orange-200/85 dark:border-orange-800/40 hover:border-brand-orange",
+        badge: id === "sell" ? "Free" : "",
+        badgeClass: "bg-orange-100 text-brand-orange dark:bg-orange-900/60 dark:text-orange-200",
+        chevronClass: "text-brand-orange",
       };
   }
 }
@@ -165,24 +190,36 @@ export default function HeroBanner() {
           }`}
         >
           {activeShortcuts.map((card) => {
-            const visual = renderShortcutIcon(card.icon);
-            const commonClass = `min-w-[144px] md:min-w-0 shrink-0 group text-left bg-white dark:bg-neutral-900 dark:hover:bg-neutral-800 border border-gray-200 dark:border-neutral-800 ${visual.hoverBorder} rounded-xl p-2 flex items-center gap-2 shadow-2xs transition cursor-pointer`;
+            const visual = renderShortcutStyle(card.icon, card.id);
+            const commonClass = `min-w-[160px] md:min-w-0 shrink-0 group text-left border ${visual.surfaceClass} rounded-xl px-2.5 py-2.5 flex items-center gap-2.5 shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-150 cursor-pointer`;
 
             const inner = (
               <>
                 <div
-                  className={`w-8 h-8 rounded-lg ${visual.boxClass} flex items-center justify-center shrink-0 group-hover:scale-105 transition`}
+                  className={`w-9 h-9 rounded-xl ${visual.boxClass} flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-150`}
                 >
                   {visual.node}
                 </div>
-                <div className="min-w-0">
-                  <p className="text-[11.5px] font-black text-gray-900 dark:text-neutral-100 truncate">
-                    {card.title}
-                  </p>
-                  <p className="text-[10px] text-gray-500 dark:text-neutral-400 truncate">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <p className="text-[11.5px] font-black text-gray-900 dark:text-neutral-100 truncate leading-tight">
+                      {card.title}
+                    </p>
+                    {visual.badge && (
+                      <span
+                        className={`text-[8.5px] font-black uppercase px-1.5 py-0.5 rounded-full leading-none shrink-0 ${visual.badgeClass}`}
+                      >
+                        {visual.badge}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[10px] text-gray-500 dark:text-neutral-400 truncate mt-0.5">
                     {card.subtitle}
                   </p>
                 </div>
+                <ChevronRight
+                  className={`w-3.5 h-3.5 shrink-0 opacity-45 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all ${visual.chevronClass}`}
+                />
               </>
             );
 

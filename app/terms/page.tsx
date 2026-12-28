@@ -14,8 +14,8 @@ const FALLBACK_TERMS: CmsPageRecord = {
 <p>Users must not list stolen goods, weapons, firearms, ammunition, illicit narcotics, counterfeit currency, adult/escort services, or fraudulent financial schemes. Listings containing prohibited terms are automatically flagged and held for moderation.</p>
 <h2>3. Buyer Safety Rules</h2>
 <p>Always meet sellers in secure, public daylight locations. Inspect items thoroughly before releasing cash or bank transfers, or use JI Trust Escrow when buying remotely.</p>
-<h2>4. VIP Boost Promotions</h2>
-<p>Paid VIP promotions enhance listing placement for the purchased duration and are non-refundable once activated on a live listing.</p>`,
+<h2>4. JI Trust Physical Goods Escrow &amp; Featured Collaborations</h2>
+<p>JI Trust Escrow applies exclusively to physical goods and real-world inspection, holding buyer funds safely until delivery and a 72-hour inspection window are completed. Posting listings and applying for editorial Homepage Featured Collaborations on ji.africa are completely free.</p>`,
   status: "published",
   is_system: true,
   footer_column: "about",

@@ -143,10 +143,19 @@ export const DEFAULT_SITE_CMS: SiteCmsConfig = {
     {
       id: "sell",
       enabled: true,
-      title: "Post Ad Free",
+      title: "Post Item Now",
       subtitle: "Reach buyers fast",
       url: "/sell",
       icon: "plus",
+      action: "link",
+    },
+    {
+      id: "flyer",
+      enabled: true,
+      title: "WhatsApp Flyer",
+      subtitle: "Free status studio",
+      url: "/flyer",
+      icon: "sparkles",
       action: "link",
     },
     {
@@ -156,15 +165,6 @@ export const DEFAULT_SITE_CMS: SiteCmsConfig = {
       subtitle: "Get seller quotes",
       url: "/request",
       icon: "megaphone",
-      action: "link",
-    },
-    {
-      id: "flyer",
-      enabled: true,
-      title: "WhatsApp Flyer",
-      subtitle: "Free status card",
-      url: "/flyer",
-      icon: "sparkles",
       action: "link",
     },
     {
@@ -219,7 +219,7 @@ export const DEFAULT_SITE_CMS: SiteCmsConfig = {
     showLatestGuides: true,
     showBuyerRequestCta: true,
     featuredAdsHeading: "Featured Ads",
-    featuredAdsSubtitle: "Handpicked top listings • Scroll to explore",
+    featuredAdsSubtitle: "Ji.Africa Featured Ads, Click to View All",
     popularCategoriesHeading: "Browse Popular Categories",
     popularCategoriesSubtitle: "Ranked by live marketplace demand • Scroll to explore",
     buyerRequestBadge: "Verified Merchant Sourcing",
@@ -256,7 +256,8 @@ export const DEFAULT_SITE_CMS: SiteCmsConfig = {
     topics: [
       "General Support",
       "Seller KYC Verification",
-      "VIP Boost & Billing",
+      "Featured Collaborations",
+      "JI Trust Escrow Support",
       "Safety & Fraud Report",
     ],
   },
@@ -292,6 +293,44 @@ export function normalizeSiteCms(raw: unknown): SiteCmsConfig {
       ? src.shortcuts
       : DEFAULT_SITE_CMS.shortcuts;
 
+  const normalizedShortcuts = rawShortcuts.map((card) => ({
+    ...card,
+    url: normalizeCmsHref(card.url, "/"),
+  }));
+  const isLegacyShortcutOrder =
+    normalizedShortcuts.length === 4 &&
+    normalizedShortcuts[0].id === "sell" &&
+    normalizedShortcuts[1].id === "request" &&
+    normalizedShortcuts[2].id === "flyer" &&
+    normalizedShortcuts[3].id === "trust";
+  const orderedShortcuts = isLegacyShortcutOrder
+    ? [
+        normalizedShortcuts[0],
+        normalizedShortcuts[2],
+        normalizedShortcuts[1],
+        normalizedShortcuts[3],
+      ]
+    : normalizedShortcuts;
+
+  const mergedSections = {
+    ...DEFAULT_SITE_CMS.homepageSections,
+    ...(src.homepageSections || {}),
+  };
+  if (
+    !mergedSections.featuredAdsSubtitle ||
+    /handpicked top listings/i.test(mergedSections.featuredAdsSubtitle)
+  ) {
+    mergedSections.featuredAdsSubtitle = DEFAULT_SITE_CMS.homepageSections.featuredAdsSubtitle;
+  }
+
+  const rawTopics =
+    Array.isArray(src.contact?.topics) && src.contact.topics.length > 0
+      ? src.contact.topics
+      : DEFAULT_SITE_CMS.contact.topics;
+  const cleanedTopics = rawTopics.map((t) =>
+    /vip\s*boost|billing/i.test(t) ? "Featured Collaborations" : t
+  );
+
   return {
     announcement: {
       ...ann,
@@ -301,10 +340,7 @@ export function normalizeSiteCms(raw: unknown): SiteCmsConfig {
       ...hero,
       primaryCtaUrl: normalizeCmsHref(hero.primaryCtaUrl, "/sell"),
     },
-    shortcuts: rawShortcuts.map((card) => ({
-      ...card,
-      url: normalizeCmsHref(card.url, "/"),
-    })),
+    shortcuts: orderedShortcuts,
     modals: {
       ...DEFAULT_SITE_CMS.modals,
       ...(src.modals || {}),
@@ -317,10 +353,7 @@ export function normalizeSiteCms(raw: unknown): SiteCmsConfig {
           ? src.modals.safetyTips
           : DEFAULT_SITE_CMS.modals.safetyTips,
     },
-    homepageSections: {
-      ...DEFAULT_SITE_CMS.homepageSections,
-      ...(src.homepageSections || {}),
-    },
+    homepageSections: mergedSections,
     footer: {
       ...DEFAULT_SITE_CMS.footer,
       ...(src.footer || {}),
@@ -332,10 +365,7 @@ export function normalizeSiteCms(raw: unknown): SiteCmsConfig {
     contact: {
       ...DEFAULT_SITE_CMS.contact,
       ...(src.contact || {}),
-      topics:
-        Array.isArray(src.contact?.topics) && src.contact.topics.length > 0
-          ? src.contact.topics
-          : DEFAULT_SITE_CMS.contact.topics,
+      topics: cleanedTopics,
     },
     global: { ...DEFAULT_SITE_CMS.global, ...(src.global || {}) },
     customFooterPages: Array.isArray(src.customFooterPages) ? src.customFooterPages : [],

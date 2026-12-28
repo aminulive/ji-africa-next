@@ -57,6 +57,9 @@ export default function ProfilePage() {
   const [shopDescription, setShopDescription] = useState('');
   const [jiTrustEnrolled, setJiTrustEnrolled] = useState(false);
   const [showProfileTrustTerms, setShowProfileTrustTerms] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [payoutBankName, setPayoutBankName] = useState('');
   const [payoutAccountNumber, setPayoutAccountNumber] = useState('');
   const [payoutAccountName, setPayoutAccountName] = useState('');
@@ -1019,6 +1022,107 @@ export default function ProfilePage() {
           </button>
         </div>
       </form>
+
+      {/* Self-Service Account Deletion (Apple App Store 5.1.1(v) & NDPA Compliance) */}
+      {String(user?.role || '').toLowerCase() !== 'super_admin' && (
+        <div className="bg-white rounded-2xl border border-red-200/80 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-black text-red-700">Delete Account</h3>
+            <p className="text-xs text-gray-500 mt-0.5">
+              Permanently deactivate your account, hide all listings, and anonymize your personal profile data.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setDeleteConfirmText('');
+              setShowDeleteModal(true);
+            }}
+            className="px-4 py-2 rounded-xl border border-red-300 text-red-700 hover:bg-red-600 hover:text-white text-xs font-bold transition shrink-0 cursor-pointer"
+          >
+            Delete My Account
+          </button>
+        </div>
+      )}
+
+      {showDeleteModal && (
+        <div className="fixed inset-0 bg-gray-900/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-md rounded-2xl overflow-hidden shadow-2xl border border-red-200 text-gray-900">
+            <div className="p-4 bg-red-600 text-white flex items-center justify-between">
+              <h3 className="font-black text-sm">Permanently Delete Account</h3>
+              <button
+                type="button"
+                onClick={() => setShowDeleteModal(false)}
+                className="text-red-100 hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4">
+              <p className="text-xs text-gray-600 leading-relaxed">
+                This action is permanent. All your listings will be hidden and your personal profile information will be removed. Accounts with active or disputed JI Trust Escrow orders must settle them first.
+              </p>
+              <div>
+                <label className="block text-[11px] font-bold text-gray-600 uppercase mb-1">
+                  Type DELETE to confirm
+                </label>
+                <input
+                  type="text"
+                  value={deleteConfirmText}
+                  onChange={(e) => setDeleteConfirmText(e.target.value)}
+                  placeholder="DELETE"
+                  className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-xs font-bold outline-none focus:border-red-500"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteModal(false)}
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-100 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={deletingAccount || deleteConfirmText.trim().toUpperCase() !== 'DELETE'}
+                  onClick={async () => {
+                    const token = localStorage.getItem('ji_token');
+                    if (!token) return;
+                    setDeletingAccount(true);
+                    try {
+                      const res = await fetch(`${API_URL}/users/me`, {
+                        method: 'DELETE',
+                        headers: {
+                          'Content-Type': 'application/json',
+                          Authorization: `Bearer ${token}`,
+                        },
+                        body: JSON.stringify({ confirm: 'DELETE' }),
+                      });
+                      const data = await res.json().catch(() => ({}));
+                      if (res.ok) {
+                        localStorage.removeItem('ji_token');
+                        localStorage.removeItem('ji_user');
+                        window.dispatchEvent(new Event('ji_user_updated'));
+                        router.push('/');
+                      } else {
+                        notify(data.error || 'Could not delete account.', 'error');
+                      }
+                    } catch {
+                      notify('Network error deleting account.', 'error');
+                    } finally {
+                      setDeletingAccount(false);
+                    }
+                  }}
+                  className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-black disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  {deletingAccount && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  Permanently Delete
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Adjust Image Cropper Modal */}
       {cropModalOpen && (

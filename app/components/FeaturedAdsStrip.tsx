@@ -80,7 +80,7 @@ export function getPriorityBadgeClasses(label: string, rank?: number): string {
 export default function FeaturedAdsStrip({
   ads,
   heading = "Featured Ads",
-  subtitle = "Handpicked top listings • Scroll to explore",
+  subtitle = "Ji.Africa Featured Ads, Click to View All",
 }: FeaturedAdsStripProps) {
   const router = useRouter();
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -102,24 +102,24 @@ export default function FeaturedAdsStrip({
   return (
     <section className="mb-4 bg-gradient-to-br from-amber-50/55 via-white to-orange-50/35 dark:from-neutral-900 dark:via-neutral-900 dark:to-neutral-900 rounded-xl border border-amber-200/80 dark:border-amber-500/25 p-2.5 sm:p-3 shadow-2xs">
       <div className="flex items-center justify-between gap-2 mb-2">
-        <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
-          <span className="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wider text-gray-800 dark:text-neutral-100">
-            <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />
-            <span>{heading}</span>
-          </span>
-          <span className="text-[10px] font-medium text-gray-400 dark:text-neutral-500 hidden sm:inline">
-            {subtitle}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="min-w-0 flex items-center gap-2 flex-wrap">
           <Link
             href="/featured"
-            className="text-[11px] font-extrabold text-brand-orange hover:text-orange-700 inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-orange-50 dark:bg-brand-orange/15 border border-orange-200/80 dark:border-brand-orange/30 transition"
+            className="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wider text-gray-800 dark:text-neutral-100 hover:text-brand-orange transition"
           >
-            <span>View all</span>
-            <ArrowRight className="w-3 h-3" />
+            <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />
+            <span>{heading}</span>
           </Link>
+          <Link
+            href="/featured"
+            className="inline-flex items-center gap-1 text-[10.5px] font-bold text-brand-orange hover:text-orange-700 hover:underline transition truncate"
+          >
+            <span className="truncate">{subtitle}</span>
+            <ArrowRight className="w-3 h-3 shrink-0" />
+          </Link>
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={() => scrollStrip("left")}

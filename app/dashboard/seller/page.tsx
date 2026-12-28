@@ -19,11 +19,9 @@ import {
   Trash2,
   CheckCircle2,
   Loader2,
-  CreditCard,
   Coins,
   X,
   ExternalLink,
-  Receipt,
   Megaphone,
   Send,
   BadgeCheck,
@@ -33,34 +31,11 @@ import {
 
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
 
-const VIP_TIERS = [
-  {
-    tier: 'URGENT',
-    title: 'Urgent Sale Badge',
-    days: 7,
-    ngn: 1500,
-    usd: 1.5,
-    badgeClass: 'bg-red-500 text-white',
-    desc: 'High-contrast URGENT tag on your listing card for 7 days to attract fast buyers.',
-  },
-  {
-    tier: 'TOP',
-    title: 'Top Category Placement',
-    days: 14,
-    ngn: 3500,
-    usd: 3.5,
-    badgeClass: 'bg-amber-400 text-gray-950',
-    desc: 'Pins your advert above standard listings in search and category feeds for 14 days.',
-  },
-  {
-    tier: 'BOOST',
-    title: 'Homepage VIP Spotlight',
-    days: 30,
-    ngn: 7500,
-    usd: 7.5,
-    badgeClass: 'bg-brand-orange text-white',
-    desc: 'Maximum visibility across homepage trending shelves and category headers for 30 days.',
-  },
+const COLLAB_TYPES = [
+  'Exclusive Buyer Discount / Flash Deal',
+  'Verified Brand / Official Store',
+  'WhatsApp & Social Cross-Promotion',
+  'New Collection / Seasonal Launch',
 ];
 
 function getAdThumb(ad: any) {
@@ -85,9 +60,15 @@ function SellerDashboardContent() {
 
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'listings' | 'trust' | 'messages' | 'offers' | 'callbacks' | 'payments' | 'requests' | 'my-requests'>('listings');
+  const [activeTab, setActiveTab] = useState<'listings' | 'trust' | 'messages' | 'offers' | 'callbacks' | 'requests' | 'my-requests'>('listings');
   const [chatThreads, setChatThreads] = useState<any[]>([]);
   const [chatQuotes, setChatQuotes] = useState<any[]>([]);
+  const [featuredAdIds, setFeaturedAdIds] = useState<number[]>([]);
+  const [collabRequests, setCollabRequests] = useState<any[]>([]);
+  const [collabAd, setCollabAd] = useState<any>(null);
+  const [collabType, setCollabType] = useState(COLLAB_TYPES[0]);
+  const [collabNote, setCollabNote] = useState('');
+  const [submittingCollab, setSubmittingCollab] = useState(false);
   const [buyerLeads, setBuyerLeads] = useState<any[]>([]);
   const [isVerifiedMerchant, setIsVerifiedMerchant] = useState(false);
   const [myRequests, setMyRequests] = useState<any[]>([]);
@@ -155,14 +136,7 @@ function SellerDashboardContent() {
 
   const [ads, setAds] = useState<any[]>([]);
   const [callbacks, setCallbacks] = useState<any[]>([]);
-  const [transactions, setTransactions] = useState<any[]>([]);
   const [toast, setToast] = useState('');
-
-  // VIP Boost Modal State
-  const [boostAd, setBoostAd] = useState<any>(null);
-  const [selectedTier, setSelectedTier] = useState<'URGENT' | 'TOP' | 'BOOST'>('TOP');
-  const [gateway, setGateway] = useState<'paystack' | 'nowpayments'>('paystack');
-  const [processingPayment, setProcessingPayment] = useState(false);
 
   const notify = (msg: string) => {
     setToast(msg);
@@ -189,18 +163,19 @@ function SellerDashboardContent() {
     }
 
     try {
-      const [res, offersRes, trustRes, leadsRes, myReqRes] = await Promise.all([
+      const [res, offersRes, trustRes, leadsRes, myReqRes, collabRes, chatRes] = await Promise.all([
         fetch(`${API_URL}/dashboard/seller`, { headers: getAuthHeaders(), cache: 'no-store' }),
         fetch(`${API_URL}/dashboard/offers`, { headers: getAuthHeaders() }),
         fetch(`${API_URL}/payments/trust/orders`, { headers: getAuthHeaders() }),
         fetch(`${API_URL}/buyer-requests/feed`, { headers: getAuthHeaders() }),
         fetch(`${API_URL}/buyer-requests/mine`, { headers: getAuthHeaders() }),
+        fetch(`${API_URL}/dashboard/featured-collab/my`, { headers: getAuthHeaders() }),
+        fetch(`${API_URL}/chat/threads?include_quotes=1`, { headers: getAuthHeaders() }),
       ]);
       if (res.ok) {
         const data = await res.json();
         setAds(data.ads || []);
         setCallbacks(data.callbacks || []);
-        setTransactions(data.transactions || []);
       }
       if (offersRes?.ok) {
         const oData = await offersRes.json();
@@ -219,6 +194,16 @@ function SellerDashboardContent() {
         const mrData = await myReqRes.json();
         setMyRequests(mrData.requests || []);
       }
+      if (collabRes?.ok) {
+        const cData = await collabRes.json();
+        setCollabRequests(cData.requests || []);
+        setFeaturedAdIds((cData.featuredAdIds || []).map(Number));
+      }
+      if (chatRes?.ok) {
+        const chData = await chatRes.json();
+        setChatThreads(chData.threads || []);
+        setChatQuotes(chData.quotes || []);
+      }
     } catch (err) {
       console.error('Seller dashboard error:', err);
     } finally {
@@ -226,10 +211,15 @@ function SellerDashboardContent() {
     }
   }, [router]);
 
-  // Verify returning Paystack / NowPayments redirect
+  // Verify returning JI Trust Escrow redirect
   useEffect(() => {
     const initialTab = searchParams?.get('tab');
-    if (initialTab === 'trust' || initialTab === 'requests' || initialTab === 'my-requests') {
+    if (
+      initialTab === 'trust' ||
+      initialTab === 'messages' ||
+      initialTab === 'requests' ||
+      initialTab === 'my-requests'
+    ) {
       setActiveTab(initialTab);
     }
     const trustRef = searchParams?.get('trust_ref');
@@ -250,26 +240,6 @@ function SellerDashboardContent() {
         })
         .catch(() => {});
     }
-
-    const ref = searchParams?.get('payment_ref');
-    const provider = searchParams?.get('provider') || 'paystack';
-    const demo = searchParams?.get('demo') === '1' ? '?demo=1' : '';
-    const token = typeof window !== 'undefined' ? localStorage.getItem('ji_token') : null;
-
-    if (!ref || !token) return;
-
-    fetch(`${API_URL}/payments/${provider}/verify/${encodeURIComponent(ref)}${demo}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then((res) => res.json())
-      .then((data) => {
-        if (data?.status === 'paid') {
-          notify(data.message || 'VIP Boost activated!');
-          loadDashboard();
-          router.replace('/dashboard/seller');
-        }
-      })
-      .catch(() => {});
   }, [searchParams, loadDashboard, router]);
 
   useEffect(() => {
@@ -480,32 +450,33 @@ function SellerDashboardContent() {
     } catch {}
   };
 
-  const handleStartBoostCheckout = async () => {
-    if (!boostAd) return;
-    setProcessingPayment(true);
-
+  const handleSubmitCollabRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!collabAd || submittingCollab) return;
+    setSubmittingCollab(true);
     try {
-      const endpoint =
-        gateway === 'paystack'
-          ? `${API_URL}/payments/paystack/initialize`
-          : `${API_URL}/payments/nowpayments/initialize`;
-
-      const res = await fetch(endpoint, {
+      const res = await fetch(`${API_URL}/dashboard/featured-collab`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-        body: JSON.stringify({ ad_id: boostAd.id, tier: selectedTier }),
+        body: JSON.stringify({
+          ad_id: Number(collabAd.id),
+          collab_type: collabType,
+          note: collabNote.trim(),
+        }),
       });
-
-      const data = await res.json();
-      if (res.ok && data.authorization_url) {
-        window.location.href = data.authorization_url;
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        notify(data.message || 'Featured collaboration request submitted!');
+        setCollabAd(null);
+        setCollabNote('');
+        loadDashboard();
       } else {
-        notify(data.error || 'Could not initialize payment');
-        setProcessingPayment(false);
+        notify(data.error || 'Could not submit collaboration request');
       }
     } catch {
-      notify('Payment gateway connection error');
-      setProcessingPayment(false);
+      notify('Network error submitting request');
+    } finally {
+      setSubmittingCollab(false);
     }
   };
 
@@ -582,23 +553,23 @@ function SellerDashboardContent() {
         </div>
       </div>
 
-      {/* REFER & EARN FREE AD BOOSTS */}
+      {/* REFER & EARN FREE SPOTLIGHT DAYS */}
       {referralStats && (
         <div className="ji-refer-banner bg-orange-50/70 dark:bg-neutral-900 border border-orange-200 dark:border-orange-500/30 rounded-2xl p-5 shadow-xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div className="space-y-1.5 max-w-2xl">
             <div className="flex flex-wrap items-center gap-2">
               <span className="px-2.5 py-0.5 rounded-full bg-brand-orange text-white text-[10px] font-black uppercase tracking-wider">
-                Refer &amp; Earn Free Boosts
+                Refer &amp; Earn Free Spotlight
               </span>
               <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 text-[11px] font-black">
-                {Number(referralStats.free_boost_credits || 0)} Boost Day(s) Available
+                {Number(referralStats.free_boost_credits || 0)} Free Day(s) Available
               </span>
             </div>
             <h3 className="text-base font-black text-gray-900">
-              Invite 1 Friend &rarr; Unlock 1 Free Boost Day (10 Invites = 10 Days!)
+              Invite 1 Friend &rarr; Unlock 1 Free Spotlight Day (100% Free!)
             </h3>
             <p className="text-xs text-gray-600">
-              Every friend who signs up and verifies their email unlocks <strong>+1 Boost Day</strong> (valid for <strong>14 days</strong> before unused days expire). Apply 1 day per listing or stack multiple days on one advert!
+              Every friend who signs up and verifies their email unlocks <strong>+1 Free Spotlight Day</strong> (valid for <strong>14 days</strong> before unused days expire). Apply 1 day per listing or stack multiple days on one advert!
             </p>
             <div className="flex flex-wrap items-center gap-3 text-[11px] font-bold text-gray-700 pt-1">
               <span>Code: <strong className="text-brand-orange">{referralStats.referral_code}</strong></span>
@@ -684,9 +655,9 @@ function SellerDashboardContent() {
             },
             {
               id: 'vip-boosted',
-              label: 'VIP Boosted',
-              value: vipAdsCount,
-              sub: 'Priority placement',
+              label: 'Spotlighted',
+              value: vipAdsCount + featuredAdIds.length,
+              sub: 'Featured & spotlight',
               valueColor: 'text-amber-500',
               activeBg: 'bg-amber-500 text-gray-950 border-amber-500',
               isActive: activeTab === 'listings' && statusFilter === 'VIP',
@@ -761,17 +732,6 @@ function SellerDashboardContent() {
               isActive: activeTab === 'my-requests',
               icon: <Sparkles className="w-4 h-4" />,
               onSelect: () => setActiveTab('my-requests'),
-            },
-            {
-              id: 'payments',
-              label: 'Boost Receipts',
-              value: transactions.length,
-              sub: 'Billing & credits',
-              valueColor: 'text-gray-900',
-              activeBg: 'bg-brand-orange text-white border-brand-orange',
-              isActive: activeTab === 'payments',
-              icon: <Receipt className="w-4 h-4" />,
-              onSelect: () => setActiveTab('payments'),
             },
           ].map((tile) => (
             <button
@@ -920,38 +880,43 @@ function SellerDashboardContent() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {Number(referralStats?.free_boost_credits || 0) > 0 && ad.status === 'Available' ? (
+                    {featuredAdIds.includes(Number(ad.id)) ? (
+                      <span className="px-3 py-2 bg-amber-100 text-amber-900 border border-amber-300 rounded-lg text-xs font-black inline-flex items-center gap-1">
+                        <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" /> Featured
+                      </span>
+                    ) : collabRequests.some(
+                        (r) => Number(r.ad_id) === Number(ad.id) && r.status === 'pending'
+                      ) ? (
+                      <span className="px-3 py-2 bg-orange-50 text-brand-orange border border-orange-200 rounded-lg text-xs font-bold inline-flex items-center gap-1">
+                        <Clock className="w-3.5 h-3.5" /> Feature Requested
+                      </span>
+                    ) : ad.status === 'Available' ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCollabAd(ad);
+                          setCollabType(COLLAB_TYPES[0]);
+                          setCollabNote('');
+                        }}
+                        className="px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-lg text-xs font-black inline-flex items-center gap-1 transition cursor-pointer"
+                      >
+                        <Star className="w-3.5 h-3.5 text-amber-500" /> Feature on Homepage
+                      </button>
+                    ) : null}
+
+                    {Number(referralStats?.free_boost_credits || 0) > 0 && ad.status === 'Available' && (
                       <button
                         type="button"
                         disabled={redeemingAdId === Number(ad.id)}
                         onClick={() => handleRedeemReferralBoost(ad)}
-                        className="px-3.5 py-2 bg-amber-400 hover:bg-amber-500 text-gray-950 rounded-lg text-xs font-black flex items-center gap-1.5 shadow-xs transition"
+                        className="px-3 py-2 bg-amber-400 hover:bg-amber-500 text-gray-950 rounded-lg text-xs font-black flex items-center gap-1 shadow-xs transition cursor-pointer"
                       >
                         <Sparkles className="w-3.5 h-3.5" />
                         {redeemingAdId === Number(ad.id)
-                          ? 'Boosting...'
-                          : ad.is_vip ? `+Extend (${referralStats.free_boost_credits}d)` : `Boost (${referralStats.free_boost_credits}d)`}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled
-                        title="Paid VIP Ad Boosting is coming soon — earn Free Boosts via referrals!"
-                        className="px-3.5 py-2 bg-gray-100 text-gray-400 border border-gray-200 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-not-allowed select-none"
-                      >
-                        <Sparkles className="w-3.5 h-3.5" />
-                        Boost (Soon)
+                          ? 'Applying...'
+                          : `Free Spotlight (${referralStats.free_boost_credits}d)`}
                       </button>
                     )}
-
-                    <button
-                      type="button"
-                      disabled
-                      title="Free Bump Ad is temporarily disabled (Coming Soon)"
-                      className="px-3.5 py-2 bg-gray-100 text-gray-400 border border-gray-200 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-not-allowed select-none"
-                    >
-                      Bump (Soon)
-                    </button>
 
                     <button
                       type="button"
@@ -1307,184 +1272,85 @@ function SellerDashboardContent() {
         </div>
       )}
 
-      {/* TAB 3: VIP PAYMENT RECEIPTS */}
-      {activeTab === 'payments' && (
-        <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-          <div className="p-5 border-b border-gray-100">
-            <h2 className="font-bold text-gray-900 text-base">VIP Promotion Transactions</h2>
-          </div>
-          {transactions.length === 0 ? (
-            <div className="p-10 text-center text-xs text-gray-500">
-              No VIP promotion payments yet. Click "Boost Ad" on any listing to promote it.
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-gray-50 border-b border-gray-200 text-[11px] font-bold text-gray-500 uppercase">
-                    <th className="py-3 px-4">Reference</th>
-                    <th className="py-3 px-4">Advert</th>
-                    <th className="py-3 px-4">Package</th>
-                    <th className="py-3 px-4">Amount</th>
-                    <th className="py-3 px-4">Gateway</th>
-                    <th className="py-3 px-4">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {transactions.map((tx) => (
-                    <tr key={tx.id}>
-                      <td className="py-3 px-4 font-mono text-[11px] text-gray-600">{tx.reference}</td>
-                      <td className="py-3 px-4 font-bold text-gray-900">{tx.ad_title || `Ad #${tx.ad_id}`}</td>
-                      <td className="py-3 px-4 font-bold text-brand-orange">
-                        {tx.tier} ({tx.days} days)
-                      </td>
-                      <td className="py-3 px-4 font-black">
-                        {tx.currency === 'NGN'
-                          ? `₦${Number(tx.amount).toLocaleString('en-NG')}`
-                          : `$${Number(tx.amount).toFixed(2)} USD`}
-                      </td>
-                      <td className="py-3 px-4 uppercase font-semibold">{tx.provider}</td>
-                      <td className="py-3 px-4">
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
-                            tx.status === 'paid'
-                              ? 'bg-emerald-100 text-emerald-700'
-                              : 'bg-amber-100 text-amber-700'
-                          }`}
-                        >
-                          {tx.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* VIP BOOST CHECKOUT MODAL */}
-      {boostAd && (
-        <div className="fixed inset-0 bg-gray-900/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-2xl rounded-2xl overflow-hidden shadow-2xl border border-gray-200">
-            <div className="p-5 bg-gray-900 text-white flex items-center justify-between">
+      {/* FREE FEATURED COLLABORATION MODAL (Zero Payment — App Store & Play Store Compliant) */}
+      {collabAd && (
+        <div className="fixed inset-0 bg-gray-900/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSubmitCollabRequest}
+            className="bg-white w-full max-w-md rounded-2xl overflow-hidden shadow-2xl border border-gray-200"
+          >
+            <div className="p-4 bg-gray-950 text-white flex items-center justify-between">
               <div>
-                <h3 className="font-black text-base flex items-center gap-2">
-                  <Sparkles className="w-5 h-5 text-amber-400" /> Promote Advert
+                <h3 className="font-black text-sm flex items-center gap-1.5">
+                  <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
+                  Request Homepage Featured Collaboration
                 </h3>
-                <p className="text-xs text-gray-300 truncate max-w-md">{boostAd.title}</p>
+                <p className="text-[11px] text-gray-300 truncate max-w-xs">{collabAd.title}</p>
               </div>
               <button
                 type="button"
-                onClick={() => setBoostAd(null)}
-                className="text-gray-400 hover:text-white"
+                onClick={() => setCollabAd(null)}
+                className="text-gray-400 hover:text-white cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-6 space-y-6">
-              {/* Step 1: Select Tier */}
-              <div className="space-y-2.5">
-                <label className="block text-xs font-black text-gray-700 uppercase">
-                  1. Choose VIP Boost Package
-                </label>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  {VIP_TIERS.map((pkg) => {
-                    const active = selectedTier === pkg.tier;
-                    return (
-                      <button
-                        key={pkg.tier}
-                        type="button"
-                        onClick={() => setSelectedTier(pkg.tier as any)}
-                        className={`text-left p-4 rounded-xl border-2 transition flex flex-col ${
-                          active
-                            ? 'border-brand-orange bg-orange-50/40 shadow-sm'
-                            : 'border-gray-200 hover:border-gray-300'
-                        }`}
-                      >
-                        <span
-                          className={`self-start text-[10px] font-black uppercase px-2 py-0.5 rounded ${pkg.badgeClass}`}
-                        >
-                          {pkg.tier} • {pkg.days} DAYS
-                        </span>
-                        <p className="font-black text-gray-900 text-sm mt-2">{pkg.title}</p>
-                        <p className="text-xs text-gray-500 mt-1 leading-snug mb-3">{pkg.desc}</p>
-                        <div className="mt-auto pt-2 border-t border-gray-100">
-                          <p className="font-black text-base text-brand-orange">
-                            ₦{pkg.ngn.toLocaleString('en-NG')}
-                          </p>
-                          <p className="text-[11px] font-bold text-gray-400">
-                            or ${pkg.usd.toFixed(2)} Crypto
-                          </p>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+            <div className="p-5 space-y-4">
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-950 leading-relaxed">
+                <strong>100% Free Editorial Collaboration:</strong> No payments are charged on ji.africa. Tell us how you&apos;d like to collaborate (e.g., special buyer discount, verified brand launch, or social cross-promo) and our team will review your listing for the Homepage Featured Strip.
               </div>
 
-              {/* Step 2: Payment Method */}
-              <div className="space-y-2.5">
-                <label className="block text-xs font-black text-gray-700 uppercase">
-                  2. Select Payment Gateway
+              <div>
+                <label className="block text-[11px] font-bold text-gray-600 uppercase mb-1.5">
+                  Collaboration Type
                 </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setGateway('paystack')}
-                    className={`p-3.5 rounded-xl border-2 flex items-center gap-3 text-left transition ${
-                      gateway === 'paystack'
-                        ? 'border-brand-orange bg-orange-50/40'
-                        : 'border-gray-200 hover:border-gray-300'
-                    }`}
-                  >
-                    <CreditCard className="w-6 h-6 text-blue-600 shrink-0" />
-                    <div>
-                      <p className="font-black text-xs text-gray-900">Paystack (NGN)</p>
-                      <p className="text-[11px] text-gray-500">Naira Card, Bank Transfer &amp; USSD</p>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setGateway('nowpayments')}
-                    className={`p-3.5 rounded-xl border-2 flex items-center gap-3 text-left transition ${
-                      gateway === 'nowpayments'
-                        ? 'border-brand-orange bg-orange-50/40'
-                        : 'border-gray-200 hover:border-gray-300'
-                    }`}
-                  >
-                    <Coins className="w-6 h-6 text-emerald-600 shrink-0" />
-                    <div>
-                      <p className="font-black text-xs text-gray-900">NowPayments (Crypto)</p>
-                      <p className="text-[11px] text-gray-500">USDT (TRC20/BEP20), BTC, TRX &amp; ETH</p>
-                    </div>
-                  </button>
-                </div>
+                <select
+                  value={collabType}
+                  onChange={(e) => setCollabType(e.target.value)}
+                  className="w-full px-3 py-2.5 border border-gray-200 rounded-xl text-xs font-bold outline-none focus:border-brand-orange bg-white"
+                >
+                  {COLLAB_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
               </div>
 
-              <div className="flex justify-end gap-3 pt-2 border-t border-gray-100">
+              <div>
+                <label className="block text-[11px] font-bold text-gray-600 uppercase mb-1.5">
+                  Short Collaboration Note (Optional)
+                </label>
+                <textarea
+                  rows={3}
+                  maxLength={500}
+                  value={collabNote}
+                  onChange={(e) => setCollabNote(e.target.value)}
+                  placeholder="e.g. Offering 15% off for ji.africa buyers this week + sharing our ji.africa flyer on WhatsApp Status."
+                  className="w-full px-3 py-2 border border-gray-200 rounded-xl text-xs outline-none focus:border-brand-orange"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-gray-100">
                 <button
                   type="button"
-                  onClick={() => setBoostAd(null)}
-                  className="px-4 py-2.5 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-100"
+                  onClick={() => setCollabAd(null)}
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-100 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
-                  type="button"
-                  disabled={processingPayment}
-                  onClick={handleStartBoostCheckout}
-                  className="px-6 py-2.5 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black flex items-center gap-2 shadow-md disabled:opacity-60"
+                  type="submit"
+                  disabled={submittingCollab}
+                  className="px-5 py-2.5 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black flex items-center gap-1.5 shadow-sm disabled:opacity-60 cursor-pointer"
                 >
-                  {processingPayment && <Loader2 className="w-4 h-4 animate-spin" />}
-                  Proceed to {gateway === 'paystack' ? 'Paystack' : 'Crypto'} Checkout
+                  {submittingCollab && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  Submit Free Request
                 </button>
               </div>
             </div>
-          </div>
+          </form>
         </div>
       )}
     

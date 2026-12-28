@@ -145,7 +145,7 @@ function NavbarContent() {
       return;
     }
     try {
-      const res = await fetch(`${API_URL}/chat/threads`, {
+      const res = await fetch(`${API_URL}/chat/unread-count`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {

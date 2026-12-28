@@ -6,15 +6,20 @@ import {
   ArrowDown,
   ArrowUp,
   BadgeCheck,
+  Check,
+  Clock,
   ExternalLink,
   Eye,
+  Handshake,
   Loader2,
+  MessageCircle,
   Plus,
   RefreshCw,
   Save,
   Search,
   Star,
   Trash2,
+  X,
 } from "lucide-react";
 import { getAdPath } from "../../lib/adUrl";
 import { getPriorityBadgeClasses } from "../FeaturedAdsStrip";
@@ -34,6 +39,25 @@ interface FeaturedRow {
   seller_verified?: boolean;
   featured_priority_rank: number;
   featured_priority_label: string;
+  featured_expires_at?: string | null;
+}
+
+interface CollabRequestRow {
+  id: number;
+  ad_id: number;
+  user_id: number;
+  collab_type: string;
+  note?: string | null;
+  status: "pending" | "approved" | "declined";
+  created_at: string;
+  ad_title: string;
+  ad_slug?: string;
+  ad_price: number;
+  ad_image?: string | null;
+  seller_name?: string;
+  seller_shop_name?: string;
+  seller_phone?: string;
+  seller_verified?: boolean;
 }
 
 interface PoolAdRow {
@@ -93,6 +117,11 @@ export default function FeaturedAdsPanel({
 }: FeaturedAdsPanelProps) {
   const [featured, setFeatured] = useState<FeaturedRow[]>([]);
   const [pool, setPool] = useState<PoolAdRow[]>([]);
+  const [collabRequests, setCollabRequests] = useState<CollabRequestRow[]>([]);
+  const [collabDrafts, setCollabDrafts] = useState<
+    Record<number, { label: string; days: string }>
+  >({});
+  const [reviewingCollabId, setReviewingCollabId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [searchingPool, setSearchingPool] = useState(false);
@@ -148,10 +177,16 @@ export default function FeaturedAdsPanel({
         const url = new URL(`${apiUrl}/admin/featured-ads`);
         if (queryText.trim()) url.searchParams.set("search", queryText.trim());
         url.searchParams.set("limit", "60");
-        const res = await fetch(url.toString(), {
-          headers: getAuthHeadersRef.current(),
-          signal: controller.signal,
-        });
+        const [res, collabRes] = await Promise.all([
+          fetch(url.toString(), {
+            headers: getAuthHeadersRef.current(),
+            signal: controller.signal,
+          }),
+          fetch(`${apiUrl}/admin/featured-collab`, {
+            headers: getAuthHeadersRef.current(),
+            signal: controller.signal,
+          }).catch(() => null),
+        ]);
         if (!res.ok) {
           const errData = (await res.json().catch(() => ({}))) as { error?: string };
           notifyRef.current(errData.error || "Could not load featured ads");
@@ -170,6 +205,13 @@ export default function FeaturedAdsPanel({
         setFeatured(featList);
         setPool(poolList);
         syncDraftsFromList(featList);
+
+        if (collabRes?.ok) {
+          const cData = (await collabRes.json()) as { requests?: CollabRequestRow[] };
+          if (!controller.signal.aborted && Array.isArray(cData.requests)) {
+            setCollabRequests(cData.requests);
+          }
+        }
 
         if (lastReportedCountRef.current !== featList.length) {
           lastReportedCountRef.current = featList.length;
@@ -324,6 +366,35 @@ export default function FeaturedAdsPanel({
     }
   };
 
+  const handleReviewCollab = async (reqRow: CollabRequestRow, action: "approve" | "decline") => {
+    setReviewingCollabId(reqRow.id);
+    const draft = collabDrafts[reqRow.id] || { label: "Partner Deal", days: "14" };
+    try {
+      const res = await fetch(`${apiUrl}/admin/featured-collab/${reqRow.id}/review`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        body: JSON.stringify({
+          action,
+          priority_label: draft.label || "Partner Deal",
+          duration_days: Number(draft.days || 0),
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
+      if (res.ok) {
+        notify(data.message || (action === "approve" ? "Approved & featured!" : "Declined"));
+        await fetchData(search, true);
+      } else {
+        notify(data.error || "Could not review collaboration request");
+      }
+    } catch {
+      notify("Network error reviewing collaboration request");
+    } finally {
+      setReviewingCollabId(null);
+    }
+  };
+
+  const pendingCollabs = collabRequests.filter((r) => r.status === "pending");
+
   return (
     <div className="space-y-6">
       {/* Header Banner */}
@@ -356,6 +427,143 @@ export default function FeaturedAdsPanel({
           </Link>
         </div>
       </div>
+
+      {/* Incoming Seller Collaboration Requests (Zero-Payment Editorial Queue) */}
+      {pendingCollabs.length > 0 && (
+        <div className="bg-white rounded-2xl border border-orange-200 shadow-sm overflow-hidden">
+          <div className="p-4 sm:p-5 border-b border-orange-100 bg-orange-50/50 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-black text-gray-900 text-sm flex items-center gap-1.5">
+                <Handshake className="w-4 h-4 text-brand-orange" />
+                Incoming Seller Collaboration Requests ({pendingCollabs.length})
+              </h3>
+              <p className="text-[11px] text-gray-600">
+                Free merchant partnerships requesting Homepage Featured placement. Approve with one click or coordinate directly via WhatsApp.
+              </p>
+            </div>
+          </div>
+
+          <div className="divide-y divide-gray-100">
+            {pendingCollabs.map((reqRow) => {
+              const draft = collabDrafts[reqRow.id] || { label: "Partner Deal", days: "14" };
+              const cleanPhone = String(reqRow.seller_phone || "").replace(/[^0-9]/g, "");
+              const waPhone = cleanPhone.startsWith("0")
+                ? `234${cleanPhone.slice(1)}`
+                : cleanPhone;
+
+              return (
+                <div
+                  key={`collab-${reqRow.id}`}
+                  className="p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 hover:bg-orange-50/20 transition"
+                >
+                  <div className="flex items-start gap-3 min-w-0 flex-1">
+                    <img
+                      src={resolveThumb(reqRow.ad_image)}
+                      alt={reqRow.ad_title}
+                      className="w-16 h-12 rounded-lg object-cover border border-gray-200 shrink-0"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Link
+                          href={getAdPath({ id: reqRow.ad_id, slug: reqRow.ad_slug, title: reqRow.ad_title })}
+                          target="_blank"
+                          className="text-xs sm:text-sm font-black text-gray-900 hover:text-brand-orange truncate"
+                        >
+                          {reqRow.ad_title}
+                        </Link>
+                        <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-orange-100 text-brand-orange">
+                          {reqRow.collab_type}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-gray-500 mt-0.5">
+                        <span className="font-black text-brand-orange">
+                          ₦{Number(reqRow.ad_price || 0).toLocaleString("en-NG")}
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          {reqRow.seller_shop_name || reqRow.seller_name}
+                          {reqRow.seller_verified && <BadgeCheck className="w-3 h-3 text-blue-500" />}
+                        </span>
+                        {waPhone && (
+                          <a
+                            href={`https://wa.me/${waPhone}?text=${encodeURIComponent(
+                              `Hi ${reqRow.seller_shop_name || reqRow.seller_name}, regarding your Featured Collaboration request on ji.africa for "${reqRow.ad_title}".`
+                            )}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-emerald-700 font-bold hover:underline inline-flex items-center gap-0.5"
+                          >
+                            <MessageCircle className="w-3 h-3" /> WhatsApp
+                          </a>
+                        )}
+                      </div>
+                      {reqRow.note && (
+                        <p className="text-[11px] text-gray-700 mt-1 bg-gray-50 px-2.5 py-1.5 rounded-lg border border-gray-100">
+                          &ldquo;{reqRow.note}&rdquo;
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <input
+                      type="text"
+                      maxLength={40}
+                      list="ji-featured-label-presets"
+                      value={draft.label}
+                      onChange={(e) =>
+                        setCollabDrafts((prev) => ({
+                          ...prev,
+                          [reqRow.id]: { ...draft, label: e.target.value },
+                        }))
+                      }
+                      aria-label="Badge label"
+                      className="w-28 px-2 py-1.5 text-[11px] font-bold border border-gray-200 rounded-lg outline-none focus:border-brand-orange"
+                    />
+                    <select
+                      value={draft.days}
+                      onChange={(e) =>
+                        setCollabDrafts((prev) => ({
+                          ...prev,
+                          [reqRow.id]: { ...draft, days: e.target.value },
+                        }))
+                      }
+                      aria-label="Feature duration"
+                      className="px-2 py-1.5 text-[11px] font-bold border border-gray-200 rounded-lg outline-none focus:border-brand-orange bg-white"
+                    >
+                      <option value="7">7 Days</option>
+                      <option value="14">14 Days</option>
+                      <option value="30">30 Days</option>
+                      <option value="0">Indefinite</option>
+                    </select>
+                    <button
+                      type="button"
+                      disabled={reviewingCollabId === reqRow.id}
+                      onClick={() => void handleReviewCollab(reqRow, "approve")}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black inline-flex items-center gap-1 transition disabled:opacity-50 cursor-pointer"
+                    >
+                      {reviewingCollabId === reqRow.id ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Check className="w-3.5 h-3.5" />
+                      )}
+                      Approve
+                    </button>
+                    <button
+                      type="button"
+                      disabled={reviewingCollabId === reqRow.id}
+                      onClick={() => void handleReviewCollab(reqRow, "decline")}
+                      className="p-1.5 rounded-lg bg-gray-100 hover:bg-red-100 text-gray-600 hover:text-red-700 transition disabled:opacity-50 cursor-pointer"
+                      title="Decline request"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Active Featured Ads Queue */}
       <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
@@ -460,6 +668,12 @@ export default function FeaturedAdsPanel({
                         {isInactive && (
                           <span className="text-[10px] font-black bg-red-100 text-red-700 px-1.5 py-0.5 rounded">
                             Hidden ({ad.status})
+                          </span>
+                        )}
+                        {ad.featured_expires_at && (
+                          <span className="text-[10px] font-bold bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded inline-flex items-center gap-0.5">
+                            <Clock className="w-2.5 h-2.5" />
+                            Until {new Date(ad.featured_expires_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
                           </span>
                         )}
                       </div>
