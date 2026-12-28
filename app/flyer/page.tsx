@@ -4,7 +4,10 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
+  AlignCenter,
+  AlignLeft,
   ArrowLeft,
+  BookmarkCheck,
   Check,
   Copy,
   Crop,
@@ -19,6 +22,7 @@ import {
   Move,
   Palette,
   Phone,
+  QrCode,
   RotateCcw,
   RotateCw,
   Search,
@@ -42,15 +46,21 @@ import {
   extractImagePalette,
   FLYER_ASPECT_DIMENSIONS,
   FLYER_COLOR_PRESETS,
+  FLYER_CURRENCY_OPTIONS,
+  FLYER_FONT_OPTIONS,
+  FLYER_PHOTO_FILTERS,
   renderFlyerToCanvas,
   resolveActivePalette,
   type ExtractedPalette,
   type FlyerAspect,
+  type FlyerCurrencySymbol,
   type FlyerFontStyle,
+  type FlyerPhotoFilter,
   type FlyerPhotoLayout,
   type FlyerPhotoTransform,
   type FlyerRenderConfig,
   type FlyerTemplate,
+  type FlyerTextAlign,
   type LogoBackdrop,
   type LogoPlacement,
   type LogoSize,
@@ -60,9 +70,12 @@ import {
 const API_URL = "https://ji-africa-backend.onrender.com/api";
 const API_BASE = "https://ji-africa-backend.onrender.com";
 const FLYER_PREFS_KEY = "ji_flyer_studio_prefs_v2";
+const BRAND_KIT_KEY = "ji_flyer_brand_kit_v1";
 
 type EditorTab = "photo" | "details" | "style" | "brand";
 type SellerLogoSource = "none" | "profile" | "custom";
+type ExportFormat = "png" | "jpg";
+type QrMode = "whatsapp" | "ad";
 
 interface StoredUser {
   id?: number;
@@ -100,6 +113,10 @@ interface SavedFlyerPrefs {
   template?: FlyerTemplate;
   aspect?: FlyerAspect;
   fontStyle?: FlyerFontStyle;
+  textAlign?: FlyerTextAlign;
+  photoFilter?: FlyerPhotoFilter;
+  currencySymbol?: FlyerCurrencySymbol;
+  exportFormat?: ExportFormat;
   sellerLogoShape?: SellerLogoShape;
   logoPlacement?: LogoPlacement;
   logoSize?: LogoSize;
@@ -110,6 +127,33 @@ interface SavedFlyerPrefs {
   detailsScale?: number;
   sellerLogoScale?: number;
   platformLogoScale?: number;
+}
+
+interface SavedBrandKit {
+  savedAt: number;
+  template: FlyerTemplate;
+  aspect: FlyerAspect;
+  fontStyle: FlyerFontStyle;
+  textAlign: FlyerTextAlign;
+  themePresetId: string;
+  customAccentColor: string;
+  currencySymbol: FlyerCurrencySymbol;
+  phoneOnFlyer: string;
+  location: string;
+  socialHandle: string;
+  showSocialHandle: boolean;
+  sellerLogoSource: SellerLogoSource;
+  customSellerLogoDataUrl: string;
+  sellerLogoShape: SellerLogoShape;
+  sellerShopName: string;
+  showSellerShopName: boolean;
+  logoPlacement: LogoPlacement;
+  sellerLogoScale: number;
+  platformLogoScale: number;
+  logoBackdrop: LogoBackdrop;
+  titleScale: number;
+  priceScale: number;
+  detailsScale: number;
 }
 
 const PROMO_TAG_PRESETS = [
@@ -177,7 +221,53 @@ const TEMPLATE_OPTIONS: Array<{
     desc: "Bold sale + % off seal",
     previewBg: "bg-gradient-to-br from-orange-600 via-amber-600 to-rose-700",
   },
+  {
+    id: "split",
+    name: "Split Magazine",
+    shortName: "Split",
+    desc: "Side-by-side catalog",
+    previewBg: "bg-gradient-to-r from-stone-200 via-stone-200 to-slate-900",
+  },
+  {
+    id: "poster",
+    name: "Deal Poster",
+    shortName: "Poster",
+    desc: "Bold framed deal card",
+    previewBg: "bg-amber-50 border-4 border-brand-orange",
+  },
 ];
+
+function formatWhatsAppDigits(rawPhone: string): string {
+  const digits = String(rawPhone || "").replace(/[^0-9]/g, "");
+  if (!digits) return "";
+  if (digits.startsWith("0") && digits.length >= 10) return `234${digits.slice(1)}`;
+  return digits;
+}
+
+async function compressLogoForStorage(dataUrl: string): Promise<string> {
+  if (!dataUrl || typeof document === "undefined") return "";
+  if (!dataUrl.startsWith("data:") || dataUrl.length < 180_000) return dataUrl;
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const maxSide = 320;
+        const scale = Math.min(1, maxSide / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        const ctx = c.getContext("2d");
+        if (!ctx) return resolve("");
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL("image/png"));
+      } catch {
+        resolve("");
+      }
+    };
+    img.onerror = () => resolve("");
+    img.src = dataUrl;
+  });
+}
 
 const LOGO_PLACEMENT_OPTIONS: Array<{
   id: LogoPlacement;
@@ -282,8 +372,10 @@ function FlyerStudioInner() {
   // Content State
   const [title, setTitle] = useState("");
   const [tagline, setTagline] = useState("");
+  const [highlights, setHighlights] = useState("");
   const [promoTag, setPromoTag] = useState("");
   const [ctaText, setCtaText] = useState("");
+  const [currencySymbol, setCurrencySymbol] = useState<FlyerCurrencySymbol>("₦");
   const [price, setPrice] = useState("");
   const [oldPrice, setOldPrice] = useState("");
   const [showPrice, setShowPrice] = useState(true);
@@ -294,12 +386,18 @@ function FlyerStudioInner() {
   const [showCondition, setShowCondition] = useState(true);
   const [phoneOnFlyer, setPhoneOnFlyer] = useState("");
   const [showPhone, setShowPhone] = useState(true);
+  const [socialHandle, setSocialHandle] = useState("");
+  const [showSocialHandle, setShowSocialHandle] = useState(true);
   const [jiTrustBadge, setJiTrustBadge] = useState(false);
+  const [showQrCode, setShowQrCode] = useState(false);
+  const [qrMode, setQrMode] = useState<QrMode>("whatsapp");
 
-  // Style, Typography Size & Color State
+  // Style, Typography Size, Photo Filter & Color State
   const [template, setTemplate] = useState<FlyerTemplate>("showcase");
   const [aspect, setAspect] = useState<FlyerAspect>("story");
   const [fontStyle, setFontStyle] = useState<FlyerFontStyle>("modern");
+  const [textAlign, setTextAlign] = useState<FlyerTextAlign>("left");
+  const [photoFilter, setPhotoFilter] = useState<FlyerPhotoFilter>("none");
   const [themePresetId, setThemePresetId] = useState<string>("auto");
   const [customAccentColor, setCustomAccentColor] = useState<string>("#C2410C");
   const [extractedPalette, setExtractedPalette] = useState<ExtractedPalette | null>(null);
@@ -307,7 +405,7 @@ function FlyerStudioInner() {
   const [priceScale, setPriceScale] = useState<number>(1);
   const [detailsScale, setDetailsScale] = useState<number>(1);
 
-  // Logo & Brand State (Seller logo opt-in; live Ji.Africa footer logo always visible & sizable)
+  // Logo, Brand Kit & Export Format State
   const [sellerLogoSource, setSellerLogoSource] = useState<SellerLogoSource>("none");
   const [customSellerLogoUrl, setCustomSellerLogoUrl] = useState<string>("");
   const [sellerLogoShape, setSellerLogoShape] = useState<SellerLogoShape>("circle");
@@ -318,6 +416,9 @@ function FlyerStudioInner() {
   const [sellerLogoScale, setSellerLogoScale] = useState<number>(1);
   const [platformLogoScale, setPlatformLogoScale] = useState<number>(1.12);
   const [logoBackdrop, setLogoBackdrop] = useState<LogoBackdrop>("auto");
+  const [exportFormat, setExportFormat] = useState<ExportFormat>("png");
+  const [savedBrandKit, setSavedBrandKit] = useState<SavedBrandKit | null>(null);
+  const [brandKitNotice, setBrandKitNotice] = useState("");
   const [prefsLoaded, setPrefsLoaded] = useState(false);
 
   // Export & Share State
@@ -413,6 +514,10 @@ function FlyerStudioInner() {
             if (parsed.template) setTemplate(parsed.template);
             if (parsed.aspect) setAspect(parsed.aspect);
             if (parsed.fontStyle) setFontStyle(parsed.fontStyle);
+            if (parsed.textAlign) setTextAlign(parsed.textAlign);
+            if (parsed.photoFilter) setPhotoFilter(parsed.photoFilter);
+            if (parsed.currencySymbol) setCurrencySymbol(parsed.currencySymbol);
+            if (parsed.exportFormat) setExportFormat(parsed.exportFormat);
             if (parsed.sellerLogoShape) setSellerLogoShape(parsed.sellerLogoShape);
             if (parsed.logoPlacement) setLogoPlacement(parsed.logoPlacement);
             if (parsed.logoSize) setLogoSize(parsed.logoSize);
@@ -427,6 +532,13 @@ function FlyerStudioInner() {
             if (typeof parsed.platformLogoScale === "number") {
               setPlatformLogoScale(Math.max(0.85, Math.min(1.45, parsed.platformLogoScale)));
             }
+          }
+        }
+        const rawKit = localStorage.getItem(BRAND_KIT_KEY);
+        if (rawKit && !cancelled) {
+          const parsedKit = JSON.parse(rawKit) as SavedBrandKit;
+          if (parsedKit && typeof parsedKit === "object") {
+            setSavedBrandKit(parsedKit);
           }
         }
       } catch {}
@@ -589,6 +701,10 @@ function FlyerStudioInner() {
         template,
         aspect,
         fontStyle,
+        textAlign,
+        photoFilter,
+        currencySymbol,
+        exportFormat,
         sellerLogoShape,
         logoPlacement,
         logoSize,
@@ -607,6 +723,10 @@ function FlyerStudioInner() {
     template,
     aspect,
     fontStyle,
+    textAlign,
+    photoFilter,
+    currencySymbol,
+    exportFormat,
     sellerLogoShape,
     logoPlacement,
     logoSize,
@@ -618,6 +738,92 @@ function FlyerStudioInner() {
     sellerLogoScale,
     platformLogoScale,
   ]);
+
+  // Save & Apply 1-Click Brand Kit (persists custom logo, colors, typography & shop details locally!)
+  const handleSaveBrandKit = async () => {
+    try {
+      const compactLogo =
+        sellerLogoSource === "custom" && customSellerLogoUrl
+          ? await compressLogoForStorage(customSellerLogoUrl)
+          : "";
+      const kit: SavedBrandKit = {
+        savedAt: Date.now(),
+        template,
+        aspect,
+        fontStyle,
+        textAlign,
+        themePresetId,
+        customAccentColor,
+        currencySymbol,
+        phoneOnFlyer: phoneOnFlyer.trim(),
+        location: location.trim(),
+        socialHandle: socialHandle.trim(),
+        showSocialHandle,
+        sellerLogoSource,
+        customSellerLogoDataUrl: compactLogo,
+        sellerLogoShape,
+        sellerShopName: sellerShopName.trim(),
+        showSellerShopName,
+        logoPlacement,
+        sellerLogoScale,
+        platformLogoScale,
+        logoBackdrop,
+        titleScale,
+        priceScale,
+        detailsScale,
+      };
+      localStorage.setItem(BRAND_KIT_KEY, JSON.stringify(kit));
+      setSavedBrandKit(kit);
+      setBrandKitNotice("Brand Kit saved! Apply it anytime in 1 tap.");
+      setTimeout(() => setBrandKitNotice(""), 3200);
+    } catch {
+      setBrandKitNotice("Could not save Brand Kit (logo file may be too large for browser storage).");
+      setTimeout(() => setBrandKitNotice(""), 3500);
+    }
+  };
+
+  const handleApplyBrandKit = (kit: SavedBrandKit) => {
+    setTemplate(kit.template);
+    setAspect(kit.aspect);
+    setFontStyle(kit.fontStyle);
+    setTextAlign(kit.textAlign);
+    setThemePresetId(kit.themePresetId);
+    setCustomAccentColor(kit.customAccentColor);
+    setCurrencySymbol(kit.currencySymbol || "₦");
+    if (kit.phoneOnFlyer) setPhoneOnFlyer(kit.phoneOnFlyer);
+    if (kit.location) setLocation(kit.location);
+    if (kit.socialHandle) setSocialHandle(kit.socialHandle);
+    setShowSocialHandle(kit.showSocialHandle);
+    if (kit.sellerLogoSource === "custom" && kit.customSellerLogoDataUrl) {
+      setCustomSellerLogoUrl(kit.customSellerLogoDataUrl);
+      setSellerLogoSource("custom");
+    } else if (kit.sellerLogoSource === "profile" && profileLogoCandidate) {
+      setSellerLogoSource("profile");
+    } else {
+      setSellerLogoSource("none");
+    }
+    setSellerLogoShape(kit.sellerLogoShape);
+    if (kit.sellerShopName) setSellerShopName(kit.sellerShopName);
+    setShowSellerShopName(kit.showSellerShopName);
+    setLogoPlacement(kit.logoPlacement);
+    setSellerLogoScale(kit.sellerLogoScale);
+    setPlatformLogoScale(Math.max(0.85, Math.min(1.45, kit.platformLogoScale || 1.12)));
+    setLogoBackdrop(kit.logoBackdrop);
+    setTitleScale(kit.titleScale || 1);
+    setPriceScale(kit.priceScale || 1);
+    setDetailsScale(kit.detailsScale || 1);
+    setBrandKitNotice("Brand Kit applied!");
+    setTimeout(() => setBrandKitNotice(""), 2600);
+  };
+
+  const handleClearBrandKit = () => {
+    try {
+      localStorage.removeItem(BRAND_KIT_KEY);
+    } catch {}
+    setSavedBrandKit(null);
+    setBrandKitNotice("Saved Brand Kit cleared.");
+    setTimeout(() => setBrandKitNotice(""), 2400);
+  };
 
   // Auto-extract smart color palette whenever main product photo changes
   useEffect(() => {
@@ -735,7 +941,7 @@ function FlyerStudioInner() {
       ? Math.round(((numericOldPrice - numericPrice) / numericOldPrice) * 100)
       : 0;
   const formattedPrice =
-    numericPrice > 0 ? `₦${Math.round(numericPrice).toLocaleString("en-NG")}` : "";
+    numericPrice > 0 ? `${currencySymbol}${Math.round(numericPrice).toLocaleString("en-NG")}` : "";
   const displayTitle = title.trim() || "Your Product Title";
   const displayLocation = location.trim() || "Nigeria";
   const displayPhone = phoneOnFlyer.trim();
@@ -748,15 +954,30 @@ function FlyerStudioInner() {
   const fullShareUrl = linkedAdId
     ? `https://www.ji.africa/ad/${adSlug}`
     : "https://www.ji.africa";
+  const shortAdQrUrl = linkedAdId ? `https://ji.africa/ad/${linkedAdId}` : "https://ji.africa";
+  const waPhoneDigits = formatWhatsAppDigits(displayPhone);
+  const resolvedQrUrl =
+    qrMode === "ad" && linkedAdId
+      ? shortAdQrUrl
+      : waPhoneDigits
+      ? `https://wa.me/${waPhoneDigits}`
+      : shortAdQrUrl;
+  const resolvedQrLabel =
+    qrMode === "ad" && linkedAdId
+      ? "SCAN TO VIEW"
+      : waPhoneDigits
+      ? "SCAN TO CHAT"
+      : "JI.AFRICA";
 
   const whatsappCaption = [
     promoTag.trim() ? `✨ *${promoTag.trim().toUpperCase()}*` : "",
     `🔥 *${displayTitle}*`,
     tagline.trim() ? tagline.trim() : "",
+    highlights.trim() ? `⭐ ${highlights.trim()}` : "",
     showPrice && numericPrice > 0
       ? `💰 *Price:* ${formattedPrice}${
           numericOldPrice > numericPrice
-            ? ` ~(₦${Math.round(numericOldPrice).toLocaleString("en-NG")})~${
+            ? ` ~(${currencySymbol}${Math.round(numericOldPrice).toLocaleString("en-NG")})~${
                 discountPct >= 5 ? ` (-${discountPct}%)` : ""
               }`
             : ""
@@ -765,6 +986,9 @@ function FlyerStudioInner() {
     ctaText.trim() ? `✅ ${ctaText.trim()}` : "",
     showLocation && location.trim() ? `📍 *Location:* ${location.trim()}` : "",
     showPhone && displayPhone ? `📞 *Call / WhatsApp:* ${displayPhone}` : "",
+    showSocialHandle && socialHandle.trim()
+      ? `📲 *Follow:* ${socialHandle.trim().startsWith("@") ? socialHandle.trim() : `@${socialHandle.trim()}`}`
+      : "",
     jiTrustBadge ? "🛡️ *JI Trust Escrow Protected*" : "",
     linkedAdId
       ? `🔗 *Order Safely:* ${fullShareUrl}`
@@ -789,6 +1013,9 @@ function FlyerStudioInner() {
       template,
       aspect,
       fontStyle,
+      textAlign,
+      photoFilter,
+      currencySymbol,
       themePresetId,
       customAccentColor,
       extractedPalette,
@@ -804,6 +1031,7 @@ function FlyerStudioInner() {
       platformLogoScale,
       title,
       tagline,
+      highlights,
       promoTag,
       ctaText,
       price: numericPrice,
@@ -816,7 +1044,12 @@ function FlyerStudioInner() {
       showCondition,
       phone: phoneOnFlyer,
       showPhone,
+      socialHandle,
+      showSocialHandle,
       showJiTrust: jiTrustBadge,
+      showQrCode,
+      qrUrl: resolvedQrUrl,
+      qrLabel: resolvedQrLabel,
       showPlatformLogo: true,
       platformSiteName: branding.siteName || "Ji.Africa",
       platformLogoLightUrl: withAssetVersion(branding.logoLightUrl, branding.version),
@@ -834,6 +1067,9 @@ function FlyerStudioInner() {
       template,
       aspect,
       fontStyle,
+      textAlign,
+      photoFilter,
+      currencySymbol,
       themePresetId,
       customAccentColor,
       extractedPalette,
@@ -848,6 +1084,7 @@ function FlyerStudioInner() {
       platformLogoScale,
       title,
       tagline,
+      highlights,
       promoTag,
       ctaText,
       numericPrice,
@@ -860,7 +1097,12 @@ function FlyerStudioInner() {
       showCondition,
       phoneOnFlyer,
       showPhone,
+      socialHandle,
+      showSocialHandle,
       jiTrustBadge,
+      showQrCode,
+      resolvedQrUrl,
+      resolvedQrLabel,
       branding,
       resolvedSellerLogoUrl,
       sellerLogoShape,
@@ -927,26 +1169,28 @@ function FlyerStudioInner() {
 
   const buildDownloadFilename = useCallback(() => {
     const slug = slugifyAdTitle(title) || "product";
-    return linkedAdId ? `flyer-${slug}-${linkedAdId}.png` : `flyer-${slug}-${aspect}.png`;
-  }, [title, linkedAdId, aspect]);
+    const ext = exportFormat === "jpg" ? "jpg" : "png";
+    return linkedAdId ? `flyer-${slug}-${linkedAdId}.${ext}` : `flyer-${slug}-${aspect}.${ext}`;
+  }, [title, linkedAdId, aspect, exportFormat]);
 
   const triggerDownload = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     try {
-      const pngUrl = canvas.toDataURL("image/png");
+      const mime = exportFormat === "jpg" ? "image/jpeg" : "image/png";
+      const dataUrl = exportFormat === "jpg" ? canvas.toDataURL(mime, 0.92) : canvas.toDataURL(mime);
       const a = document.createElement("a");
-      a.href = pngUrl;
+      a.href = dataUrl;
       a.download = buildDownloadFilename();
       a.click();
     } catch {
       setStatusMsg(
-        "Could not export PNG due to cross-origin image restriction. Try uploading the photo directly from your device."
+        "Could not export image due to cross-origin image restriction. Try uploading the photo directly from your device."
       );
     }
-  }, [buildDownloadFilename]);
+  }, [buildDownloadFilename, exportFormat]);
 
-  // Mobile-friendly 1-tap Share (sends actual PNG image + caption via Web Share API when supported; falls back cleanly to WhatsApp web)
+  // Mobile-friendly 1-tap Share (sends actual PNG/JPG image + caption via Web Share API when supported; falls back cleanly to WhatsApp web)
   const handleShareFlyer = async () => {
     const canvas = canvasRef.current;
     const waFallbackUrl = `https://wa.me/?text=${encodeURIComponent(whatsappCaption)}`;
@@ -954,11 +1198,12 @@ function FlyerStudioInner() {
     if (canvas && typeof navigator !== "undefined" && typeof navigator.share === "function") {
       setSharingNative(true);
       try {
+        const mime = exportFormat === "jpg" ? "image/jpeg" : "image/png";
         const blob = await new Promise<Blob | null>((resolve) =>
-          canvas.toBlob((b) => resolve(b), "image/png")
+          canvas.toBlob((b) => resolve(b), mime, exportFormat === "jpg" ? 0.92 : undefined)
         );
         if (blob) {
-          const file = new File([blob], buildDownloadFilename(), { type: "image/png" });
+          const file = new File([blob], buildDownloadFilename(), { type: mime });
           const shareData: ShareData = {
             title: displayTitle,
             text: whatsappCaption,
@@ -1719,6 +1964,48 @@ function FlyerStudioInner() {
                       </div>
                     </div>
 
+                    {/* 1-Tap Studio Photo Filters */}
+                    <div className="space-y-2 pt-1">
+                      <div className="flex items-center justify-between">
+                        <label className="text-[11px] font-black uppercase tracking-wider text-gray-500">
+                          1-Tap Photo Studio Filter
+                        </label>
+                        {photoFilter !== "none" && (
+                          <button
+                            type="button"
+                            onClick={() => setPhotoFilter("none")}
+                            className="text-[10.5px] font-bold text-gray-400 hover:text-brand-orange cursor-pointer"
+                          >
+                            Reset Filter
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                        {FLYER_PHOTO_FILTERS.map((flt) => {
+                          const active = photoFilter === flt.id;
+                          return (
+                            <button
+                              key={flt.id}
+                              type="button"
+                              onClick={() => setPhotoFilter(flt.id)}
+                              className={`p-1.5 rounded-xl border text-center transition cursor-pointer ${
+                                active
+                                  ? "border-brand-orange bg-orange-50/70 dark:bg-brand-orange/15 ring-1 ring-brand-orange/25"
+                                  : "border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 hover:border-brand-orange/60"
+                              }`}
+                            >
+                              <div
+                                className={`h-5 w-full rounded-md bg-gradient-to-r ${flt.swatchClass} border border-black/10 mb-1`}
+                              />
+                              <span className="text-[10px] font-extrabold text-gray-800 dark:text-neutral-200 block truncate">
+                                {flt.label}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
                     {/* Zoom & Position Sliders */}
                     <div className="space-y-4 bg-gray-50/80 dark:bg-neutral-800/50 rounded-2xl p-4 border border-gray-100 dark:border-neutral-800">
                       <div>
@@ -1867,6 +2154,23 @@ function FlyerStudioInner() {
                         />
                       </div>
 
+                      <div className="sm:col-span-2">
+                        <label className="flex items-center justify-between text-[11px] font-bold text-gray-500 uppercase mb-1">
+                          <span>Quick Specs / Highlights Chips (Optional)</span>
+                          <span className="text-[10px] font-semibold normal-case text-gray-400">
+                            Separate up to 4 with commas
+                          </span>
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={120}
+                          value={highlights}
+                          onChange={(e) => setHighlights(e.target.value)}
+                          placeholder="e.g. 256GB, UK Used, Free Delivery, 6-Month Warranty"
+                          className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm outline-none focus:border-brand-orange"
+                        />
+                      </div>
+
                       {!linkedAdId && (
                         <div className="sm:col-span-2">
                           <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
@@ -1894,8 +2198,20 @@ function FlyerStudioInner() {
                       )}
 
                       <div>
-                        <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
-                          Price (₦)
+                        <label className="flex items-center justify-between text-[11px] font-bold text-gray-500 uppercase mb-1">
+                          <span>Price ({currencySymbol})</span>
+                          <select
+                            aria-label="Currency"
+                            value={currencySymbol}
+                            onChange={(e) => setCurrencySymbol(e.target.value as FlyerCurrencySymbol)}
+                            className="text-[10px] font-black text-brand-orange bg-orange-50 dark:bg-orange-950/40 border border-orange-200 dark:border-orange-900 rounded-md px-1.5 py-0.5 outline-none cursor-pointer"
+                          >
+                            {FLYER_CURRENCY_OPTIONS.map((opt) => (
+                              <option key={opt.symbol} value={opt.symbol}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
                         </label>
                         <input
                           type="text"
@@ -1985,6 +2301,23 @@ function FlyerStudioInner() {
                           className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm outline-none focus:border-brand-orange"
                         />
                       </div>
+
+                      <div className="sm:col-span-2">
+                        <label className="flex items-center justify-between text-[11px] font-bold text-gray-500 uppercase mb-1">
+                          <span>Instagram / TikTok Handle (Optional)</span>
+                          <span className="text-[10px] font-semibold normal-case text-gray-400">
+                            Printed in flyer footer
+                          </span>
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={40}
+                          value={socialHandle}
+                          onChange={(e) => setSocialHandle(e.target.value)}
+                          placeholder="e.g. @salmahijabs"
+                          className="w-full px-3.5 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-sm outline-none focus:border-brand-orange"
+                        />
+                      </div>
                     </div>
 
                     {/* Quick Promo Eyebrow Chips */}
@@ -2047,18 +2380,20 @@ function FlyerStudioInner() {
                       <p className="text-[10px] font-black uppercase tracking-wider text-gray-400 mb-2">
                         Show / Hide Elements on Flyer
                       </p>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                         {[
                           { label: "Price", checked: showPrice, set: setShowPrice },
-                          { label: "Negotiable Tag", checked: isNegotiable, set: setIsNegotiable },
-                          { label: "Phone Number", checked: showPhone, set: setShowPhone },
+                          { label: "Negotiable", checked: isNegotiable, set: setIsNegotiable },
+                          { label: "Phone", checked: showPhone, set: setShowPhone },
                           { label: "Location", checked: showLocation, set: setShowLocation },
                           { label: "Condition", checked: showCondition, set: setShowCondition },
+                          { label: "Social @handle", checked: showSocialHandle, set: setShowSocialHandle },
                           { label: "JI Trust Badge", checked: jiTrustBadge, set: setJiTrustBadge },
+                          { label: "Scan QR Code", checked: showQrCode, set: setShowQrCode },
                         ].map((opt) => (
                           <label
                             key={opt.label}
-                            className="flex items-center gap-2 px-3 py-2 rounded-xl bg-gray-50 dark:bg-neutral-800/70 border border-gray-200/80 dark:border-neutral-700 text-xs font-bold text-gray-700 dark:text-neutral-200 cursor-pointer"
+                            className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-gray-50 dark:bg-neutral-800/70 border border-gray-200/80 dark:border-neutral-700 text-[11.5px] font-bold text-gray-700 dark:text-neutral-200 cursor-pointer"
                           >
                             <input
                               type="checkbox"
@@ -2070,6 +2405,42 @@ function FlyerStudioInner() {
                           </label>
                         ))}
                       </div>
+
+                      {showQrCode && (
+                        <div className="mt-2.5 p-2.5 rounded-xl bg-emerald-50/70 dark:bg-neutral-800 border border-emerald-200/80 dark:border-neutral-700 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                          <span className="font-bold text-emerald-900 dark:text-emerald-300 inline-flex items-center gap-1.5">
+                            <QrCode className="w-3.5 h-3.5" />
+                            QR scans to:{" "}
+                            <span className="font-mono text-[10.5px]">{resolvedQrUrl}</span>
+                          </span>
+                          {linkedAdId && (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => setQrMode("whatsapp")}
+                                className={`px-2 py-0.5 rounded-md font-bold text-[10px] cursor-pointer ${
+                                  qrMode === "whatsapp"
+                                    ? "bg-emerald-700 text-white"
+                                    : "bg-white text-gray-700 border border-gray-200"
+                                }`}
+                              >
+                                WhatsApp
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setQrMode("ad")}
+                                className={`px-2 py-0.5 rounded-md font-bold text-[10px] cursor-pointer ${
+                                  qrMode === "ad"
+                                    ? "bg-emerald-700 text-white"
+                                    : "bg-white text-gray-700 border border-gray-200"
+                                }`}
+                              >
+                                Ad Link
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex justify-end">
@@ -2087,12 +2458,12 @@ function FlyerStudioInner() {
                 {/* TAB 3: STYLE & COLORS */}
                 {activeTab === "style" && (
                   <div className="space-y-5">
-                    {/* 6 Modern Templates */}
+                    {/* 8 Modern Templates */}
                     <div>
                       <label className="block text-[11px] font-black uppercase tracking-wider text-gray-500 mb-2">
-                        Layout Style (6 Modern Variations)
+                        Layout Style (8 Modern Variations)
                       </label>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                         {TEMPLATE_OPTIONS.map((tpl) => {
                           const active = template === tpl.id;
                           return (
@@ -2107,12 +2478,12 @@ function FlyerStudioInner() {
                               }`}
                             >
                               <div
-                                className={`h-10 w-full rounded-lg mb-1.5 border border-black/10 ${tpl.previewBg}`}
+                                className={`h-9 w-full rounded-lg mb-1.5 border border-black/10 ${tpl.previewBg}`}
                               />
-                              <p className="text-[11px] font-black text-gray-900 dark:text-neutral-100 leading-tight">
+                              <p className="text-[11px] font-black text-gray-900 dark:text-neutral-100 leading-tight truncate">
                                 {tpl.name}
                               </p>
-                              <p className="text-[9.5px] text-gray-500 leading-tight mt-0.5">
+                              <p className="text-[9.5px] text-gray-500 leading-tight mt-0.5 truncate">
                                 {tpl.desc}
                               </p>
                             </button>
@@ -2121,7 +2492,7 @@ function FlyerStudioInner() {
                       </div>
                     </div>
 
-                    {/* Output Aspect Format + Typography */}
+                    {/* Output Aspect Format + Text Alignment */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label className="block text-[11px] font-black uppercase tracking-wider text-gray-500 mb-2">
@@ -2147,32 +2518,55 @@ function FlyerStudioInner() {
 
                       <div>
                         <label className="block text-[11px] font-black uppercase tracking-wider text-gray-500 mb-2">
-                          <Type className="w-3 h-3 inline mr-1" /> Typography
+                          Text Alignment
                         </label>
                         <div className="grid grid-cols-2 gap-1.5">
                           <button
                             type="button"
-                            onClick={() => setFontStyle("modern")}
-                            className={`py-2 px-3 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
-                              fontStyle === "modern"
+                            onClick={() => setTextAlign("left")}
+                            className={`py-2 px-3 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                              textAlign === "left"
                                 ? "bg-gray-900 text-white border-gray-900"
                                 : "bg-gray-50 dark:bg-neutral-800 border-gray-200 dark:border-neutral-700 text-gray-700 dark:text-neutral-300"
                             }`}
                           >
-                            Modern Sans
+                            <AlignLeft className="w-3.5 h-3.5" /> Left
                           </button>
                           <button
                             type="button"
-                            onClick={() => setFontStyle("classic")}
-                            className={`py-2 px-3 rounded-xl border text-xs font-serif font-bold transition cursor-pointer ${
-                              fontStyle === "classic"
+                            onClick={() => setTextAlign("center")}
+                            className={`py-2 px-3 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                              textAlign === "center"
                                 ? "bg-gray-900 text-white border-gray-900"
                                 : "bg-gray-50 dark:bg-neutral-800 border-gray-200 dark:border-neutral-700 text-gray-700 dark:text-neutral-300"
                             }`}
                           >
-                            Classic Serif
+                            <AlignCenter className="w-3.5 h-3.5" /> Centered
                           </button>
                         </div>
+                      </div>
+                    </div>
+
+                    {/* 5 Curated Designer Fonts */}
+                    <div>
+                      <label className="block text-[11px] font-black uppercase tracking-wider text-gray-500 mb-2">
+                        <Type className="w-3 h-3 inline mr-1" /> Typography (5 Designer Fonts)
+                      </label>
+                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+                        {FLYER_FONT_OPTIONS.map((f) => (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => setFontStyle(f.id)}
+                            className={`py-2 px-2 rounded-xl border text-[11px] transition cursor-pointer truncate ${f.previewClass} ${
+                              fontStyle === f.id
+                                ? "bg-gray-900 text-white border-gray-900 shadow-2xs"
+                                : "bg-gray-50 dark:bg-neutral-800 border-gray-200 dark:border-neutral-700 text-gray-700 dark:text-neutral-300 hover:border-brand-orange"
+                            }`}
+                          >
+                            {f.label}
+                          </button>
+                        ))}
                       </div>
                     </div>
 
@@ -2371,6 +2765,52 @@ function FlyerStudioInner() {
                 {/* TAB 4: LOGO & BRANDING */}
                 {activeTab === "brand" && (
                   <div className="space-y-5">
+                    {/* 1-Click My Brand Kit (Saves logo, colors, fonts, phone, social handle & sizes!) */}
+                    <div className="p-4 rounded-2xl bg-gray-950 text-white space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-black flex items-center gap-1.5">
+                            <BookmarkCheck className="w-4 h-4 text-amber-400" />
+                            My Brand Kit (10-Second Repeat Flyers)
+                          </p>
+                          <p className="text-[10.5px] text-gray-300 mt-0.5">
+                            Save your shop logo, colors, font, phone &amp; handle once — reuse on future flyers in 1 tap.
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => void handleSaveBrandKit()}
+                            className="px-3 py-1.5 rounded-lg bg-brand-orange hover:bg-orange-600 text-white text-[11px] font-black transition cursor-pointer"
+                          >
+                            Save Brand Kit
+                          </button>
+                          {savedBrandKit && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleApplyBrandKit(savedBrandKit)}
+                                className="px-3 py-1.5 rounded-lg bg-white text-gray-900 hover:bg-gray-100 text-[11px] font-black transition cursor-pointer"
+                              >
+                                Apply Kit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={handleClearBrandKit}
+                                title="Clear saved Brand Kit"
+                                className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      {brandKitNotice && (
+                        <p className="text-[11px] font-bold text-emerald-300">{brandKitNotice}</p>
+                      )}
+                    </div>
+
                     {/* Seller's Own Logo Source */}
                     <div className="space-y-3">
                       <label className="block text-[11px] font-black uppercase tracking-wider text-gray-500">
@@ -2670,13 +3110,45 @@ function FlyerStudioInner() {
                     </div>
                   )}
 
+                  {/* Export Format Switcher (HD PNG vs Fast WhatsApp JPG) */}
+                  <div className="flex items-center justify-between gap-2 px-1">
+                    <span className="text-[10.5px] font-black uppercase tracking-wider text-gray-500">
+                      Export Format
+                    </span>
+                    <div className="inline-flex bg-gray-100 dark:bg-neutral-800 p-0.5 rounded-lg border border-gray-200 dark:border-neutral-700">
+                      <button
+                        type="button"
+                        onClick={() => setExportFormat("png")}
+                        className={`px-2.5 py-1 rounded-md text-[10.5px] font-black transition cursor-pointer ${
+                          exportFormat === "png"
+                            ? "bg-white dark:bg-neutral-900 text-gray-900 dark:text-white shadow-2xs"
+                            : "text-gray-500 hover:text-gray-800"
+                        }`}
+                      >
+                        HD PNG (Sharpest)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setExportFormat("jpg")}
+                        className={`px-2.5 py-1 rounded-md text-[10.5px] font-black transition cursor-pointer ${
+                          exportFormat === "jpg"
+                            ? "bg-white dark:bg-neutral-900 text-brand-orange shadow-2xs"
+                            : "text-gray-500 hover:text-gray-800"
+                        }`}
+                      >
+                        Fast JPG (WhatsApp)
+                      </button>
+                    </div>
+                  </div>
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <button
                       type="button"
                       onClick={triggerDownload}
                       className="py-3 px-4 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black flex items-center justify-center gap-2 shadow-sm transition cursor-pointer"
                     >
-                      <Download className="w-4 h-4" /> Download High-Res PNG
+                      <Download className="w-4 h-4" />
+                      {exportFormat === "jpg" ? "Download Fast JPG" : "Download HD PNG"}
                     </button>
                     <button
                       type="button"

@@ -252,6 +252,8 @@ export default function WhatsAppShareFlyerModal({
                   { id: "luxe", label: "Luxe" },
                   { id: "gallery", label: "Gallery" },
                   { id: "promo", label: "Promo" },
+                  { id: "split", label: "Split" },
+                  { id: "poster", label: "Poster" },
                 ] as const
               ).map((t) => (
                 <button
