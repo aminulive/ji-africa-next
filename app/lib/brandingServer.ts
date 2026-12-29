@@ -22,6 +22,6 @@ export async function getCachedSiteBranding(): Promise<SiteBranding> {
   } catch {}
 
   // Never poison the cache for hours if backend briefly times out or returns 502
-  cacheLife({ stale: 5, revalidate: 20, expire: 60 });
+  cacheLife({ stale: 30, revalidate: 120, expire: 300 });
   return DEFAULT_BRANDING;
 }

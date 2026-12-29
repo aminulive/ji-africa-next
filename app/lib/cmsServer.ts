@@ -24,7 +24,7 @@ export async function getCachedSiteCms(): Promise<SiteCmsConfig> {
     }
   } catch {}
 
-  cacheLife({ stale: 5, revalidate: 20, expire: 60 });
+  cacheLife({ stale: 30, revalidate: 120, expire: 300 });
   return DEFAULT_SITE_CMS;
 }
 
@@ -34,7 +34,7 @@ export async function getCachedCmsPage(slug: string): Promise<CmsPageRecord | nu
 
   const cleanSlug = String(slug || "").trim().toLowerCase();
   if (!cleanSlug) {
-    cacheLife({ stale: 5, revalidate: 15, expire: 60 });
+    cacheLife({ stale: 30, revalidate: 120, expire: 300 });
     return null;
   }
 
@@ -51,7 +51,7 @@ export async function getCachedCmsPage(slug: string): Promise<CmsPageRecord | nu
     }
   } catch {}
 
-  cacheLife({ stale: 5, revalidate: 20, expire: 60 });
+  cacheLife({ stale: 30, revalidate: 120, expire: 300 });
   return null;
 }
 
@@ -70,6 +70,6 @@ export async function getCachedPublishedCmsPages(): Promise<CmsPageRecord[]> {
     }
   } catch {}
 
-  cacheLife({ stale: 5, revalidate: 20, expire: 60 });
+  cacheLife({ stale: 30, revalidate: 120, expire: 300 });
   return [];
 }

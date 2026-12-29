@@ -17,7 +17,8 @@ function toValidDate(value: unknown): Date {
 async function safeFetchJson(url: string, tags?: string[]) {
   try {
     const res = await fetch(url, {
-      next: tags ? { revalidate: 3600, tags } : { revalidate: 3600 },
+      // Sitemap fetches up to 1,500 ads; cache for 6 hours to avoid rewriting huge payloads on every edit
+      next: tags ? { revalidate: 21600, tags } : { revalidate: 21600 },
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return null;
@@ -46,9 +47,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       safeFetchJson(`${API_URL}/blog`, ['blog']),
       safeFetchJson(`${API_URL}/categories`, ['categories']),
       safeFetchJson(`${API_URL}/cms/pages`, ['site-cms']),
-      safeFetchJson(`${API_URL}/ads?page=1&limit=500`, ['ads']),
-      safeFetchJson(`${API_URL}/ads?page=2&limit=500`, ['ads']),
-      safeFetchJson(`${API_URL}/ads?page=3&limit=500`, ['ads']),
+      safeFetchJson(`${API_URL}/ads?page=1&limit=500`),
+      safeFetchJson(`${API_URL}/ads?page=2&limit=500`),
+      safeFetchJson(`${API_URL}/ads?page=3&limit=500`),
     ]);
 
   const blogRoutes: MetadataRoute.Sitemap = Array.isArray(postsData)

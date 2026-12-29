@@ -43,7 +43,7 @@ export async function getCachedSingleAd(rawId: string): Promise<PublicAdRecord |
 
   const normalizedId = decodeURIComponent(String(rawId || "")).trim();
   if (!normalizedId) {
-    cacheLife({ stale: 5, revalidate: 10, expire: 30 });
+    cacheLife({ stale: 30, revalidate: 120, expire: 300 });
     return null;
   }
 
@@ -95,8 +95,8 @@ export async function getCachedSingleAd(rawId: string): Promise<PublicAdRecord |
     console.error("getCachedSingleAd error:", err);
   }
 
-  // Never cache misses/errors for long
-  cacheLife({ stale: 5, revalidate: 15, expire: 60 });
+  // Never cache misses/errors for long, but avoid 15s churn under bot scans of dead URLs
+  cacheLife({ stale: 30, revalidate: 120, expire: 300 });
   return null;
 }
 
@@ -113,7 +113,8 @@ export async function getCachedFeaturedAds(
     if (res.ok) {
       const data = (await res.json()) as { ads?: PublicAdRecord[]; total?: number };
       const ads = Array.isArray(data?.ads) ? data.ads : [];
-      cacheLife("minutes");
+      // On-demand revalidation via tag 'featured-ads' handles live updates; avoid 60s "minutes" profile churn
+      cacheLife({ stale: 300, revalidate: 1800, expire: 86400 });
       return {
         ads,
         total: typeof data?.total === "number" ? data.total : ads.length,
@@ -121,7 +122,7 @@ export async function getCachedFeaturedAds(
     }
   } catch {}
 
-  cacheLife({ stale: 5, revalidate: 20, expire: 60 });
+  cacheLife({ stale: 30, revalidate: 120, expire: 300 });
   return { ads: [], total: 0 };
 }
 

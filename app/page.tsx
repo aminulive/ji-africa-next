@@ -9,7 +9,7 @@ import { API_URL } from './lib/api';
 async function getCategories() {
   try {
     const res = await fetch(`${API_URL}/categories`, {
-      next: { revalidate: 900, tags: ['categories'] },
+      next: { revalidate: 3600, tags: ['categories'] },
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return [];

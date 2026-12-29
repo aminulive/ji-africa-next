@@ -42,6 +42,8 @@ export async function POST(req: NextRequest) {
   let body: {
     scope?: unknown;
     adId?: unknown;
+    adIds?: unknown[];
+    purgeAllAds?: unknown;
     slug?: unknown;
     slugs?: unknown[];
     tags?: unknown[];
@@ -78,12 +80,24 @@ export async function POST(req: NextRequest) {
   };
 
   const wantsBranding = scope === 'branding' || rawTags.includes('site-branding');
+  const wantsFeatured = scope === 'featured';
   const wantsCms =
     scope === 'cms' ||
     rawTags.includes('site-cms') ||
-    rawTags.includes('categories') ||
-    rawTags.includes('featured-ads');
+    rawTags.includes('categories');
   const wantsAd = scope === 'ad' || scope === 'ads' || rawTags.includes('ads');
+
+  if (wantsFeatured) {
+    // Scoped strictly to featured ads — never invalidates site-cms, categories, RootLayout, or sitemap.xml
+    revalidateTag('featured-ads', 'max');
+    revalidated.push('tag:featured-ads');
+    revalidatePagePath('/');
+    revalidatePagePath('/featured');
+
+    for (const p of rawPaths) {
+      revalidatePagePath(p);
+    }
+  }
 
   if (wantsCms) {
     revalidateTag('site-cms', 'max');
@@ -134,14 +148,29 @@ export async function POST(req: NextRequest) {
     revalidateTag('ads', 'max');
     revalidated.push('tag:ads');
 
-    const rawAdId =
-      typeof body.adId === 'number' || typeof body.adId === 'string'
-        ? String(body.adId).trim()
-        : '';
-    if (rawAdId && SAFE_SLUG_RE.test(rawAdId)) {
-      revalidateTag(`ad:${rawAdId}`, { expire: 0 });
-      revalidated.push(`tag:ad:${rawAdId}`);
-      revalidatePagePath(`/ad/${rawAdId}`);
+    const rawAdIds: string[] = [];
+    if (typeof body.adId === 'number' || typeof body.adId === 'string') {
+      rawAdIds.push(String(body.adId));
+    }
+    if (Array.isArray(body.adIds)) {
+      for (const item of body.adIds) {
+        if (typeof item === 'number' || typeof item === 'string') {
+          rawAdIds.push(String(item));
+        }
+      }
+    }
+    const uniqueAdIds = [
+      ...new Set(
+        rawAdIds
+          .map((id) => id.trim())
+          .filter((id) => Boolean(id) && SAFE_SLUG_RE.test(id))
+      ),
+    ];
+
+    for (const adId of uniqueAdIds) {
+      revalidateTag(`ad:${adId}`, { expire: 0 });
+      revalidated.push(`tag:ad:${adId}`);
+      revalidatePagePath(`/ad/${adId}`);
     }
 
     const rawAdSlugs: string[] = [];
@@ -165,8 +194,8 @@ export async function POST(req: NextRequest) {
       revalidatePagePath(`/ad/${slug}`);
     }
 
-    // Only invalidate all /ad/[id] cached entries if no specific adId/slug was provided
-    if (!rawAdId && uniqueAdSlugs.length === 0) {
+    // Only invalidate ALL /ad/[id] entries when explicitly requested (prevents accidental mass cache wipes)
+    if (body.purgeAllAds === true || rawTags.includes('ad-details-all')) {
       revalidateTag('ad-details-all', { expire: 0 });
       revalidated.push('tag:ad-details-all');
       revalidatePath('/ad/[id]', 'page');
@@ -178,19 +207,20 @@ export async function POST(req: NextRequest) {
       revalidatePagePath('/featured');
     }
     revalidatePagePath('/');
-    revalidatePath('/category/[slug]', 'page');
-    revalidated.push('/category/[slug]');
-    revalidatePath('/category/[slug]/[subslug]', 'page');
-    revalidated.push('/category/[slug]/[subslug]');
-    revalidatePagePath('/sitemap.xml');
 
     for (const p of rawPaths) {
       revalidatePagePath(p);
     }
   }
 
-  // Keep existing blog revalidation behavior unless this is strictly a branding, cms, or ad call
-  if (scope !== 'branding' && scope !== 'cms' && scope !== 'ad' && scope !== 'ads') {
+  // Keep existing blog revalidation behavior unless this is strictly a branding, cms, featured, or ad call
+  if (
+    scope !== 'branding' &&
+    scope !== 'cms' &&
+    scope !== 'featured' &&
+    scope !== 'ad' &&
+    scope !== 'ads'
+  ) {
     revalidatePagePath('/');
     revalidatePagePath('/blog');
 
@@ -225,11 +255,20 @@ export async function POST(req: NextRequest) {
 
   // Support any additional explicitly allowlisted tags
   for (const tag of rawTags) {
-    if (tag === 'site-branding' || tag === 'blog' || tag === 'ads') continue;
+    if (
+      tag === 'site-branding' ||
+      tag === 'blog' ||
+      tag === 'ads' ||
+      tag === 'featured-ads' ||
+      tag === 'ad-details-all'
+    ) {
+      continue;
+    }
     if (
       ALLOWED_STATIC_TAGS.has(tag) ||
       /^blog:[a-zA-Z0-9_-]+$/.test(tag) ||
-      /^ad:[a-zA-Z0-9_-]+$/.test(tag)
+      /^ad:[a-zA-Z0-9_-]+$/.test(tag) ||
+      /^shop:[a-zA-Z0-9_-]+$/.test(tag)
     ) {
       revalidateTag(tag, { expire: 0 });
       revalidated.push(`tag:${tag}`);

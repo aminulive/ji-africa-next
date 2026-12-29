@@ -11,9 +11,12 @@ type Props = {
 
 const fetchShopOnServer = cache(async (identifier: string): Promise<InitialShopPayload | null> => {
   if (!identifier) return null;
+  const safeShopTag = identifier.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
   try {
     const res = await fetch(`${API_URL}/users/${encodeURIComponent(identifier)}/shop`, {
-      next: { revalidate: 60 },
+      next: safeShopTag
+        ? { revalidate: 1800, tags: [`shop:${safeShopTag}`] }
+        : { revalidate: 1800 },
       signal: AbortSignal.timeout(6500),
     });
     if (!res.ok) return null;
