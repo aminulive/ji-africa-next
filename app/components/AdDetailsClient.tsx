@@ -35,7 +35,14 @@ import { useSiteCms } from './SiteCmsProvider';
 
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
 
-type PendingAdActionType = 'chat' | 'save' | 'review' | 'trust';
+type PendingAdActionType =
+  | 'chat'
+  | 'save'
+  | 'review'
+  | 'trust'
+  | 'contact'
+  | 'whatsapp'
+  | 'offer';
 
 function formatPhoneNG(phone: string) {
   if (!phone) return '';
@@ -132,6 +139,8 @@ export default function AdDetailsClient({
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const touchStartXRef = useRef<number | null>(null);
   const [showPhone, setShowPhone] = useState(false);
+  const [revealedPhone, setRevealedPhone] = useState('');
+  const [loadingContact, setLoadingContact] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [toast, setToast] = useState('');
@@ -209,6 +218,81 @@ export default function AdDetailsClient({
   ) => {
     const adPath = persistPendingAuthIntent(action, extra);
     router.push(`/login?redirect=${encodeURIComponent(adPath)}`);
+  };
+
+  const fetchSellerContactWithToken = async (
+    token: string,
+    fallbackAction: PendingAdActionType = 'contact'
+  ): Promise<string | null> => {
+    const existing = formatPhoneNG(revealedPhone || ad.seller_phone || '');
+    if (existing) {
+      setRevealedPhone(existing);
+      return existing;
+    }
+
+    setLoadingContact(true);
+    try {
+      const res = await fetch(`${API_URL}/ads/${encodeURIComponent(String(ad.id))}/contact`, {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      });
+      if (res.status === 401) {
+        notify('Please sign in again to view seller contact details.');
+        redirectToLoginWithAction(fallbackAction);
+        return null;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        notify(data.error || 'Could not load seller contact right now.');
+        return null;
+      }
+      const phone = formatPhoneNG(data.seller_phone || '');
+      if (phone) {
+        setRevealedPhone(phone);
+        return phone;
+      }
+      notify('Seller has not provided a phone number yet.');
+      return '';
+    } catch {
+      notify('Network error loading seller contact.');
+      return null;
+    } finally {
+      setLoadingContact(false);
+    }
+  };
+
+  const handleShowContact = async () => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('ji_token') : null;
+    if (!token || !currentUser) {
+      redirectToLoginWithAction('contact');
+      return;
+    }
+    const phone = await fetchSellerContactWithToken(token, 'contact');
+    if (phone) setShowPhone(true);
+  };
+
+  const handleOpenWhatsApp = async () => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('ji_token') : null;
+    if (!token || !currentUser) {
+      redirectToLoginWithAction('whatsapp');
+      return;
+    }
+    const phone = await fetchSellerContactWithToken(token, 'whatsapp');
+    if (!phone) return;
+    const msg = `Hello, I saw your ad on ji.africa:\n*${ad.title}* (${formatNaira(ad.price)})\n${adPageUrl}`;
+    const url = `https://wa.me/${phone.replace('+', '')}?text=${encodeURIComponent(msg)}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleOpenOfferModal = () => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('ji_token') : null;
+    if (!token || !currentUser) {
+      redirectToLoginWithAction('offer');
+      return;
+    }
+    const suggested = Math.round(Number(ad.price || 0) * 0.9);
+    if (!offerPrice && suggested > 0) setOfferPrice(String(suggested));
+    setShowOfferModal(true);
   };
 
   const openTrustCheckout = () => {
@@ -389,6 +473,25 @@ export default function AdDetailsClient({
               notify('You are signed in as the owner of this listing.');
             } else if (!adUnavailable) {
               startInAppChatWithToken(token);
+            }
+          } else if (pending.action === 'contact') {
+            fetchSellerContactWithToken(token, 'contact').then((phone) => {
+              if (phone) setShowPhone(true);
+            });
+          } else if (pending.action === 'whatsapp') {
+            fetchSellerContactWithToken(token, 'whatsapp').then((phone) => {
+              if (phone) {
+                setShowPhone(true);
+                notify('Welcome back! Tap WhatsApp to chat with the seller.');
+              }
+            });
+          } else if (pending.action === 'offer') {
+            if (isSameOwner) {
+              notify('You are signed in as the owner of this listing.');
+            } else if (!adUnavailable) {
+              const suggested = Math.round(Number(ad.price || 0) * 0.9);
+              if (suggested > 0) setOfferPrice(String(suggested));
+              setShowOfferModal(true);
             }
           } else if (pending.action === 'save') {
             try {
@@ -731,11 +834,14 @@ export default function AdDetailsClient({
   };
 
   const formatNaira = (amount: number) => '₦' + Number(amount).toLocaleString('en-NG');
-  const formattedPhone = formatPhoneNG(ad.seller_phone || '');
+  const formattedPhone = currentUser ? formatPhoneNG(revealedPhone || ad.seller_phone || '') : '';
+  const hasSellerContact = Boolean(
+    formattedPhone || ad.has_seller_contact || ad.seller_phone || ad.whatsapp_link
+  );
   const whatsappMessage = `Hello, I saw your ad on ji.africa:\n*${ad.title}* (${formatNaira(ad.price)})\n${adPageUrl}`;
-  const whatsappLink = `https://wa.me/${formattedPhone.replace('+', '')}?text=${encodeURIComponent(
-    whatsappMessage
-  )}`;
+  const whatsappLink = formattedPhone
+    ? `https://wa.me/${formattedPhone.replace('+', '')}?text=${encodeURIComponent(whatsappMessage)}`
+    : '#';
   const whatsappShareLink = `https://wa.me/?text=${encodeURIComponent(
     `Check out *${ad.title}* for *${formatNaira(ad.price)}* in ${
       ad.shop_address || 'Nigeria'
@@ -986,26 +1092,24 @@ export default function AdDetailsClient({
               ) : (
                 <button
                   type="button"
-                  disabled={isUnavailable}
-                  onClick={() => setShowPhone(true)}
+                  disabled={isUnavailable || loadingContact}
+                  onClick={handleShowContact}
                   className="py-2 px-1.5 rounded-lg text-[11px] font-bold bg-brand-orange hover:bg-orange-700 text-white flex items-center justify-center gap-1 transition disabled:opacity-50"
                 >
                   <PhoneCall className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">Show Contact</span>
+                  <span className="truncate">{loadingContact ? 'Loading...' : 'Show Contact'}</span>
                 </button>
               )}
 
-              <a
-                href={whatsappLink}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`py-2 px-1.5 rounded-lg text-[11px] font-bold border border-[#25D366] text-[#128C7E] bg-[#25D366]/10 flex items-center justify-center gap-1 transition ${
-                  isUnavailable ? 'opacity-50 pointer-events-none' : ''
-                }`}
+              <button
+                type="button"
+                disabled={isUnavailable || loadingContact}
+                onClick={handleOpenWhatsApp}
+                className="py-2 px-1.5 rounded-lg text-[11px] font-bold border border-[#25D366] text-[#128C7E] bg-[#25D366]/10 flex items-center justify-center gap-1 transition disabled:opacity-50"
               >
                 <MessageCircle className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">WhatsApp</span>
-              </a>
+              </button>
 
               <button
                 type="button"
@@ -1041,11 +1145,7 @@ export default function AdDetailsClient({
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      const suggested = Math.round(Number(ad.price || 0) * 0.9);
-                      if (!offerPrice && suggested > 0) setOfferPrice(String(suggested));
-                      setShowOfferModal(true);
-                    }}
+                    onClick={handleOpenOfferModal}
                     className="py-2 px-2 bg-orange-50 text-brand-orange border border-orange-200 rounded-lg text-[11px] font-black"
                   >
                     Make an Offer
@@ -1341,24 +1441,22 @@ export default function AdDetailsClient({
               ) : (
                 <button
                   type="button"
-                  disabled={isUnavailable}
-                  onClick={() => setShowPhone(true)}
+                  disabled={isUnavailable || loadingContact}
+                  onClick={handleShowContact}
                   className="w-full py-3 rounded-xl bg-brand-orange hover:bg-orange-700 text-white font-black text-sm flex items-center justify-center gap-2 shadow-xs transition disabled:opacity-50"
                 >
-                  <PhoneCall className="w-4 h-4" /> Show Contact
+                  <PhoneCall className="w-4 h-4" /> {loadingContact ? 'Loading Contact...' : 'Show Contact'}
                 </button>
               )}
 
-              <a
-                href={whatsappLink}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`w-full py-2.5 rounded-xl border border-[#25D366] text-[#128C7E] hover:bg-[#25D366]/10 font-bold text-xs flex items-center justify-center gap-2 transition ${
-                  isUnavailable ? 'opacity-50 pointer-events-none' : ''
-                }`}
+              <button
+                type="button"
+                disabled={isUnavailable || loadingContact}
+                onClick={handleOpenWhatsApp}
+                className="w-full py-2.5 rounded-xl border border-[#25D366] text-[#128C7E] hover:bg-[#25D366]/10 font-bold text-xs flex items-center justify-center gap-2 transition disabled:opacity-50"
               >
                 <MessageCircle className="w-4 h-4" /> Chat on WhatsApp
-              </a>
+              </button>
 
               {!isUnavailable && !isOwner && (
                 <button
@@ -1408,11 +1506,7 @@ export default function AdDetailsClient({
               {!isOwner && (
                 <button
                   type="button"
-                  onClick={() => {
-                    const suggested = Math.round(Number(ad.price || 0) * 0.9);
-                    if (!offerPrice && suggested > 0) setOfferPrice(String(suggested));
-                    setShowOfferModal(true);
-                  }}
+                  onClick={handleOpenOfferModal}
                   className="w-full py-2.5 bg-white hover:bg-gray-50 border border-gray-200 text-gray-800 rounded-xl text-xs font-bold transition"
                 >
                   Make an Offer
@@ -2143,26 +2237,38 @@ export default function AdDetailsClient({
                 <span>JI Trust</span>
               </button>
             ) : (
-              formattedPhone && (
-                <a
-                  href={`tel:${formattedPhone}`}
-                  className="flex-1 py-2.5 px-3 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-sm"
-                >
-                  <Phone className="w-3.5 h-3.5 shrink-0" />
-                  <span>Call</span>
-                </a>
+              hasSellerContact && (
+                currentUser && formattedPhone ? (
+                  <a
+                    href={`tel:${formattedPhone}`}
+                    className="flex-1 py-2.5 px-3 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-sm"
+                  >
+                    <Phone className="w-3.5 h-3.5 shrink-0" />
+                    <span>Call</span>
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={loadingContact}
+                    onClick={handleShowContact}
+                    className="flex-1 py-2.5 px-3 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50"
+                  >
+                    <Phone className="w-3.5 h-3.5 shrink-0" />
+                    <span>Call</span>
+                  </button>
+                )
               )
             )}
-            {formattedPhone && (
-              <a
-                href={whatsappLink}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex-1 py-2.5 px-3 bg-[#25D366] hover:bg-[#128C7E] text-white rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-sm"
+            {hasSellerContact && (
+              <button
+                type="button"
+                disabled={loadingContact}
+                onClick={handleOpenWhatsApp}
+                className="flex-1 py-2.5 px-3 bg-[#25D366] hover:bg-[#128C7E] text-white rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50"
               >
                 <MessageCircle className="w-4 h-4 shrink-0" />
                 <span>WhatsApp</span>
-              </a>
+              </button>
             )}
           </div>
         </div>

@@ -25,6 +25,8 @@ export interface PublicAdRecord {
   seller_name?: string;
   seller_shop_name?: string;
   seller_phone?: string;
+  whatsapp_link?: string;
+  has_seller_contact?: boolean;
   seller_verified?: boolean;
   ji_trust_enabled?: boolean;
   is_vip?: boolean;
