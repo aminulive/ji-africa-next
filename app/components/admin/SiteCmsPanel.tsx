@@ -500,6 +500,23 @@ export default function SiteCmsPanel({
 
               <div>
                 <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
+                  Auto-Start Date (Optional)
+                </label>
+                <input
+                  type="date"
+                  value={siteForm.announcement.startsAt || ""}
+                  onChange={(e) =>
+                    setSiteForm({
+                      ...siteForm,
+                      announcement: { ...siteForm.announcement, startsAt: e.target.value },
+                    })
+                  }
+                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
                   Auto-Expire Date (Optional)
                 </label>
                 <input

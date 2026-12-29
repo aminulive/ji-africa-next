@@ -5,6 +5,7 @@ import BrandingSettingsPanel from '../../components/admin/BrandingSettingsPanel'
 import FeedbackSurveysPanel from '../../components/admin/FeedbackSurveysPanel';
 import SiteCmsPanel from '../../components/admin/SiteCmsPanel';
 import AuditLogPanel from '../../components/admin/AuditLogPanel';
+import AutomationControlPanel from '../../components/admin/AutomationControlPanel';
 import MediaLibraryPanel from '../../components/admin/MediaLibraryPanel';
 import MediaLibraryModal from '../../components/admin/MediaLibraryModal';
 import FeaturedAdsPanel from '../../components/admin/FeaturedAdsPanel';
@@ -61,6 +62,7 @@ import {
   Image as ImageIcon,
   Star,
   RotateCcw,
+  Zap,
 } from 'lucide-react';
 
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
@@ -86,7 +88,7 @@ export default function AdminDashboardPage() {
   const [adminAccess, setAdminAccess] = useState<AdminAccessInfo | null>(null);
   const [categoryMediaPickerId, setCategoryMediaPickerId] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<
-    'moderation' | 'featured' | 'cms' | 'media' | 'users' | 'trust' | 'chat-quotes' | 'intelligence' | 'reviews' | 'categories' | 'blog' | 'messages' | 'requests' | 'newsletter' | 'branding' | 'feedback' | 'audit'
+    'moderation' | 'featured' | 'cms' | 'media' | 'users' | 'trust' | 'chat-quotes' | 'intelligence' | 'reviews' | 'categories' | 'blog' | 'messages' | 'requests' | 'newsletter' | 'branding' | 'feedback' | 'audit' | 'automation'
   >('moderation');
   const [adminBuyerRequests, setAdminBuyerRequests] = useState<any[]>([]);
   const [adminChatQuotes, setAdminChatQuotes] = useState<any[]>([]);
@@ -222,6 +224,7 @@ export default function AdminDashboardPage() {
     seo_description: '',
     seo_keywords: '',
     status: 'published',
+    publish_at: '',
   });
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [savingPost, setSavingPost] = useState(false);
@@ -293,7 +296,7 @@ export default function AdminDashboardPage() {
       const headers = getAuthHeaders();
 
       // Self-managed tabs fetch inside their own component
-      if (['featured', 'cms', 'media', 'branding', 'audit'].includes(tabToFetch)) {
+      if (['featured', 'cms', 'media', 'branding', 'audit', 'automation'].includes(tabToFetch)) {
         return;
       }
 
@@ -464,7 +467,7 @@ export default function AdminDashboardPage() {
         initialTab = 'moderation';
       } else if (
         tabParam &&
-        ['moderation', 'featured', 'cms', 'media', 'users', 'trust', 'chat-quotes', 'intelligence', 'reviews', 'categories', 'blog', 'messages', 'requests', 'newsletter', 'branding', 'feedback', 'audit'].includes(tabParam)
+        ['moderation', 'featured', 'cms', 'media', 'users', 'trust', 'chat-quotes', 'intelligence', 'reviews', 'categories', 'blog', 'messages', 'requests', 'newsletter', 'branding', 'feedback', 'audit', 'automation'].includes(tabParam)
       ) {
         initialTab = tabParam as typeof activeTab;
       }
@@ -1096,6 +1099,7 @@ export default function AdminDashboardPage() {
       seo_description: '',
       seo_keywords: '',
       status: 'published',
+      publish_at: '',
     });
     setShowBlogEditor(true);
   };
@@ -1104,6 +1108,11 @@ export default function AdminDashboardPage() {
     blogIdempotencyKeyRef.current = createBlogIdempotencyKey();
     setEditingPost(post);
     setCoverFile(null);
+    const localPublishVal = post.publish_at
+      ? new Date(new Date(post.publish_at).getTime() - new Date().getTimezoneOffset() * 60000)
+          .toISOString()
+          .slice(0, 16)
+      : '';
     setBlogForm({
       title: post.title || '',
       slug: post.slug || '',
@@ -1113,6 +1122,7 @@ export default function AdminDashboardPage() {
       seo_description: post.seo_description || '',
       seo_keywords: post.seo_keywords || '',
       status: post.status || 'published',
+      publish_at: localPublishVal,
     });
     setShowBlogEditor(true);
   };
@@ -1142,6 +1152,9 @@ export default function AdminDashboardPage() {
     formData.append('seo_description', blogForm.seo_description);
     formData.append('seo_keywords', blogForm.seo_keywords);
     formData.append('status', blogForm.status);
+    if (blogForm.status === 'scheduled' && blogForm.publish_at) {
+      formData.append('publish_at', new Date(blogForm.publish_at).toISOString());
+    }
     formData.append('idempotency_key', idempotencyKey);
     if (coverFile) formData.append('cover_image', coverFile);
 
@@ -1492,6 +1505,17 @@ export default function AdminDashboardPage() {
                   valueColor: 'text-brand-orange',
                   activeBg: 'bg-brand-orange text-white border-brand-orange',
                   icon: <Palette className="w-4 h-4" />,
+                },
+                {
+                  key: 'automation' as const,
+                  perm: 'automation.manage',
+                  label: 'Automation',
+                  value: 'Auto',
+                  sub: 'Telegram, Cron & Drip',
+                  subAlert: false,
+                  valueColor: 'text-emerald-700',
+                  activeBg: 'bg-emerald-700 text-white border-emerald-700',
+                  icon: <Zap className="w-4 h-4" />,
                 },
                 {
                   key: 'audit' as const,
@@ -2979,9 +3003,28 @@ export default function AdminDashboardPage() {
                     className="w-full px-3.5 py-2.5 border border-gray-200 rounded-lg text-sm bg-white outline-none focus:border-brand-orange"
                   >
                     <option value="published">Published (Live)</option>
+                    <option value="scheduled">Scheduled (Auto-Publish)</option>
                     <option value="draft">Draft (Hidden)</option>
                   </select>
                 </div>
+
+                {blogForm.status === 'scheduled' && (
+                  <div className="md:col-span-2">
+                    <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
+                      Scheduled Auto-Publish Date &amp; Time
+                    </label>
+                    <input
+                      type="datetime-local"
+                      required
+                      value={blogForm.publish_at}
+                      onChange={(e) => setBlogForm({ ...blogForm, publish_at: e.target.value })}
+                      className="w-full sm:w-80 px-3.5 py-2.5 border border-orange-300 bg-orange-50/40 rounded-lg text-sm outline-none focus:border-brand-orange"
+                    />
+                    <p className="text-[11px] text-gray-500 mt-1">
+                      Article will stay hidden until this time, then publish automatically and update the blog &amp; sitemap.
+                    </p>
+                  </div>
+                )}
 
                 <div className="md:col-span-2">
                   <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
@@ -3069,7 +3112,13 @@ export default function AdminDashboardPage() {
                   className="px-6 py-2.5 bg-gray-900 hover:bg-gray-800 text-white rounded-xl text-xs font-bold flex items-center gap-2 disabled:opacity-60"
                 >
                   {savingPost && <Loader2 className="w-4 h-4 animate-spin" />}
-                  {editingPost ? 'Update Article' : 'Publish Article'}
+                  {editingPost
+                    ? 'Update Article'
+                    : blogForm.status === 'scheduled'
+                    ? 'Schedule Article'
+                    : blogForm.status === 'draft'
+                    ? 'Save Draft'
+                    : 'Publish Article'}
                 </button>
               </div>
             </form>
@@ -3095,7 +3144,7 @@ export default function AdminDashboardPage() {
                       />
                     )}
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <Link
                           href={`/blog/${post.slug}`}
                           className="font-bold text-sm text-gray-900 hover:text-brand-orange"
@@ -3106,10 +3155,14 @@ export default function AdminDashboardPage() {
                           className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
                             post.status === 'published'
                               ? 'bg-emerald-100 text-emerald-700'
+                              : post.status === 'scheduled'
+                              ? 'bg-amber-100 text-amber-800'
                               : 'bg-gray-100 text-gray-600'
                           }`}
                         >
-                          {post.status}
+                          {post.status === 'scheduled' && post.publish_at
+                            ? `Scheduled: ${new Date(post.publish_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}`
+                            : post.status}
                         </span>
                       </div>
                       <p className="text-[11px] text-gray-500 mt-0.5">
@@ -4174,6 +4227,15 @@ export default function AdminDashboardPage() {
           }
         }}
       />
+
+      {/* TAB: PLATFORM AUTOMATION CONTROL CENTER (TIER 1 SUPER ADMIN ONLY) */}
+      {activeTab === 'automation' && canPerm(adminAccess, 'automation.manage') && (
+        <AutomationControlPanel
+          apiUrl={API_URL}
+          getAuthHeaders={getAuthHeaders}
+          onToast={notify}
+        />
+      )}
 
       {/* TAB: ADMIN ACTIVITY AUDIT LOG (TIER 1 SUPER ADMIN ONLY) */}
       {activeTab === 'audit' && canPerm(adminAccess, 'audit.view') && (

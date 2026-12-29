@@ -20,6 +20,12 @@ export default function AnnouncementBar() {
 
   const ann = cms.announcement;
   let annActive = Boolean(ann.enabled && ann.text && !dismissed);
+  if (annActive && ann.startsAt && nowTs !== null) {
+    const start = Date.parse(ann.startsAt);
+    if (Number.isFinite(start) && start > nowTs) {
+      annActive = false;
+    }
+  }
   if (annActive && ann.expiresAt && nowTs !== null) {
     const exp = Date.parse(ann.expiresAt);
     if (Number.isFinite(exp) && exp < nowTs) {

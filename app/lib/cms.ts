@@ -26,6 +26,7 @@ export interface SiteCmsConfig {
     ctaLabel: string;
     ctaUrl: string;
     theme: "orange" | "emerald" | "dark";
+    startsAt?: string;
     expiresAt: string;
   };
   hero: {
@@ -124,6 +125,7 @@ export const DEFAULT_SITE_CMS: SiteCmsConfig = {
     ctaLabel: "Learn More",
     ctaUrl: "/about",
     theme: "dark",
+    startsAt: "",
     expiresAt: "",
   },
   hero: {

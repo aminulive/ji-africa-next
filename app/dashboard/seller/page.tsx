@@ -293,7 +293,7 @@ function SellerDashboardContent() {
   }, [loadDashboard]);
 
   const handleToggleStatus = async (ad: any) => {
-    const nextStatus = ['Sold', 'Out of Stock', 'Unavailable'].includes(ad.status) ? 'Available' : 'Out of Stock';
+    const nextStatus = ['Sold', 'Out of Stock', 'Unavailable', 'Paused'].includes(ad.status) ? 'Available' : 'Out of Stock';
     try {
       const res = await fetch(`${API_URL}/dashboard/ads/${ad.id}/status`, {
         method: 'PUT',
@@ -550,7 +550,7 @@ function SellerDashboardContent() {
   const filteredAds = ads.filter((ad) => {
     if (statusFilter === 'Available') return ad.status === 'Available';
     if (statusFilter === 'Sold') {
-      return ['Sold', 'Out of Stock', 'Unavailable'].includes(String(ad.status || ''));
+      return ['Sold', 'Out of Stock', 'Unavailable', 'Paused'].includes(String(ad.status || ''));
     }
     if (statusFilter === 'VIP') {
       return Boolean(ad.is_vip) || featuredAdIds.includes(Number(ad.id));
@@ -908,12 +908,14 @@ function SellerDashboardContent() {
                           className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
                             ['Sold', 'Out of Stock', 'Unavailable'].includes(ad.status)
                               ? 'bg-gray-200 text-gray-700'
+                              : ad.status === 'Paused'
+                              ? 'bg-amber-100 text-amber-800'
                               : ad.status === 'Flagged' || ad.status === 'Rejected'
                               ? 'bg-red-100 text-red-700'
                               : 'bg-emerald-100 text-emerald-700'
                           }`}
                         >
-                          {ad.status}
+                          {ad.status === 'Paused' ? 'Auto-Paused' : ad.status}
                         </span>
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">
                           {ad.stock_quantity !== null && ad.stock_quantity !== undefined
@@ -966,9 +968,15 @@ function SellerDashboardContent() {
                     <button
                       type="button"
                       onClick={() => handleToggleStatus(ad)}
-                      className="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg text-xs font-bold transition cursor-pointer"
+                      className={`px-3 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+                        ad.status === 'Paused'
+                          ? 'bg-amber-500 hover:bg-amber-600 text-white'
+                          : 'bg-gray-100 hover:bg-gray-200 text-gray-800'
+                      }`}
                     >
-                      {['Sold', 'Out of Stock', 'Unavailable'].includes(ad.status)
+                      {ad.status === 'Paused'
+                        ? 'Relist Now'
+                        : ['Sold', 'Out of Stock', 'Unavailable'].includes(ad.status)
                         ? 'Reactivate'
                         : 'Mark Sold'}
                     </button>
