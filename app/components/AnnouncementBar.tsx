@@ -73,6 +73,8 @@ export default function AnnouncementBar() {
               ) : (
                 <Link
                   href={ctaHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="inline-flex items-center gap-0.5 underline underline-offset-2 font-black hover:opacity-80 shrink-0"
                 >
                   <span>{ann.ctaLabel}</span>

@@ -553,8 +553,42 @@ function FeedContent({
   const [hoveredCatId, setHoveredCatId] = useState<string | null>(null);
   const [flyoutTop, setFlyoutTop] = useState<number>(0);
   const [mobileSheetCat, setMobileSheetCat] = useState<any | null>(null);
+  const [categoriesExpanded, setCategoriesExpanded] = useState(false);
+  const mobileCatScrollRef = useRef<HTMLDivElement | null>(null);
+  const [catScrollMetrics, setCatScrollMetrics] = useState({
+    thumbWidth: 35,
+    thumbLeft: 0,
+    canScroll: true,
+  });
   const hoverCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sidebarStickyRef = useRef<HTMLDivElement | null>(null);
+
+  const updateCatScrollMetrics = () => {
+    const el = mobileCatScrollRef.current;
+    if (!el) return;
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    if (maxScroll <= 2) {
+      setCatScrollMetrics({ thumbWidth: 100, thumbLeft: 0, canScroll: false });
+      return;
+    }
+    const thumbWidth = Math.max(22, Math.min(70, (el.clientWidth / el.scrollWidth) * 100));
+    const ratio = Math.max(0, Math.min(1, el.scrollLeft / maxScroll));
+    setCatScrollMetrics({
+      thumbWidth,
+      thumbLeft: ratio * (100 - thumbWidth),
+      canScroll: true,
+    });
+  };
+
+  useEffect(() => {
+    if (categoriesExpanded) return;
+    const raf = requestAnimationFrame(updateCatScrollMetrics);
+    window.addEventListener('resize', updateCatScrollMetrics);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', updateCatScrollMetrics);
+    };
+  }, [categoriesExpanded, sortedCategories.length]);
 
   const openCategoryFlyout = (catId: string, rowEl?: HTMLElement | null) => {
     if (hoverCloseTimerRef.current) {
@@ -797,33 +831,39 @@ function FeedContent({
             />
           )}
 
-        {/* Mobile Horizontal Category Photo Circles */}
+        {/* Mobile Category Photo Icons (Scrollable strip by default, expands to grid on "All") */}
         <div className="block lg:hidden mb-4 -mx-4 px-4 sm:mx-0 sm:px-0">
-          <div className="flex overflow-x-auto gap-3 pb-2 snap-x snap-mandatory [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+          <div
+            ref={mobileCatScrollRef}
+            onScroll={categoriesExpanded ? undefined : updateCatScrollMetrics}
+            className={
+              categoriesExpanded
+                ? 'grid grid-cols-4 sm:grid-cols-6 gap-x-2 gap-y-3 pb-1'
+                : 'flex overflow-x-auto gap-3 pb-2 snap-x snap-mandatory [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]'
+            }
+          >
             <button
               type="button"
-              onClick={() =>
-                updateUrlParams({
-                  category: 'all',
-                  subcategory: '',
-                  sub_subcategory: '',
-                  sub_sub_subcategory: '',
-                })
-              }
-              className="flex flex-col items-center gap-1.5 shrink-0 snap-start w-[70px]"
+              aria-expanded={categoriesExpanded}
+              onClick={() => setCategoriesExpanded((prev) => !prev)}
+              className={`flex flex-col items-center gap-1.5 cursor-pointer ${
+                categoriesExpanded ? 'w-full' : 'shrink-0 snap-start w-[70px]'
+              }`}
             >
               <div
                 className={`w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm transition ${
-                  selectedCategory === 'all'
-                    ? 'bg-orange-50 text-brand-orange border-2 border-brand-orange'
-                    : 'bg-white text-gray-500 border border-gray-200'
+                  categoriesExpanded
+                    ? 'bg-orange-50 text-brand-orange border-2 border-brand-orange dark:bg-orange-500/15'
+                    : 'bg-white text-gray-500 border border-gray-200 dark:bg-neutral-900 dark:border-neutral-700 dark:text-neutral-300'
                 }`}
               >
                 <LayoutGrid className="w-6 h-6" />
               </div>
               <span
                 className={`text-[10px] font-bold text-center leading-tight ${
-                  selectedCategory === 'all' ? 'text-brand-orange' : 'text-gray-600'
+                  categoriesExpanded
+                    ? 'text-brand-orange'
+                    : 'text-gray-600 dark:text-neutral-300'
                 }`}
               >
                 All
@@ -849,13 +889,15 @@ function FeedContent({
                       });
                     }
                   }}
-                  className="flex flex-col items-center gap-1.5 shrink-0 snap-start w-[70px]"
+                  className={`flex flex-col items-center gap-1.5 cursor-pointer ${
+                    categoriesExpanded ? 'w-full' : 'shrink-0 snap-start w-[70px]'
+                  }`}
                 >
                   <div
                     className={`w-14 h-14 rounded-2xl overflow-hidden shadow-sm transition ${
                       isSelected
                         ? 'border-2 border-brand-orange ring-2 ring-brand-orange/20'
-                        : 'border border-gray-200 bg-white'
+                        : 'border border-gray-200 bg-white dark:border-neutral-700 dark:bg-neutral-900'
                     }`}
                   >
                     <img
@@ -867,7 +909,7 @@ function FeedContent({
                   </div>
                   <span
                     className={`text-[10px] font-bold text-center leading-tight line-clamp-2 ${
-                      isSelected ? 'text-brand-orange' : 'text-gray-600'
+                      isSelected ? 'text-brand-orange' : 'text-gray-600 dark:text-neutral-300'
                     }`}
                   >
                     {c.name.split(',')[0].split('&')[0].trim()}
@@ -876,6 +918,20 @@ function FeedContent({
               );
             })}
           </div>
+
+          {!categoriesExpanded && catScrollMetrics.canScroll && (
+            <div className="mt-1 flex justify-center" aria-hidden="true">
+              <div className="relative h-1 w-40 rounded-full bg-gray-200 dark:bg-neutral-800 overflow-hidden">
+                <div
+                  className="absolute top-0 bottom-0 rounded-full bg-brand-orange transition-[left,width] duration-75"
+                  style={{
+                    width: `${catScrollMetrics.thumbWidth}%`,
+                    left: `${catScrollMetrics.thumbLeft}%`,
+                  }}
+                />
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Mobile Subcategory Bottom Sheet (Touch Equivalent of Desktop Hover Flyout) */}
