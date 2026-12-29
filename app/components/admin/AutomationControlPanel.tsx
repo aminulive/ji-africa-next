@@ -30,7 +30,19 @@ interface AutomationConfig {
   telegramChatId: string;
   telegramReady?: boolean;
   adminAlertEmail: string;
+  adminAlertsTelegramOnly: boolean;
   instantAlertsEnabled: boolean;
+
+  emailQuotaShieldEnabled: boolean;
+  emailDailyLimit: number;
+  emailCriticalReservePct: number;
+  brevoEnabled: boolean;
+  brevoApiKey?: string;
+  brevoApiKeyMasked?: string;
+  hasBrevoApiKey?: boolean;
+  brevoSenderEmail: string;
+  brevoRoutingMode: "fallback" | "marketing";
+  brevoReady?: boolean;
 
   alertOnEscrowDispute: boolean;
   alertOnEscrowPayoutReady: boolean;
@@ -76,6 +88,17 @@ interface AutomationRunLog {
   triggered_by: string;
   duration_ms: number;
   created_at: string;
+}
+
+interface EmailUsageStats {
+  usage_date: string;
+  total_sent: number;
+  critical_sent: number;
+  standard_sent: number;
+  marketing_sent: number;
+  resend_sent: number;
+  brevo_sent: number;
+  throttled_count: number;
 }
 
 interface PendingDraft {
@@ -124,9 +147,11 @@ export default function AutomationControlPanel({
   const [cfg, setCfg] = useState<AutomationConfig | null>(null);
   const [dirty, setDirty] = useState(false);
   const [newBotToken, setNewBotToken] = useState("");
+  const [newBrevoKey, setNewBrevoKey] = useState("");
   const [resolvedAdminEmails, setResolvedAdminEmails] = useState<string[]>([]);
   const [cronSecretConfigured, setCronSecretConfigured] = useState(false);
   const [resendConfigured, setResendConfigured] = useState(false);
+  const [emailUsage, setEmailUsage] = useState<EmailUsageStats | null>(null);
   const [logs, setLogs] = useState<AutomationRunLog[]>([]);
   const [pendingDrafts, setPendingDrafts] = useState<PendingDraft[]>([]);
 
@@ -158,6 +183,7 @@ export default function AutomationControlPanel({
         setResolvedAdminEmails(Array.isArray(data.resolvedAdminEmails) ? data.resolvedAdminEmails : []);
         setCronSecretConfigured(Boolean(data.cronSecretConfigured));
         setResendConfigured(Boolean(data.resendConfigured));
+        if (data.emailUsage) setEmailUsage(data.emailUsage);
         setLogs(Array.isArray(data.logs) ? data.logs : []);
         setPendingDrafts(Array.isArray(data.pendingDrafts) ? data.pendingDrafts : []);
         if (data.config.telegramReady) {
@@ -197,6 +223,11 @@ export default function AutomationControlPanel({
       } else {
         delete payload.telegramBotToken;
       }
+      if (newBrevoKey.trim()) {
+        payload.brevoApiKey = newBrevoKey.trim();
+      } else {
+        delete payload.brevoApiKey;
+      }
 
       const res = await fetch(`${apiUrl}/admin/automation/config`, {
         method: "PUT",
@@ -210,6 +241,7 @@ export default function AutomationControlPanel({
       if (res.ok && data.config) {
         setCfg(data.config);
         setNewBotToken("");
+        setNewBrevoKey("");
         setDirty(false);
         if (data.config.telegramReady) setShowBotGuide(false);
         flash("ok", "Automation settings saved!");
@@ -264,7 +296,7 @@ export default function AutomationControlPanel({
     }
   };
 
-  const handleTestAlert = async (channel: "telegram" | "email" | "both") => {
+  const handleTestAlert = async (channel: "telegram" | "email" | "both" | "brevo") => {
     if (!cfg || testingChannel) return;
     setTestingChannel(channel);
     setInlineNotice(null);
@@ -280,6 +312,8 @@ export default function AutomationControlPanel({
           telegramBotToken: newBotToken.trim() || undefined,
           telegramChatId: cfg.telegramChatId || undefined,
           adminAlertEmail: cfg.adminAlertEmail || undefined,
+          brevoApiKey: newBrevoKey.trim() || undefined,
+          brevoSenderEmail: cfg.brevoSenderEmail || undefined,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -435,16 +469,22 @@ export default function AutomationControlPanel({
           </p>
         </div>
         <div className="bg-white rounded-xl border border-gray-200 p-3.5">
-          <p className="text-[10px] font-black uppercase text-gray-400">Resend Email Engine</p>
+          <p className="text-[10px] font-black uppercase text-gray-400">Today&apos;s Email Quota</p>
           <p
             className={`text-xl font-black mt-0.5 ${
-              resendConfigured ? "text-emerald-600" : "text-red-600"
+              !resendConfigured
+                ? "text-red-600"
+                : (emailUsage?.resend_sent || 0) >= cfg.emailDailyLimit * 0.85
+                ? "text-amber-600"
+                : "text-emerald-600"
             }`}
           >
-            {resendConfigured ? "Ready" : "Missing Key"}
+            {emailUsage?.resend_sent || 0} / {cfg.emailDailyLimit}
           </p>
           <p className="text-[11px] text-gray-500 truncate">
-            {resolvedAdminEmails[0] || "Set admin email below"}
+            {cfg.brevoReady
+              ? `Brevo Backup ON (${emailUsage?.brevo_sent || 0}/300)`
+              : `Shield: ${cfg.emailQuotaShieldEnabled ? `${cfg.emailCriticalReservePct}% reserved` : "OFF"}`}
           </p>
         </div>
         <div className="bg-white rounded-xl border border-gray-200 p-3.5">
@@ -542,7 +582,7 @@ export default function AutomationControlPanel({
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <label className="inline-flex items-center gap-2 text-xs font-bold text-gray-800 cursor-pointer">
               <input
                 type="checkbox"
@@ -551,6 +591,18 @@ export default function AutomationControlPanel({
                 className="w-4 h-4 accent-sky-600"
               />
               Enable Telegram
+            </label>
+            <label
+              className="inline-flex items-center gap-2 text-xs font-bold text-sky-800 bg-sky-50 border border-sky-200 px-2.5 py-1 rounded-lg cursor-pointer"
+              title="Send admin alerts & morning briefings only to Telegram to save email quota (automatically falls back to email if Telegram fails)"
+            >
+              <input
+                type="checkbox"
+                checked={cfg.adminAlertsTelegramOnly}
+                onChange={(e) => patchCfg("adminAlertsTelegramOnly", e.target.checked)}
+                className="w-3.5 h-3.5 accent-sky-600"
+              />
+              Telegram-Only Admin Alerts
             </label>
             <label className="inline-flex items-center gap-2 text-xs font-bold text-gray-800 cursor-pointer">
               <input
@@ -736,6 +788,198 @@ export default function AutomationControlPanel({
                 <span>{label}</span>
               </label>
             ))}
+          </div>
+        </div>
+      </div>
+
+      {/* SECTION 1B: EMAIL QUOTA SHIELD & FREE BACKUP PROVIDER (BREVO +300/DAY) */}
+      <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-3">
+          <div className="flex items-center gap-2">
+            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+              <Mail className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-black text-gray-900">
+                Email Quota Shield &amp; Backup Failover (Resend + Free Brevo)
+              </h3>
+              <p className="text-[11px] text-gray-500">
+                Protects email verification codes, password resets &amp; escrow alerts from ever being blocked by daily limits.
+              </p>
+            </div>
+          </div>
+          <label className="inline-flex items-center gap-2 text-xs font-bold text-gray-800 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={cfg.emailQuotaShieldEnabled}
+              onChange={(e) => patchCfg("emailQuotaShieldEnabled", e.target.checked)}
+              className="w-4 h-4 accent-emerald-600"
+            />
+            Quota Shield Active
+          </label>
+        </div>
+
+        {/* Live Daily Usage Progress Bar */}
+        {(() => {
+          const resendSent = emailUsage?.resend_sent || 0;
+          const pct = Math.min(100, Math.round((resendSent / Math.max(1, cfg.emailDailyLimit)) * 100));
+          const marketingBudget = Math.max(
+            0,
+            cfg.emailDailyLimit - Math.ceil((cfg.emailDailyLimit * cfg.emailCriticalReservePct) / 100)
+          );
+          return (
+            <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-3.5 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-black text-gray-900">
+                  Today&apos;s Resend Usage ({emailUsage?.usage_date || "UTC"}): {resendSent} / {cfg.emailDailyLimit} ({pct}%)
+                </span>
+                <span className="text-[11px] font-bold text-emerald-700">
+                  {cfg.emailDailyLimit - marketingBudget} slots strictly reserved for Verification, Password Reset &amp; Escrow
+                </span>
+              </div>
+              <div className="h-2.5 w-full bg-gray-200 rounded-full overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all ${
+                    pct >= 85 ? "bg-red-500" : pct >= 60 ? "bg-amber-500" : "bg-emerald-500"
+                  }`}
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-gray-600">
+                <span>Critical (Auth/Escrow): <strong>{emailUsage?.critical_sent || 0}</strong></span>
+                <span>Standard (Chat/Alerts): <strong>{emailUsage?.standard_sent || 0}</strong></span>
+                <span>Marketing/Digests: <strong>{emailUsage?.marketing_sent || 0}</strong></span>
+                <span>Via Brevo Backup: <strong>{emailUsage?.brevo_sent || 0}</strong></span>
+                {(emailUsage?.throttled_count || 0) > 0 && (
+                  <span className="text-amber-700 font-bold">
+                    Paused by Shield: {emailUsage?.throttled_count}
+                  </span>
+                )}
+              </div>
+            </div>
+          );
+        })()}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div>
+            <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
+              Resend Daily Limit (Free = 100 | Pro = 50000)
+            </label>
+            <input
+              type="number"
+              min={20}
+              max={500000}
+              value={cfg.emailDailyLimit}
+              onChange={(e) => patchCfg("emailDailyLimit", Number(e.target.value) || 100)}
+              className="w-full px-3 py-2 border border-gray-200 rounded-xl text-xs font-bold outline-none focus:border-emerald-500"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
+              Reserved for Critical Auth &amp; Escrow (%)
+            </label>
+            <input
+              type="number"
+              min={10}
+              max={80}
+              value={cfg.emailCriticalReservePct}
+              onChange={(e) => patchCfg("emailCriticalReservePct", Number(e.target.value) || 40)}
+              className="w-full px-3 py-2 border border-gray-200 rounded-xl text-xs font-bold outline-none focus:border-emerald-500"
+            />
+          </div>
+        </div>
+
+        {/* Free Brevo Backup Provider (+300 emails/day) */}
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-black text-emerald-950">
+                Optional Free Backup Email Provider: Brevo (+300 emails/day Free)
+              </p>
+              <p className="text-[11px] text-emerald-800/80">
+                Sign up free at brevo.com → SMTP &amp; API → API Keys. Automatically catches overflow if Resend hits its daily cap, or handles all marketing newsletters!
+              </p>
+            </div>
+            <label className="inline-flex items-center gap-2 text-xs font-black text-emerald-900 cursor-pointer shrink-0">
+              <input
+                type="checkbox"
+                checked={cfg.brevoEnabled}
+                onChange={(e) => patchCfg("brevoEnabled", e.target.checked)}
+                className="w-4 h-4 accent-emerald-600"
+              />
+              Enable Brevo
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div>
+              <label className="flex items-center justify-between text-[11px] font-bold text-gray-600 uppercase mb-1">
+                <span>Brevo API Key</span>
+                {cfg.hasBrevoApiKey && (
+                  <span className="text-[10px] font-black text-emerald-700 normal-case">
+                    Saved ({cfg.brevoApiKeyMasked})
+                  </span>
+                )}
+              </label>
+              <input
+                type="password"
+                value={newBrevoKey}
+                onChange={(e) => {
+                  setNewBrevoKey(e.target.value);
+                  setDirty(true);
+                }}
+                placeholder={cfg.hasBrevoApiKey ? "Leave blank to keep saved key" : "xkeysib-..."}
+                className="w-full px-3 py-2 border border-gray-200 bg-white rounded-xl text-xs outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-gray-600 uppercase mb-1">
+                Brevo Verified Sender Email
+              </label>
+              <input
+                type="text"
+                value={cfg.brevoSenderEmail}
+                onChange={(e) => patchCfg("brevoSenderEmail", e.target.value)}
+                placeholder="ji.africa <noreply@ji.africa>"
+                className="w-full px-3 py-2 border border-gray-200 bg-white rounded-xl text-xs outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-gray-600 uppercase mb-1">
+                Routing Strategy
+              </label>
+              <select
+                value={cfg.brevoRoutingMode}
+                onChange={(e) =>
+                  patchCfg("brevoRoutingMode", e.target.value as "fallback" | "marketing")
+                }
+                className="w-full px-3 py-2 border border-gray-200 bg-white rounded-xl text-xs font-bold outline-none focus:border-emerald-500"
+              >
+                <option value="fallback">Auto-Failover (Backup when Resend hits limit)</option>
+                <option value="marketing">Split Marketing to Brevo (400/day combined!)</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={Boolean(testingChannel)}
+              onClick={() => void handleTestAlert("brevo")}
+              className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            >
+              {testingChannel === "brevo" ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Send className="w-3.5 h-3.5" />
+              )}
+              Test Brevo Backup
+            </button>
+            <span className="text-[11px] text-emerald-900/75">
+              Tip: Signup Welcome &amp; Verification are now combined into 1 email (cuts signup quota usage by 50%).
+            </span>
           </div>
         </div>
       </div>
