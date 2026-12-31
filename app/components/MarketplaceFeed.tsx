@@ -1338,10 +1338,10 @@ function FeedContent({
           />
         )}
 
-        {/* Feed Header (2-row on mobile when Trending/Newest tabs show; single clean row on desktop) */}
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 sm:gap-2.5">
-          <div className="flex items-center justify-between sm:justify-start gap-2 w-full sm:w-auto min-w-0">
-            <h2 className="text-sm sm:text-base font-bold text-gray-900 min-w-0 truncate">
+        {/* Feed Header (single horizontal line on both mobile and desktop) */}
+        <div className="mb-3 flex flex-nowrap sm:flex-wrap items-center justify-between gap-1.5 sm:gap-2.5 overflow-x-auto sm:overflow-visible [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 sm:min-w-0">
+            <h2 className="text-xs sm:text-base font-bold text-gray-900 whitespace-nowrap sm:min-w-0 sm:truncate">
               {searchQuery
                 ? `Results for "${searchQuery}"`
                 : hasLocationFilter
@@ -1353,7 +1353,7 @@ function FeedContent({
                 <button
                   type="button"
                   onClick={() => setSortBy('trending')}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition cursor-pointer ${
+                  className={`px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-md text-[10px] sm:text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
                     sortBy === 'trending'
                       ? 'bg-white dark:bg-neutral-900 text-brand-orange shadow-2xs'
                       : 'text-gray-600 dark:text-neutral-300 hover:text-gray-900'
@@ -1364,7 +1364,7 @@ function FeedContent({
                 <button
                   type="button"
                   onClick={() => setSortBy('newest')}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition cursor-pointer ${
+                  className={`px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-md text-[10px] sm:text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
                     sortBy === 'newest'
                       ? 'bg-white dark:bg-neutral-900 text-brand-orange shadow-2xs'
                       : 'text-gray-600 dark:text-neutral-300 hover:text-gray-900'
@@ -1377,7 +1377,7 @@ function FeedContent({
           </div>
 
           {showFilters && (
-            <div className="order-3 sm:order-2 w-full sm:w-auto sm:flex-1 sm:max-w-md relative">
+            <div className="hidden sm:block sm:order-2 sm:flex-1 sm:max-w-md relative">
               <Search className="w-3.5 h-3.5 text-brand-orange absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
@@ -1402,53 +1402,77 @@ function FeedContent({
             </div>
           )}
 
-          <div className="order-2 sm:order-3 flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 w-full sm:w-auto shrink-0">
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <button
-                type="button"
-                onClick={() => setShowFilters((f) => !f)}
-                className={`flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-md border shadow-sm transition whitespace-nowrap ${
-                  showFilters ||
-                  jiTrustOnly ||
-                  minPrice ||
-                  maxPrice ||
-                  conditionFilter !== 'all' ||
-                  brandFilter !== 'all' ||
-                  typeFilter !== 'all' ||
-                  modelFilter.trim()
-                    ? 'bg-orange-50 border-brand-orange text-brand-orange'
-                    : 'bg-white border-gray-200 text-gray-700 hover:border-brand-orange'
-                }`}
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-                <span className="sm:hidden">Filter</span>
-                <span className="hidden sm:inline">Filter &amp; Sort</span>
-              </button>
+          <div className="sm:order-3 flex items-center gap-1 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowFilters((f) => !f)}
+              className={`flex items-center gap-1 sm:gap-1.5 text-[10px] sm:text-xs font-semibold px-1.5 sm:px-3 py-1 sm:py-1.5 rounded-md border shadow-sm transition whitespace-nowrap ${
+                showFilters ||
+                jiTrustOnly ||
+                minPrice ||
+                maxPrice ||
+                conditionFilter !== 'all' ||
+                brandFilter !== 'all' ||
+                typeFilter !== 'all' ||
+                modelFilter.trim()
+                  ? 'bg-orange-50 border-brand-orange text-brand-orange'
+                  : 'bg-white border-gray-200 text-gray-700 hover:border-brand-orange'
+              }`}
+            >
+              <SlidersHorizontal className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+              <span className="sm:hidden">Filter</span>
+              <span className="hidden sm:inline">Filter &amp; Sort</span>
+            </button>
 
-              <button
-                type="button"
-                onClick={() => setViewMode((m) => (m === 'grid' ? 'list' : 'grid'))}
-                className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center bg-white border border-gray-200 text-gray-600 hover:text-brand-orange rounded-md shadow-sm transition shrink-0"
-                title="Toggle View"
-              >
-                {viewMode === 'grid' ? (
-                  <List className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                ) : (
-                  <LayoutGrid className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                )}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setViewMode((m) => (m === 'grid' ? 'list' : 'grid'))}
+              className="w-6 h-6 sm:w-8 sm:h-8 flex items-center justify-center bg-white border border-gray-200 text-gray-600 hover:text-brand-orange rounded-md shadow-sm transition shrink-0"
+              title="Toggle View"
+            >
+              {viewMode === 'grid' ? (
+                <List className="w-3 h-3 sm:w-4 sm:h-4" />
+              ) : (
+                <LayoutGrid className="w-3 h-3 sm:w-4 sm:h-4" />
+              )}
+            </button>
 
             <button
               type="button"
               onClick={() => setShowLocationModal(true)}
-              className="flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs text-gray-600 bg-white border border-gray-200 px-2.5 sm:px-3 py-1.5 rounded-md shadow-sm hover:border-brand-orange transition whitespace-nowrap"
+              className="flex items-center gap-1 sm:gap-1.5 text-[10px] sm:text-xs text-gray-600 bg-white border border-gray-200 px-1.5 sm:px-3 py-1 sm:py-1.5 rounded-md shadow-sm hover:border-brand-orange transition whitespace-nowrap"
             >
-              <MapPin className="w-3.5 h-3.5 text-brand-orange shrink-0" />
-              <span className="font-medium max-w-[110px] sm:max-w-[130px] truncate">{locationLabel}</span>
+              <MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-brand-orange shrink-0" />
+              <span className="font-medium max-w-[64px] sm:max-w-[130px] truncate">{locationLabel}</span>
             </button>
           </div>
         </div>
+
+        {showFilters && (
+          <div className="sm:hidden mb-2.5 relative">
+            <Search className="w-3.5 h-3.5 text-brand-orange absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={inlineSearch}
+              onChange={(e) => setInlineSearch(e.target.value)}
+              placeholder={`Search ${hasLocationFilter ? `in ${locationLabel}` : 'ads'}...`}
+              className="w-full pl-8 pr-8 py-1.5 bg-white border border-brand-orange/60 rounded-lg text-xs text-gray-800 shadow-xs focus:outline-none focus:border-brand-orange transition"
+            />
+            {inlineSearch && (
+              <button
+                type="button"
+                onClick={() => {
+                  setInlineSearch('');
+                  updateUrlParams({ search: '' }, true);
+                }}
+                aria-label="Clear filter search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Collapsible Industry-Specific Type, Brand, Model, Condition & Price Bar */}
         {showFilters && (
