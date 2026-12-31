@@ -217,6 +217,17 @@ export default function BlogArticleClient({
       </div>
 
       <style jsx global>{`
+        .ji-article-body h1 {
+          font-size: 1.85rem;
+          font-weight: 900;
+          color: #111827;
+          margin-top: 2rem;
+          margin-bottom: 0.85rem;
+          line-height: 1.25;
+        }
+        html.dark .ji-article-body h1 {
+          color: #fafafa;
+        }
         .ji-article-body h2 {
           font-size: 1.5rem;
           font-weight: 900;

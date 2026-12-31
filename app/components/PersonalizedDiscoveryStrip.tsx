@@ -16,11 +16,15 @@ import { getAdPath } from "../lib/adUrl";
 import { saveAdPreview } from "../lib/adPreviewCache";
 import {
   clearUserSearchBehavior,
+  getSavedUserLocation,
   getUserSearchBehavior,
   hasUserSearchBehavior,
   resolveUserLocation,
 } from "../utils/activity";
 import { API_URL } from "../lib/api";
+
+const NEARBY_HIDDEN_STORAGE_KEY = "ji_hide_nearby";
+const REC_HIDDEN_STORAGE_KEY = "ji_hide_recommended";
 
 type DiscoveryAd = Record<string, unknown> & { id: number | string };
 
@@ -64,11 +68,13 @@ export default function PersonalizedDiscoveryStrip({
 
   const [recAds, setRecAds] = useState<DiscoveryAd[]>([]);
   const [matchedSignals, setMatchedSignals] = useState<string[]>([]);
+  const [recHidden, setRecHidden] = useState(false);
 
   const [nearbyAds, setNearbyAds] = useState<DiscoveryAd[]>([]);
   const [displayLocation, setDisplayLocation] = useState("");
   const [includesNeighbors, setIncludesNeighbors] = useState(false);
   const [exactCount, setExactCount] = useState(0);
+  const [nearbyHidden, setNearbyHidden] = useState(false);
 
   const [recentItems, setRecentItems] = useState<RecentItem[]>([]);
 
@@ -94,7 +100,20 @@ export default function PersonalizedDiscoveryStrip({
     if (!showNearby) return;
     let cancelled = false;
 
-    const loadNearby = async () => {
+    const loadNearby = async (isLocationChangeEvent = false) => {
+      try {
+        if (isLocationChangeEvent && getSavedUserLocation()) {
+          localStorage.removeItem(NEARBY_HIDDEN_STORAGE_KEY);
+          if (!cancelled) setNearbyHidden(false);
+        } else if (localStorage.getItem(NEARBY_HIDDEN_STORAGE_KEY) === "1") {
+          if (!cancelled) {
+            setNearbyHidden(true);
+            setNearbyAds([]);
+          }
+          return;
+        }
+      } catch {}
+
       const resolved = await resolveUserLocation();
       if (cancelled) return;
       if (!resolved.label) {
@@ -119,6 +138,7 @@ export default function PersonalizedDiscoveryStrip({
         if (cancelled) return;
 
         const list = Array.isArray(data?.ads) ? data.ads : [];
+        setNearbyHidden(false);
         setNearbyAds(list);
         setDisplayLocation(data.location || resolved.label);
         setExactCount(Number(data.exactCount) || 0);
@@ -126,13 +146,20 @@ export default function PersonalizedDiscoveryStrip({
       } catch {}
     };
 
-    void loadNearby();
-    window.addEventListener("ji_location_updated", loadNearby);
-    window.addEventListener("ji_user_updated", loadNearby);
+    const handleLocationUpdated = () => {
+      void loadNearby(true);
+    };
+    const handleUserUpdated = () => {
+      void loadNearby(false);
+    };
+
+    void loadNearby(false);
+    window.addEventListener("ji_location_updated", handleLocationUpdated);
+    window.addEventListener("ji_user_updated", handleUserUpdated);
     return () => {
       cancelled = true;
-      window.removeEventListener("ji_location_updated", loadNearby);
-      window.removeEventListener("ji_user_updated", loadNearby);
+      window.removeEventListener("ji_location_updated", handleLocationUpdated);
+      window.removeEventListener("ji_user_updated", handleUserUpdated);
     };
   }, [showNearby]);
 
@@ -141,12 +168,28 @@ export default function PersonalizedDiscoveryStrip({
     if (!showRecommended) return;
     let cancelled = false;
 
-    const loadRecommended = async () => {
+    const loadRecommended = async (isBehaviorEvent = false) => {
       const behavior = getUserSearchBehavior();
+      const hasBehavior = hasUserSearchBehavior(behavior);
+
+      try {
+        if (isBehaviorEvent && hasBehavior) {
+          localStorage.removeItem(REC_HIDDEN_STORAGE_KEY);
+          if (!cancelled) setRecHidden(false);
+        } else if (localStorage.getItem(REC_HIDDEN_STORAGE_KEY) === "1") {
+          if (!cancelled) {
+            setRecHidden(true);
+            setRecAds([]);
+            setMatchedSignals([]);
+          }
+          return;
+        }
+      } catch {}
+
       const token =
         typeof window !== "undefined" ? localStorage.getItem("ji_token") : null;
 
-      if (!hasUserSearchBehavior(behavior) && !token) {
+      if (!hasBehavior && !token) {
         if (!cancelled) {
           setRecAds([]);
           setMatchedSignals([]);
@@ -227,6 +270,7 @@ export default function PersonalizedDiscoveryStrip({
           matchedSignals?: string[];
         };
         if (cancelled) return;
+        setRecHidden(false);
         setRecAds(Array.isArray(data?.ads) ? data.ads : []);
         setMatchedSignals(
           Array.isArray(data?.matchedSignals) ? data.matchedSignals : []
@@ -234,18 +278,26 @@ export default function PersonalizedDiscoveryStrip({
       } catch {}
     };
 
-    void loadRecommended();
-    window.addEventListener("ji_behavior_updated", loadRecommended);
-    window.addEventListener("ji_location_updated", loadRecommended);
+    const handleBehaviorUpdated = () => {
+      void loadRecommended(true);
+    };
+    const handleLocationUpdated = () => {
+      void loadRecommended(false);
+    };
+
+    void loadRecommended(false);
+    window.addEventListener("ji_behavior_updated", handleBehaviorUpdated);
+    window.addEventListener("ji_location_updated", handleLocationUpdated);
     return () => {
       cancelled = true;
-      window.removeEventListener("ji_behavior_updated", loadRecommended);
-      window.removeEventListener("ji_location_updated", loadRecommended);
+      window.removeEventListener("ji_behavior_updated", handleBehaviorUpdated);
+      window.removeEventListener("ji_location_updated", handleLocationUpdated);
     };
   }, [showRecommended]);
 
-  const hasRec = showRecommended && recAds.length > 0;
-  const hasNearby = showNearby && nearbyAds.length > 0 && Boolean(displayLocation);
+  const hasRec = showRecommended && !recHidden && recAds.length > 0;
+  const hasNearby =
+    showNearby && !nearbyHidden && nearbyAds.length > 0 && Boolean(displayLocation);
   const hasRecent = showRecent && recentItems.length > 0;
 
   const availableTabs: Array<{ id: DiscoveryTab; label: string }> = [];
@@ -264,9 +316,21 @@ export default function PersonalizedDiscoveryStrip({
     : availableTabs[0].id;
 
   const handleClearRecommended = () => {
+    try {
+      localStorage.setItem(REC_HIDDEN_STORAGE_KEY, "1");
+    } catch {}
     clearUserSearchBehavior();
+    setRecHidden(true);
     setRecAds([]);
     setMatchedSignals([]);
+  };
+
+  const handleHideNearby = () => {
+    try {
+      localStorage.setItem(NEARBY_HIDDEN_STORAGE_KEY, "1");
+    } catch {}
+    setNearbyHidden(true);
+    setNearbyAds([]);
   };
 
   const handleClearRecent = () => {
@@ -340,6 +404,15 @@ export default function PersonalizedDiscoveryStrip({
                 <span>View all</span>
                 <ArrowRight className="w-3 h-3" />
               </Link>
+              <button
+                type="button"
+                onClick={handleHideNearby}
+                className="text-[11px] font-bold text-gray-500 hover:text-brand-orange inline-flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-gray-100 dark:hover:bg-neutral-800 transition cursor-pointer"
+                title="Hide Near You section"
+                aria-label="Hide Near You section"
+              >
+                <X className="w-3 h-3" /> Hide
+              </button>
             </>
           )}
 

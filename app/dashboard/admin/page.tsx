@@ -1196,6 +1196,31 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const handlePublishScheduledNow = async (post: any) => {
+    if (!confirm(`Publish "${post.title}" immediately?`)) return;
+    try {
+      const formData = new FormData();
+      formData.append('status', 'published');
+      const res = await fetch(`${API_URL}/admin/blog/${post.id}`, {
+        method: 'PUT',
+        headers: {
+          ...getAuthHeaders(),
+          'X-Idempotency-Key': createBlogIdempotencyKey(),
+        },
+        body: formData,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        notify('Article published live!');
+        loadAdminData();
+      } else {
+        notify(data.error || 'Failed to publish article');
+      }
+    } catch {
+      notify('Network error publishing article.');
+    }
+  };
+
   const handleDeletePost = async (postId: number) => {
     if (!confirm('Delete this blog article permanently?')) return;
     try {
@@ -3011,7 +3036,7 @@ export default function AdminDashboardPage() {
                 {blogForm.status === 'scheduled' && (
                   <div className="md:col-span-2">
                     <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
-                      Scheduled Auto-Publish Date &amp; Time
+                      Scheduled Auto-Publish Date &amp; Time (Your Local Time)
                     </label>
                     <input
                       type="datetime-local"
@@ -3021,7 +3046,7 @@ export default function AdminDashboardPage() {
                       className="w-full sm:w-80 px-3.5 py-2.5 border border-orange-300 bg-orange-50/40 rounded-lg text-sm outline-none focus:border-brand-orange"
                     />
                     <p className="text-[11px] text-gray-500 mt-1">
-                      Article will stay hidden until this time, then publish automatically and update the blog &amp; sitemap.
+                      Article will stay hidden until this local time, then publish automatically and refresh the blog &amp; sitemap.
                     </p>
                   </div>
                 )}
@@ -3172,6 +3197,16 @@ export default function AdminDashboardPage() {
                   </div>
 
                   <div className="flex items-center gap-2">
+                    {post.status === 'scheduled' && (
+                      <button
+                        type="button"
+                        onClick={() => handlePublishScheduledNow(post)}
+                        className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center gap-1"
+                        title="Publish this scheduled article right now"
+                      >
+                        Publish Now
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => openEditPostEditor(post)}

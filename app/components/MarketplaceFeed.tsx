@@ -1338,9 +1338,9 @@ function FeedContent({
           />
         )}
 
-        {/* Feed Header (single clean row on portrait phones down to 360px) */}
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2.5">
-          <div className="flex items-center gap-2 min-w-0">
+        {/* Feed Header (2-row on mobile when Trending/Newest tabs show; single clean row on desktop) */}
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 sm:gap-2.5">
+          <div className="flex items-center justify-between sm:justify-start gap-2 w-full sm:w-auto min-w-0">
             <h2 className="text-sm sm:text-base font-bold text-gray-900 min-w-0 truncate">
               {searchQuery
                 ? `Results for "${searchQuery}"`
@@ -1349,11 +1349,11 @@ function FeedContent({
                 : activeCategoryHeading}
             </h2>
             {!searchQuery && selectedCategory === 'all' && (
-              <div className="hidden sm:inline-flex items-center bg-gray-100 dark:bg-neutral-800 p-0.5 rounded-lg border border-gray-200/80 dark:border-neutral-700 shrink-0">
+              <div className="inline-flex items-center bg-gray-100 dark:bg-neutral-800 p-0.5 rounded-lg border border-gray-200/80 dark:border-neutral-700 shrink-0">
                 <button
                   type="button"
                   onClick={() => setSortBy('trending')}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition ${
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition cursor-pointer ${
                     sortBy === 'trending'
                       ? 'bg-white dark:bg-neutral-900 text-brand-orange shadow-2xs'
                       : 'text-gray-600 dark:text-neutral-300 hover:text-gray-900'
@@ -1364,7 +1364,7 @@ function FeedContent({
                 <button
                   type="button"
                   onClick={() => setSortBy('newest')}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition ${
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition cursor-pointer ${
                     sortBy === 'newest'
                       ? 'bg-white dark:bg-neutral-900 text-brand-orange shadow-2xs'
                       : 'text-gray-600 dark:text-neutral-300 hover:text-gray-900'
@@ -1402,48 +1402,50 @@ function FeedContent({
             </div>
           )}
 
-          <div className="order-2 sm:order-3 flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowFilters((f) => !f)}
-              className={`flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs font-semibold px-2 sm:px-3 py-1.5 rounded-md border shadow-sm transition whitespace-nowrap ${
-                showFilters ||
-                jiTrustOnly ||
-                minPrice ||
-                maxPrice ||
-                conditionFilter !== 'all' ||
-                brandFilter !== 'all' ||
-                typeFilter !== 'all' ||
-                modelFilter.trim()
-                  ? 'bg-orange-50 border-brand-orange text-brand-orange'
-                  : 'bg-white border-gray-200 text-gray-700 hover:border-brand-orange'
-              }`}
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-              <span className="sm:hidden">Filter</span>
-              <span className="hidden sm:inline">Filter &amp; Sort</span>
-            </button>
+          <div className="order-2 sm:order-3 flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 w-full sm:w-auto shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <button
+                type="button"
+                onClick={() => setShowFilters((f) => !f)}
+                className={`flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-md border shadow-sm transition whitespace-nowrap ${
+                  showFilters ||
+                  jiTrustOnly ||
+                  minPrice ||
+                  maxPrice ||
+                  conditionFilter !== 'all' ||
+                  brandFilter !== 'all' ||
+                  typeFilter !== 'all' ||
+                  modelFilter.trim()
+                    ? 'bg-orange-50 border-brand-orange text-brand-orange'
+                    : 'bg-white border-gray-200 text-gray-700 hover:border-brand-orange'
+                }`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                <span className="sm:hidden">Filter</span>
+                <span className="hidden sm:inline">Filter &amp; Sort</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setViewMode((m) => (m === 'grid' ? 'list' : 'grid'))}
-              className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center bg-white border border-gray-200 text-gray-600 hover:text-brand-orange rounded-md shadow-sm transition shrink-0"
-              title="Toggle View"
-            >
-              {viewMode === 'grid' ? (
-                <List className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-              ) : (
-                <LayoutGrid className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-              )}
-            </button>
+              <button
+                type="button"
+                onClick={() => setViewMode((m) => (m === 'grid' ? 'list' : 'grid'))}
+                className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center bg-white border border-gray-200 text-gray-600 hover:text-brand-orange rounded-md shadow-sm transition shrink-0"
+                title="Toggle View"
+              >
+                {viewMode === 'grid' ? (
+                  <List className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                ) : (
+                  <LayoutGrid className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                )}
+              </button>
+            </div>
 
             <button
               type="button"
               onClick={() => setShowLocationModal(true)}
-              className="flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs text-gray-600 bg-white border border-gray-200 px-2 sm:px-3 py-1.5 rounded-md shadow-sm hover:border-brand-orange transition whitespace-nowrap"
+              className="flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs text-gray-600 bg-white border border-gray-200 px-2.5 sm:px-3 py-1.5 rounded-md shadow-sm hover:border-brand-orange transition whitespace-nowrap"
             >
               <MapPin className="w-3.5 h-3.5 text-brand-orange shrink-0" />
-              <span className="font-medium max-w-[82px] sm:max-w-[130px] truncate">{locationLabel}</span>
+              <span className="font-medium max-w-[110px] sm:max-w-[130px] truncate">{locationLabel}</span>
             </button>
           </div>
         </div>
