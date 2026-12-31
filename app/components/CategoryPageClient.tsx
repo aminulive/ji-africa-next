@@ -1095,13 +1095,13 @@ export default function CategoryPageClient({
               }}
               className="flex-1 min-w-[200px] relative"
             >
-              <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-brand-orange absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={inlineSearch}
                 onChange={(e) => setInlineSearch(e.target.value)}
                 placeholder={"Search in " + (activeSubcategory || activeCategory.name) + "..."}
-                className="w-full pl-8 pr-16 py-2 bg-gray-50 dark:bg-neutral-800 border border-gray-200 dark:border-neutral-700 rounded-lg text-xs outline-none focus:border-brand-orange"
+                className="w-full pl-8 pr-16 py-2 bg-white dark:bg-neutral-800 border-[1.5px] border-brand-orange rounded-lg text-xs outline-none focus:ring-2 focus:ring-brand-orange/20 transition"
               />
               <button
                 type="submit"

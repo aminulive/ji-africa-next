@@ -221,7 +221,7 @@ export default function LocationModal({
                   ? `Search LGAs in ${selectedState.name}...`
                   : 'Search state or LGA (e.g., Ikeja, Kaduna, Wuse)...'
               }
-              className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-brand-orange transition"
+              className="w-full pl-10 pr-4 py-2.5 bg-white border border-brand-orange rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-orange/20 transition"
             />
           </div>
         </div>

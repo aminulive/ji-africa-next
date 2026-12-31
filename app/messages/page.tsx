@@ -893,13 +893,13 @@ function MessagesWorkspace() {
         >
           <div className="p-3 border-b border-gray-100 dark:border-neutral-800 bg-gray-50/80 dark:bg-neutral-950 space-y-2.5">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-brand-orange absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={threadFilter}
                 onChange={(e) => setThreadFilter(e.target.value)}
                 placeholder="Search item or person..."
-                className="w-full pl-8 pr-3 py-2 bg-white dark:bg-neutral-900 border border-gray-200 dark:border-neutral-700 rounded-xl text-xs text-gray-900 dark:text-neutral-100 outline-none focus:border-brand-orange"
+                className="w-full pl-8 pr-3 py-2 bg-white dark:bg-neutral-900 border-[1.5px] border-brand-orange rounded-xl text-xs text-gray-900 dark:text-neutral-100 outline-none focus:ring-2 focus:ring-brand-orange/20 transition"
               />
             </div>
 

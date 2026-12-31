@@ -26,12 +26,12 @@ export default function NotFound() {
         className="flex items-center gap-2 max-w-md mx-auto"
       >
         <div className="relative flex-1">
-          <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-brand-orange absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             name="search"
             placeholder="Search iPhone, Toyota, laptops, fashion..."
-            className="w-full pl-10 pr-3 py-2.5 bg-white dark:bg-neutral-900 border border-gray-200 dark:border-neutral-700 rounded-xl text-sm outline-none focus:border-brand-orange"
+            className="w-full pl-10 pr-3 py-2.5 bg-white dark:bg-neutral-900 border-[1.5px] border-brand-orange rounded-xl text-sm outline-none focus:ring-2 focus:ring-brand-orange/20 transition"
           />
         </div>
         <button

@@ -428,9 +428,9 @@ function NavbarContent() {
                     placeholder="What are you looking for? (e.g. Honda Accord, iPhone 15...)"
                     className={`w-full pl-8 sm:pl-9 ${
                       searchQuery ? 'pr-24 sm:pr-28' : 'pr-[4.5rem] sm:pr-20'
-                    } py-2 bg-gray-50 border border-gray-200 rounded-lg text-xs sm:text-[13px] focus:outline-none focus:border-brand-orange transition`}
+                    } py-2 bg-white border-[1.5px] border-brand-orange rounded-lg text-xs sm:text-[13px] focus:outline-none focus:ring-2 focus:ring-brand-orange/20 transition`}
                   />
-                  <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-2.5" />
+                  <Search className="w-3.5 h-3.5 text-brand-orange absolute left-3 top-2.5" />
                   {searchQuery && (
                     <button
                       type="button"

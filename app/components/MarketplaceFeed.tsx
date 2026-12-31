@@ -753,7 +753,7 @@ function FeedContent({
               <div className="flex items-center justify-between pb-3 mb-3 border-b border-gray-100 dark:border-neutral-800">
                 <div className="flex items-center gap-2.5">
                   <img
-                    src={getCategoryVisualMeta(hoveredCatObj.name).image}
+                    src={hoveredCatObj.thumbnail_url || getCategoryVisualMeta(hoveredCatObj.name).image}
                     alt={hoveredCatObj.name}
                     className="w-9 h-9 rounded-lg object-cover border border-gray-200"
                   />
@@ -891,7 +891,7 @@ function FeedContent({
                     }
                   }}
                   className={`flex flex-col items-center gap-1.5 cursor-pointer ${
-                    categoriesExpanded ? 'w-full' : 'shrink-0 snap-start w-[70px]'
+                    categoriesExpanded ? 'w-full' : 'shrink-0 snap-start w-[80px]'
                   }`}
                 >
                   <div
@@ -909,11 +909,13 @@ function FeedContent({
                     />
                   </div>
                   <span
-                    className={`text-[10px] font-bold text-center leading-tight line-clamp-2 ${
+                    className={`text-[10px] font-bold text-center leading-tight break-words w-full ${
+                      categoriesExpanded ? '' : 'line-clamp-2'
+                    } ${
                       isSelected ? 'text-brand-orange' : 'text-gray-600 dark:text-neutral-300'
                     }`}
                   >
-                    {c.name.split(',')[0].split('&')[0].trim()}
+                    {c.name}
                   </span>
                 </button>
               );
@@ -948,7 +950,7 @@ function FeedContent({
               <div className="flex items-center justify-between pb-2.5 border-b border-gray-100 dark:border-neutral-800">
                 <div className="flex items-center gap-2.5">
                   <img
-                    src={getCategoryVisualMeta(mobileSheetCat.name).image}
+                    src={mobileSheetCat.thumbnail_url || getCategoryVisualMeta(mobileSheetCat.name).image}
                     alt={mobileSheetCat.name}
                     className="w-9 h-9 rounded-lg object-cover"
                   />
@@ -1385,7 +1387,7 @@ function FeedContent({
                 value={inlineSearch}
                 onChange={(e) => setInlineSearch(e.target.value)}
                 placeholder={`Search ${hasLocationFilter ? `in ${locationLabel}` : 'ads'}...`}
-                className="w-full pl-8 pr-8 py-1.5 bg-white border border-brand-orange/60 rounded-lg text-xs text-gray-800 shadow-xs focus:outline-none focus:border-brand-orange transition"
+                className="w-full pl-8 pr-8 py-1.5 bg-white border-[1.5px] border-brand-orange rounded-lg text-xs text-gray-800 shadow-xs focus:outline-none focus:ring-2 focus:ring-brand-orange/20 transition"
               />
               {inlineSearch && (
                 <button
@@ -1457,7 +1459,7 @@ function FeedContent({
               value={inlineSearch}
               onChange={(e) => setInlineSearch(e.target.value)}
               placeholder={`Search ${hasLocationFilter ? `in ${locationLabel}` : 'ads'}...`}
-              className="w-full pl-8 pr-8 py-1.5 bg-white border border-brand-orange/60 rounded-lg text-xs text-gray-800 shadow-xs focus:outline-none focus:border-brand-orange transition"
+              className="w-full pl-8 pr-8 py-1.5 bg-white border-[1.5px] border-brand-orange rounded-lg text-xs text-gray-800 shadow-xs focus:outline-none focus:ring-2 focus:ring-brand-orange/20 transition"
             />
             {inlineSearch && (
               <button

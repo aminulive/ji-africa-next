@@ -63,6 +63,8 @@ import {
   Star,
   RotateCcw,
   Zap,
+  GripVertical,
+  Check,
 } from 'lucide-react';
 
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
@@ -210,6 +212,16 @@ export default function AdminDashboardPage() {
   } | null>(null);
   const [newNodeName, setNewNodeName] = useState('');
   const [savingNode, setSavingNode] = useState(false);
+  const [renamingTarget, setRenamingTarget] = useState<{
+    catId: number;
+    path: string[];
+    currentName: string;
+  } | null>(null);
+  const [renameValue, setRenameValue] = useState('');
+  const [savingRename, setSavingRename] = useState(false);
+  const [draggedCatIdx, setDraggedCatIdx] = useState<number | null>(null);
+  const [dragOverCatIdx, setDragOverCatIdx] = useState<number | null>(null);
+  const [savingCatDrag, setSavingCatDrag] = useState(false);
 
   // Blog CMS State
   const [posts, setPosts] = useState<any[]>([]);
@@ -714,7 +726,8 @@ export default function AdminDashboardPage() {
         setExpandedCatIds((prev) => ({ ...prev, [addingNodeTarget.catId]: true }));
         setNewNodeName('');
         setAddingNodeTarget(null);
-        loadAdminData();
+        if (Array.isArray(data.categories)) setCategories(data.categories);
+        else loadAdminData('categories');
       } else {
         notify(data.error || 'Failed to add subcategory');
       }
@@ -722,6 +735,99 @@ export default function AdminDashboardPage() {
       notify('Network error adding subcategory');
     } finally {
       setSavingNode(false);
+    }
+  };
+
+  const handleCommitRename = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!renamingTarget || savingRename) return;
+    const nextName = renameValue.trim();
+    if (!nextName) {
+      notify('Please enter a name.');
+      return;
+    }
+    if (nextName === renamingTarget.currentName) {
+      setRenamingTarget(null);
+      setRenameValue('');
+      return;
+    }
+
+    setSavingRename(true);
+    try {
+      const isMainCategory = renamingTarget.path.length === 0;
+      const url = isMainCategory
+        ? `${API_URL}/admin/categories/${renamingTarget.catId}`
+        : `${API_URL}/admin/categories/${renamingTarget.catId}/nodes`;
+      const payload = isMainCategory
+        ? { name: nextName }
+        : { path: renamingTarget.path, newName: nextName };
+
+      const res = await fetch(url, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        notify(data.message || `Renamed to "${nextName}"`);
+        setRenamingTarget(null);
+        setRenameValue('');
+        if (Array.isArray(data.categories)) setCategories(data.categories);
+        else loadAdminData('categories');
+      } else {
+        notify(data.error || 'Could not rename item');
+      }
+    } catch {
+      notify('Network error saving rename');
+    } finally {
+      setSavingRename(false);
+    }
+  };
+
+  const handleCommitCategoryDrop = async (fromIdx: number | null, toIdx: number | null) => {
+    setDraggedCatIdx(null);
+    setDragOverCatIdx(null);
+    if (
+      fromIdx === null ||
+      toIdx === null ||
+      fromIdx === toIdx ||
+      fromIdx < 0 ||
+      toIdx < 0 ||
+      fromIdx >= categories.length ||
+      toIdx >= categories.length ||
+      savingCatDrag
+    ) {
+      return;
+    }
+
+    const previousOrder = categories;
+    const reordered = [...categories];
+    const [moved] = reordered.splice(fromIdx, 1);
+    reordered.splice(toIdx, 0, moved);
+    setCategories(reordered);
+    setSavingCatDrag(true);
+
+    try {
+      const res = await fetch(`${API_URL}/admin/categories/reorder`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({
+          orderedIds: reordered.map((c) => c.id),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        notify(`Moved "${moved.name}" to #${toIdx + 1}`);
+        if (Array.isArray(data.categories)) setCategories(data.categories);
+      } else {
+        setCategories(previousOrder);
+        notify(data.error || 'Could not save category order');
+      }
+    } catch {
+      setCategories(previousOrder);
+      notify('Network error saving category order');
+    } finally {
+      setSavingCatDrag(false);
     }
   };
 
@@ -734,11 +840,12 @@ export default function AdminDashboardPage() {
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ path }),
       });
+      const d = await res.json().catch(() => ({}));
       if (res.ok) {
         notify(`Removed "${targetName}"`);
-        loadAdminData();
+        if (Array.isArray(d.categories)) setCategories(d.categories);
+        else loadAdminData('categories');
       } else {
-        const d = await res.json();
         notify(d.error || 'Failed to remove item');
       }
     } catch {
@@ -2619,9 +2726,14 @@ export default function AdminDashboardPage() {
                   4-Level Category Hierarchy (Auto-Popularity + Super Admin Overrides)
                 </h2>
                 <p className="text-xs text-gray-500 mt-0.5">
-                  The homepage sidebar sorts categories by live popularity by default. Super Admins can pin or manually move categories up/down.
+                  Drag categories by the grip handle to reorder instantly (desktop or mobile), click the pencil icon to rename any category or subcategory, or reset to live popularity order.
                 </p>
               </div>
+              {savingCatDrag && (
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-orange">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" /> Saving order...
+                </span>
+              )}
               {canPerm(adminAccess, 'categories.pin') && (
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <button
@@ -2657,12 +2769,90 @@ export default function AdminDashboardPage() {
               const isExpanded = !!expandedCatIds[cat.id];
               const tree: any[] = Array.isArray(cat.category_tree) ? cat.category_tree : [];
               const canPinOrOrder = canPerm(adminAccess, 'categories.pin');
+              const canEditCats = canPerm(adminAccess, 'categories.edit');
+              const isRenamingMain =
+                renamingTarget !== null &&
+                renamingTarget.catId === cat.id &&
+                renamingTarget.path.length === 0;
+              const isDraggingThis = draggedCatIdx === catIdx;
+              const isDropTarget =
+                draggedCatIdx !== null &&
+                dragOverCatIdx === catIdx &&
+                draggedCatIdx !== catIdx;
 
               return (
-                <div key={cat.id} className="p-4">
+                <div
+                  key={cat.id}
+                  data-cat-drag-idx={catIdx}
+                  draggable={canPinOrOrder && !isRenamingMain}
+                  onDragStart={(e) => {
+                    if (!canPinOrOrder || isRenamingMain) return;
+                    setDraggedCatIdx(catIdx);
+                    setDragOverCatIdx(catIdx);
+                    e.dataTransfer.effectAllowed = 'move';
+                    try {
+                      e.dataTransfer.setData('text/plain', String(cat.id));
+                    } catch {}
+                  }}
+                  onDragOver={(e) => {
+                    if (!canPinOrOrder || draggedCatIdx === null) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    if (dragOverCatIdx !== catIdx) setDragOverCatIdx(catIdx);
+                  }}
+                  onDrop={(e) => {
+                    if (!canPinOrOrder || draggedCatIdx === null) return;
+                    e.preventDefault();
+                    void handleCommitCategoryDrop(draggedCatIdx, catIdx);
+                  }}
+                  onDragEnd={() => {
+                    setDraggedCatIdx(null);
+                    setDragOverCatIdx(null);
+                  }}
+                  className={`p-4 transition ${
+                    isDraggingThis
+                      ? 'opacity-50 bg-orange-50/40'
+                      : isDropTarget
+                      ? 'bg-orange-50/70 ring-2 ring-inset ring-brand-orange'
+                      : ''
+                  }`}
+                >
                   {/* Level 1 Row */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      {canPinOrOrder && (
+                        <span
+                          title="Drag to reorder category"
+                          onTouchStart={(e) => {
+                            if (isRenamingMain) return;
+                            e.stopPropagation();
+                            setDraggedCatIdx(catIdx);
+                            setDragOverCatIdx(catIdx);
+                          }}
+                          onTouchMove={(e) => {
+                            if (draggedCatIdx === null) return;
+                            const touch = e.touches[0];
+                            if (!touch) return;
+                            const el = document
+                              .elementFromPoint(touch.clientX, touch.clientY)
+                              ?.closest('[data-cat-drag-idx]') as HTMLElement | null;
+                            if (el) {
+                              const idxAttr = Number(el.getAttribute('data-cat-drag-idx'));
+                              if (Number.isInteger(idxAttr) && idxAttr !== dragOverCatIdx) {
+                                setDragOverCatIdx(idxAttr);
+                              }
+                            }
+                          }}
+                          onTouchEnd={() => {
+                            if (draggedCatIdx !== null) {
+                              void handleCommitCategoryDrop(draggedCatIdx, dragOverCatIdx);
+                            }
+                          }}
+                          className="p-1 -ml-1 text-gray-400 hover:text-brand-orange cursor-grab active:cursor-grabbing touch-none shrink-0"
+                        >
+                          <GripVertical className="w-4 h-4" />
+                        </span>
+                      )}
                       <span className="text-[10px] font-black text-gray-400 w-5 text-center shrink-0">
                         #{catIdx + 1}
                       </span>
@@ -2673,43 +2863,104 @@ export default function AdminDashboardPage() {
                           className="w-9 h-9 rounded-lg object-cover border border-gray-200 shrink-0"
                         />
                       )}
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setExpandedCatIds((prev) => ({ ...prev, [cat.id]: !prev[cat.id] }))
-                        }
-                        className="flex flex-wrap items-center gap-2 text-left font-black text-sm text-gray-900 hover:text-brand-orange cursor-pointer"
-                      >
-                        {isExpanded ? (
-                          <ChevronDown className="w-4 h-4 text-brand-orange" />
-                        ) : (
-                          <ChevronRight className="w-4 h-4 text-gray-400" />
-                        )}
-                        <span>{cat.name}</span>
-                        <span className="text-[10px] font-bold bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">
-                          {tree.length} sub
-                        </span>
-                        <span className="text-[10px] font-bold bg-orange-50 text-brand-orange border border-orange-200/80 px-2 py-0.5 rounded-full">
-                          {Number(cat.ad_count || 0)} ads • {Number(cat.total_views || 0)} views • score {Number(cat.popularity_score || 0)}
-                        </span>
-                        {cat.is_pinned && (
-                          <span className="text-[9px] font-black uppercase bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full">
-                            Pinned
+                      {isRenamingMain ? (
+                        <form
+                          onSubmit={handleCommitRename}
+                          className="flex flex-wrap items-center gap-1.5 flex-1 min-w-[200px]"
+                        >
+                          <input
+                            type="text"
+                            autoFocus
+                            value={renameValue}
+                            onChange={(e) => setRenameValue(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Escape') {
+                                setRenamingTarget(null);
+                                setRenameValue('');
+                              }
+                            }}
+                            className="flex-1 min-w-[160px] px-2.5 py-1.5 border border-brand-orange rounded-lg text-sm font-bold text-gray-900 bg-white outline-none focus:ring-2 focus:ring-brand-orange/20"
+                          />
+                          <button
+                            type="submit"
+                            disabled={savingRename}
+                            className="px-2.5 py-1.5 bg-brand-orange hover:bg-orange-700 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                          >
+                            {savingRename ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <Check className="w-3 h-3" />
+                            )}
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRenamingTarget(null);
+                              setRenameValue('');
+                            }}
+                            className="p-1.5 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-lg cursor-pointer"
+                            title="Cancel rename"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </form>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedCatIds((prev) => ({ ...prev, [cat.id]: !prev[cat.id] }))
+                          }
+                          className="flex flex-wrap items-center gap-2 text-left font-black text-sm text-gray-900 hover:text-brand-orange cursor-pointer"
+                        >
+                          {isExpanded ? (
+                            <ChevronDown className="w-4 h-4 text-brand-orange" />
+                          ) : (
+                            <ChevronRight className="w-4 h-4 text-gray-400" />
+                          )}
+                          <span>{cat.name}</span>
+                          <span className="text-[10px] font-bold bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">
+                            {tree.length} sub
                           </span>
-                        )}
-                        {cat.is_manual_order ? (
-                          <span className="text-[9px] font-black uppercase bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-full">
-                            Manual #{cat.manual_order}
+                          <span className="text-[10px] font-bold bg-orange-50 text-brand-orange border border-orange-200/80 px-2 py-0.5 rounded-full">
+                            {Number(cat.ad_count || 0)} ads • {Number(cat.total_views || 0)} views • score {Number(cat.popularity_score || 0)}
                           </span>
-                        ) : (
-                          <span className="text-[9px] font-bold uppercase bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded-full">
-                            Auto
-                          </span>
-                        )}
-                      </button>
+                          {cat.is_pinned && (
+                            <span className="text-[9px] font-black uppercase bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded-full">
+                              Pinned
+                            </span>
+                          )}
+                          {cat.is_manual_order ? (
+                            <span className="text-[9px] font-black uppercase bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-full">
+                              Manual #{cat.manual_order}
+                            </span>
+                          ) : (
+                            <span className="text-[9px] font-bold uppercase bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded-full">
+                              Auto
+                            </span>
+                          )}
+                        </button>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
+                      {canEditCats && !isRenamingMain && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRenamingTarget({
+                              catId: cat.id,
+                              path: [],
+                              currentName: cat.name,
+                            });
+                            setRenameValue(cat.name);
+                          }}
+                          title="Rename category"
+                          className="px-2 py-1 bg-white hover:bg-orange-50 text-gray-700 hover:text-brand-orange border border-gray-200 hover:border-brand-orange rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Edit3 className="w-3 h-3" /> Rename
+                        </button>
+                      )}
                       {canPinOrOrder && (
                         <>
                           <button
@@ -2807,116 +3058,316 @@ export default function AdminDashboardPage() {
                           No subcategories yet. Click &ldquo;+ Add Subcategory&rdquo; above.
                         </p>
                       ) : (
-                        tree.map((l2: any) => (
-                          <div key={l2.name} className="bg-gray-50 rounded-xl p-3 space-y-2">
-                            {/* Level 2 Row */}
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="text-xs font-bold text-gray-800">
-                                {l2.name}
-                                <span className="ml-2 text-[10px] font-normal text-gray-400">
-                                  (Level 2)
-                                </span>
-                              </span>
-                              <div className="flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setAddingNodeTarget({
-                                      catId: cat.id,
-                                      path: [l2.name],
-                                      label: `${cat.name} → ${l2.name} (Level 3 Sub-subcategory)`,
-                                    });
-                                    setNewNodeName('');
-                                  }}
-                                  className="px-2 py-0.5 bg-white hover:bg-orange-50 text-brand-orange border border-gray-200 rounded text-[10px] font-bold inline-flex items-center gap-1"
-                                >
-                                  <Plus className="w-3 h-3" /> Add Sub-sub
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteSubNode(cat.id, [l2.name])}
-                                  className="px-2 py-0.5 bg-white hover:bg-red-50 text-red-600 border border-gray-200 rounded text-[10px] font-bold inline-flex items-center gap-1"
-                                >
-                                  <Trash2 className="w-3 h-3" /> Remove
-                                </button>
-                              </div>
-                            </div>
+                        tree.map((l2: any) => {
+                          const isRenamingL2 =
+                            renamingTarget !== null &&
+                            renamingTarget.catId === cat.id &&
+                            renamingTarget.path.length === 1 &&
+                            renamingTarget.path[0] === l2.name;
 
-                            {/* Level 3 Rows */}
-                            {Array.isArray(l2.children) && l2.children.length > 0 && (
-                              <div className="pl-4 border-l-2 border-gray-200 space-y-2">
-                                {l2.children.map((l3: any) => (
-                                  <div
-                                    key={l3.name}
-                                    className="bg-white rounded-lg p-2.5 border border-gray-100 space-y-1.5"
+                          return (
+                            <div key={l2.name} className="bg-gray-50 rounded-xl p-3 space-y-2">
+                              {/* Level 2 Row */}
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                {isRenamingL2 ? (
+                                  <form
+                                    onSubmit={handleCommitRename}
+                                    className="flex flex-wrap items-center gap-1.5 flex-1 min-w-[180px]"
                                   >
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                      <span className="text-xs font-semibold text-gray-700">
-                                        • {l3.name}
-                                        <span className="ml-1.5 text-[10px] text-gray-400">
-                                          (Level 3)
-                                        </span>
-                                      </span>
-                                      <div className="flex items-center gap-1.5">
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setAddingNodeTarget({
-                                              catId: cat.id,
-                                              path: [l2.name, l3.name],
-                                              label: `${cat.name} → ${l2.name} → ${l3.name} (Level 4)`,
-                                            });
-                                            setNewNodeName('');
-                                          }}
-                                          className="px-2 py-0.5 bg-orange-50 hover:bg-orange-100 text-brand-orange rounded text-[10px] font-bold inline-flex items-center gap-1"
-                                        >
-                                          <Plus className="w-3 h-3" /> Add 4th Level
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            handleDeleteSubNode(cat.id, [l2.name, l3.name])
-                                          }
-                                          className="px-2 py-0.5 bg-red-50 hover:bg-red-100 text-red-600 rounded text-[10px] font-bold inline-flex items-center gap-1"
-                                        >
-                                          <Trash2 className="w-3 h-3" /> Remove
-                                        </button>
-                                      </div>
-                                    </div>
+                                    <input
+                                      type="text"
+                                      autoFocus
+                                      value={renameValue}
+                                      onChange={(e) => setRenameValue(e.target.value)}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Escape') {
+                                          setRenamingTarget(null);
+                                          setRenameValue('');
+                                        }
+                                      }}
+                                      className="flex-1 min-w-[140px] px-2.5 py-1 border border-brand-orange rounded-lg text-xs font-bold bg-white outline-none"
+                                    />
+                                    <button
+                                      type="submit"
+                                      disabled={savingRename}
+                                      className="px-2 py-1 bg-brand-orange text-white rounded text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                                    >
+                                      {savingRename ? (
+                                        <Loader2 className="w-3 h-3 animate-spin" />
+                                      ) : (
+                                        <Check className="w-3 h-3" />
+                                      )}
+                                      Save
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setRenamingTarget(null);
+                                        setRenameValue('');
+                                      }}
+                                      className="p-1 bg-white border border-gray-200 text-gray-500 rounded cursor-pointer"
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </button>
+                                  </form>
+                                ) : (
+                                  <span className="text-xs font-bold text-gray-800">
+                                    {l2.name}
+                                    <span className="ml-2 text-[10px] font-normal text-gray-400">
+                                      (Level 2)
+                                    </span>
+                                  </span>
+                                )}
+                                <div className="flex items-center gap-1.5">
+                                  {canEditCats && !isRenamingL2 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setRenamingTarget({
+                                          catId: cat.id,
+                                          path: [l2.name],
+                                          currentName: l2.name,
+                                        });
+                                        setRenameValue(l2.name);
+                                      }}
+                                      className="px-2 py-0.5 bg-white hover:bg-orange-50 text-gray-700 hover:text-brand-orange border border-gray-200 rounded text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                                    >
+                                      <Edit3 className="w-3 h-3" /> Rename
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setAddingNodeTarget({
+                                        catId: cat.id,
+                                        path: [l2.name],
+                                        label: `${cat.name} → ${l2.name} (Level 3 Sub-subcategory)`,
+                                      });
+                                      setNewNodeName('');
+                                    }}
+                                    className="px-2 py-0.5 bg-white hover:bg-orange-50 text-brand-orange border border-gray-200 rounded text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Plus className="w-3 h-3" /> Add Sub-sub
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteSubNode(cat.id, [l2.name])}
+                                    className="px-2 py-0.5 bg-white hover:bg-red-50 text-red-600 border border-gray-200 rounded text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3 h-3" /> Remove
+                                  </button>
+                                </div>
+                              </div>
 
-                                    {/* Level 4 Pills */}
-                                    {Array.isArray(l3.children) && l3.children.length > 0 && (
-                                      <div className="flex flex-wrap gap-1.5 pt-1 pl-3">
-                                        {l3.children.map((l4: any) => (
-                                          <span
-                                            key={l4.name}
-                                            className="inline-flex items-center gap-1 bg-orange-50 text-gray-800 border border-orange-200 px-2.5 py-0.5 rounded-full text-[11px] font-semibold"
-                                          >
-                                            <span>{l4.name}</span>
+                              {/* Level 3 Rows */}
+                              {Array.isArray(l2.children) && l2.children.length > 0 && (
+                                <div className="pl-4 border-l-2 border-gray-200 space-y-2">
+                                  {l2.children.map((l3: any) => {
+                                    const isRenamingL3 =
+                                      renamingTarget !== null &&
+                                      renamingTarget.catId === cat.id &&
+                                      renamingTarget.path.length === 2 &&
+                                      renamingTarget.path[0] === l2.name &&
+                                      renamingTarget.path[1] === l3.name;
+
+                                    return (
+                                      <div
+                                        key={l3.name}
+                                        className="bg-white rounded-lg p-2.5 border border-gray-100 space-y-1.5"
+                                      >
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                          {isRenamingL3 ? (
+                                            <form
+                                              onSubmit={handleCommitRename}
+                                              className="flex flex-wrap items-center gap-1.5 flex-1 min-w-[160px]"
+                                            >
+                                              <input
+                                                type="text"
+                                                autoFocus
+                                                value={renameValue}
+                                                onChange={(e) => setRenameValue(e.target.value)}
+                                                onKeyDown={(e) => {
+                                                  if (e.key === 'Escape') {
+                                                    setRenamingTarget(null);
+                                                    setRenameValue('');
+                                                  }
+                                                }}
+                                                className="flex-1 min-w-[120px] px-2 py-1 border border-brand-orange rounded text-xs font-semibold bg-white outline-none"
+                                              />
+                                              <button
+                                                type="submit"
+                                                disabled={savingRename}
+                                                className="px-2 py-1 bg-brand-orange text-white rounded text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                                              >
+                                                <Check className="w-3 h-3" /> Save
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  setRenamingTarget(null);
+                                                  setRenameValue('');
+                                                }}
+                                                className="p-1 bg-gray-100 text-gray-500 rounded cursor-pointer"
+                                              >
+                                                <X className="w-3 h-3" />
+                                              </button>
+                                            </form>
+                                          ) : (
+                                            <span className="text-xs font-semibold text-gray-700">
+                                              • {l3.name}
+                                              <span className="ml-1.5 text-[10px] text-gray-400">
+                                                (Level 3)
+                                              </span>
+                                            </span>
+                                          )}
+                                          <div className="flex items-center gap-1.5">
+                                            {canEditCats && !isRenamingL3 && (
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  setRenamingTarget({
+                                                    catId: cat.id,
+                                                    path: [l2.name, l3.name],
+                                                    currentName: l3.name,
+                                                  });
+                                                  setRenameValue(l3.name);
+                                                }}
+                                                className="px-2 py-0.5 bg-gray-50 hover:bg-orange-50 text-gray-700 hover:text-brand-orange border border-gray-200 rounded text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                                              >
+                                                <Edit3 className="w-3 h-3" /> Rename
+                                              </button>
+                                            )}
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setAddingNodeTarget({
+                                                  catId: cat.id,
+                                                  path: [l2.name, l3.name],
+                                                  label: `${cat.name} → ${l2.name} → ${l3.name} (Level 4)`,
+                                                });
+                                                setNewNodeName('');
+                                              }}
+                                              className="px-2 py-0.5 bg-orange-50 hover:bg-orange-100 text-brand-orange rounded text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                                            >
+                                              <Plus className="w-3 h-3" /> Add 4th Level
+                                            </button>
                                             <button
                                               type="button"
                                               onClick={() =>
-                                                handleDeleteSubNode(cat.id, [
-                                                  l2.name,
-                                                  l3.name,
-                                                  l4.name,
-                                                ])
+                                                handleDeleteSubNode(cat.id, [l2.name, l3.name])
                                               }
-                                              title={`Remove ${l4.name}`}
-                                              className="text-red-500 hover:text-red-700"
+                                              className="px-2 py-0.5 bg-red-50 hover:bg-red-100 text-red-600 rounded text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
                                             >
-                                              <XCircle className="w-3.5 h-3.5" />
+                                              <Trash2 className="w-3 h-3" /> Remove
                                             </button>
-                                          </span>
-                                        ))}
+                                          </div>
+                                        </div>
+
+                                        {/* Level 4 Pills */}
+                                        {Array.isArray(l3.children) && l3.children.length > 0 && (
+                                          <div className="flex flex-wrap gap-1.5 pt-1 pl-3">
+                                            {l3.children.map((l4: any) => {
+                                              const isRenamingL4 =
+                                                renamingTarget !== null &&
+                                                renamingTarget.catId === cat.id &&
+                                                renamingTarget.path.length === 3 &&
+                                                renamingTarget.path[0] === l2.name &&
+                                                renamingTarget.path[1] === l3.name &&
+                                                renamingTarget.path[2] === l4.name;
+
+                                              if (isRenamingL4) {
+                                                return (
+                                                  <form
+                                                    key={l4.name}
+                                                    onSubmit={handleCommitRename}
+                                                    className="inline-flex items-center gap-1 bg-white border border-brand-orange rounded-full px-2 py-0.5"
+                                                  >
+                                                    <input
+                                                      type="text"
+                                                      autoFocus
+                                                      value={renameValue}
+                                                      onChange={(e) => setRenameValue(e.target.value)}
+                                                      onKeyDown={(e) => {
+                                                        if (e.key === 'Escape') {
+                                                          setRenamingTarget(null);
+                                                          setRenameValue('');
+                                                        }
+                                                      }}
+                                                      className="w-28 text-[11px] font-semibold outline-none"
+                                                    />
+                                                    <button
+                                                      type="submit"
+                                                      disabled={savingRename}
+                                                      className="text-brand-orange hover:text-orange-700 cursor-pointer"
+                                                      title="Save rename"
+                                                    >
+                                                      <Check className="w-3.5 h-3.5" />
+                                                    </button>
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => {
+                                                        setRenamingTarget(null);
+                                                        setRenameValue('');
+                                                      }}
+                                                      className="text-gray-400 hover:text-gray-700 cursor-pointer"
+                                                      title="Cancel"
+                                                    >
+                                                      <X className="w-3.5 h-3.5" />
+                                                    </button>
+                                                  </form>
+                                                );
+                                              }
+
+                                              return (
+                                                <span
+                                                  key={l4.name}
+                                                  className="inline-flex items-center gap-1 bg-orange-50 text-gray-800 border border-orange-200 px-2.5 py-0.5 rounded-full text-[11px] font-semibold"
+                                                >
+                                                  <span>{l4.name}</span>
+                                                  {canEditCats && (
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => {
+                                                        setRenamingTarget({
+                                                          catId: cat.id,
+                                                          path: [l2.name, l3.name, l4.name],
+                                                          currentName: l4.name,
+                                                        });
+                                                        setRenameValue(l4.name);
+                                                      }}
+                                                      title={`Rename ${l4.name}`}
+                                                      className="text-gray-500 hover:text-brand-orange cursor-pointer"
+                                                    >
+                                                      <Edit3 className="w-3 h-3" />
+                                                    </button>
+                                                  )}
+                                                  <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                      handleDeleteSubNode(cat.id, [
+                                                        l2.name,
+                                                        l3.name,
+                                                        l4.name,
+                                                      ])
+                                                    }
+                                                    title={`Remove ${l4.name}`}
+                                                    className="text-red-500 hover:text-red-700 cursor-pointer"
+                                                  >
+                                                    <XCircle className="w-3.5 h-3.5" />
+                                                  </button>
+                                                </span>
+                                              );
+                                            })}
+                                          </div>
+                                        )}
                                       </div>
-                                    )}
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        ))
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })
                       )}
                     </div>
                   )}

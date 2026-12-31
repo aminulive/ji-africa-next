@@ -1055,17 +1055,17 @@ export default function AdDetailsClient({
 
           {/* Mobile Price & Clean Contact Card (inline — never slides under 2-row Navbar) */}
           <div className="lg:hidden bg-white dark:bg-zinc-900 rounded-xl border border-gray-200 dark:border-zinc-800 p-3.5 shadow-xs space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-baseline gap-2 min-w-0">
-                <span className="text-2xl font-black text-brand-orange dark:text-orange-400 tracking-tight truncate">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
+                <span className="text-xl sm:text-2xl font-black text-brand-orange dark:text-orange-400 tracking-tight whitespace-nowrap">
                   {formatNaira(ad.price)}
                 </span>
-                <span className="text-[11px] font-semibold text-gray-500 shrink-0">
+                <span className="text-[11px] font-semibold text-gray-500 whitespace-nowrap">
                   {ad.is_negotiable ? 'Negotiable' : 'Fixed price'}
                 </span>
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0 ml-auto">
                 <Link
                   href={flyerHref}
                   onClick={stashAdForFlyer}

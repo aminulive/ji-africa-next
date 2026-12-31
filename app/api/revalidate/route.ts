@@ -103,7 +103,7 @@ export async function POST(req: NextRequest) {
     revalidateTag('site-cms', 'max');
     revalidated.push('tag:site-cms');
 
-    revalidateTag('categories', 'max');
+    revalidateTag('categories', { expire: 0 });
     revalidated.push('tag:categories');
 
     if (rawTags.includes('featured-ads')) {
@@ -119,6 +119,8 @@ export async function POST(req: NextRequest) {
     revalidatePagePath('/contact');
     revalidatePath('/p/[slug]', 'page');
     revalidated.push('/p/[slug]');
+    revalidatePath('/category/[slug]', 'page');
+    revalidated.push('/category/[slug]');
     revalidatePagePath('/sitemap.xml');
 
     for (const p of rawPaths) {
