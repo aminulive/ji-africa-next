@@ -13,12 +13,31 @@ import {
   Search,
   Check,
   AlertCircle,
+  Truck,
+  Building2,
 } from 'lucide-react';
 import { CategoryIcon } from '../lib/categoryIcons';
 import { getCategorySpecConfig } from '../lib/categorySpecs';
 import TurnstileWidget, { useTurnstileSiteKey } from '../components/TurnstileWidget';
+import { parseInitialShopLocation } from '../components/ShopLocationFields';
 
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
+
+interface ExtraLocationItem {
+  region_id: string;
+  sub_region_id: string;
+  label: string;
+}
+
+function normStateName(val: string): string {
+  return String(val || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+state$/i, '')
+    .replace(/\s*\(fct\)$/i, '')
+    .replace(/^federal capital territory$/i, 'abuja')
+    .replace(/\s+/g, ' ');
+}
 
 interface CategoryNode {
   name: string;
@@ -69,6 +88,9 @@ function SellFormContent() {
   const [regionId, setRegionId] = useState('');
   const [subRegionId, setSubRegionId] = useState('');
   const [displayLocation, setDisplayLocation] = useState('Select State/LGA');
+  const [extraLocations, setExtraLocations] = useState<ExtraLocationItem[]>([]);
+  const [locationPickerTarget, setLocationPickerTarget] = useState<'primary' | 'extra'>('primary');
+  const [sellerShopDefaultLoc, setSellerShopDefaultLoc] = useState<ExtraLocationItem | null>(null);
 
   // Industry-Specific Specifications (Type, Brand, Model, Condition)
   const [itemType, setItemType] = useState('');
@@ -79,7 +101,10 @@ function SellFormContent() {
   const [status, setStatus] = useState('Available');
   const [stockQuantity, setStockQuantity] = useState('');
   const [externalLink, setExternalLink] = useState('');
-  const [delivery, setDelivery] = useState('');
+  const [nationwideDelivery, setNationwideDelivery] = useState(false);
+  const [localDeliveryMode, setLocalDeliveryMode] = useState<
+    '' | 'Pickup Available' | 'Pay on Delivery (Local)'
+  >('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
   const [isNegotiable, setIsNegotiable] = useState('false');
@@ -298,6 +323,54 @@ function SellFormContent() {
         setCategories(enrichedCats);
         setRegions(regData);
 
+        // Resolve seller's saved shop location (State + LGA) so new ads auto-fill primary location
+        try {
+          const savedUser = JSON.parse(localStorage.getItem('ji_user') || '{}');
+          const parsedShop = parseInitialShopLocation(savedUser);
+          if (parsedShop.state && Array.isArray(regData) && regData.length > 0) {
+            const matchedShopReg = regData.find(
+              (r: any) => normStateName(r.name) === normStateName(parsedShop.state)
+            );
+            if (matchedShopReg) {
+              const cleanState = matchedShopReg.name.replace(/\s*State$/i, '');
+              let resolvedShopLoc: ExtraLocationItem = {
+                region_id: String(matchedShopReg.id),
+                sub_region_id: '',
+                label: cleanState,
+              };
+              if (parsedShop.lga) {
+                try {
+                  const subRes = await fetch(
+                    `${API_URL}/locations/regions/${matchedShopReg.id}/sub-regions`
+                  );
+                  const subList = subRes.ok ? await subRes.json() : [];
+                  const targetLgaLow = parsedShop.lga.trim().toLowerCase();
+                  const matchedSub = Array.isArray(subList)
+                    ? subList.find(
+                        (s: any) =>
+                          String(s.name || '').trim().toLowerCase() === targetLgaLow ||
+                          String(s.name || '').trim().toLowerCase().includes(targetLgaLow)
+                      )
+                    : null;
+                  if (matchedSub) {
+                    resolvedShopLoc = {
+                      region_id: String(matchedShopReg.id),
+                      sub_region_id: String(matchedSub.id),
+                      label: `${matchedSub.name}, ${cleanState}`,
+                    };
+                  }
+                } catch {}
+              }
+              setSellerShopDefaultLoc(resolvedShopLoc);
+              if (!editId) {
+                setRegionId(resolvedShopLoc.region_id);
+                setSubRegionId(resolvedShopLoc.sub_region_id);
+                setDisplayLocation(resolvedShopLoc.label);
+              }
+            }
+          }
+        } catch {}
+
         if (editId) {
           let adData: any = null;
           const singleRes = await fetch(`${API_URL}/ads/${editId}`, { cache: 'no-store' });
@@ -368,7 +441,36 @@ function SellFormContent() {
                 : ''
             );
             setExternalLink(adData.youtube_link || '');
-            setDelivery(adData.delivery_option || '');
+            const rawDelivery = String(adData.delivery_option || '');
+            setNationwideDelivery(
+              Boolean(
+                adData.nationwide_delivery ||
+                  adData.attributes?.nationwide_delivery ||
+                  /nationwide/i.test(rawDelivery)
+              )
+            );
+            if (/pay on delivery/i.test(rawDelivery)) {
+              setLocalDeliveryMode('Pay on Delivery (Local)');
+            } else if (/pickup/i.test(rawDelivery)) {
+              setLocalDeliveryMode('Pickup Available');
+            } else {
+              setLocalDeliveryMode('');
+            }
+            const loadedExtras = Array.isArray(adData.extra_locations)
+              ? adData.extra_locations
+              : Array.isArray(adData.attributes?.extra_locations)
+              ? adData.attributes.extra_locations
+              : [];
+            setExtraLocations(
+              loadedExtras
+                .filter((loc: any) => loc && loc.label && loc.region_id)
+                .slice(0, 3)
+                .map((loc: any) => ({
+                  region_id: String(loc.region_id),
+                  sub_region_id: loc.sub_region_id ? String(loc.sub_region_id) : '',
+                  label: String(loc.label),
+                }))
+            );
             setDescription(adData.description || '');
             setPrice(String(adData.price || ''));
             setIsNegotiable(adData.is_negotiable ? 'true' : 'false');
@@ -461,20 +563,50 @@ function SellFormContent() {
     }
   };
 
-  const handleSelectState = (region: any) => {
-    setRegionId(String(region.id));
-    setSubRegionId('');
-    setDisplayLocation(region.name.replace(' State', ''));
+  const applyPickedLocation = (loc: ExtraLocationItem) => {
+    if (locationPickerTarget === 'extra') {
+      const targetKey = `${loc.region_id}:${loc.sub_region_id}`;
+      const primaryKey = `${regionId}:${subRegionId}`;
+      if (targetKey !== primaryKey) {
+        setExtraLocations((prev) => {
+          if (prev.length >= 3) return prev;
+          if (prev.some((item) => `${item.region_id}:${item.sub_region_id}` === targetKey)) {
+            return prev;
+          }
+          return [...prev, loc];
+        });
+      }
+    } else {
+      setRegionId(loc.region_id);
+      setSubRegionId(loc.sub_region_id);
+      setDisplayLocation(loc.label);
+      const nextPrimaryKey = `${loc.region_id}:${loc.sub_region_id}`;
+      setExtraLocations((prev) =>
+        prev.filter((item) => `${item.region_id}:${item.sub_region_id}` !== nextPrimaryKey)
+      );
+    }
     setShowLocationModal(false);
     setActiveRegionForLga(null);
   };
 
+  const handleSelectState = (region: any) => {
+    applyPickedLocation({
+      region_id: String(region.id),
+      sub_region_id: '',
+      label: region.name.replace(/\s*State$/i, ''),
+    });
+  };
+
   const handleSelectLga = (sub: any, region: any) => {
-    setRegionId(String(region.id));
-    setSubRegionId(String(sub.id));
-    setDisplayLocation(`${sub.name}, ${region.name.replace(' State', '')}`);
-    setShowLocationModal(false);
-    setActiveRegionForLga(null);
+    applyPickedLocation({
+      region_id: String(region.id),
+      sub_region_id: String(sub.id),
+      label: `${sub.name}, ${region.name.replace(/\s*State$/i, '')}`,
+    });
+  };
+
+  const handleRemoveExtraLocation = (index: number) => {
+    setExtraLocations((prev) => prev.filter((_, idx) => idx !== index));
   };
 
   // --- IMAGE COMPRESSION, PREVIEW & REORDER HANDLERS ---
@@ -656,9 +788,26 @@ function SellFormContent() {
     formData.append('type', itemType || '');
     formData.append('brand', brand || '');
     formData.append('model', model || '');
+    const resolvedDeliveryOption = nationwideDelivery
+      ? ['Nationwide Delivery', localDeliveryMode].filter(Boolean).join(' • ')
+      : localDeliveryMode === 'Pickup Available'
+      ? 'Pickup Only'
+      : localDeliveryMode;
+
     formData.append('condition', condition);
     formData.append('price', price);
-    formData.append('delivery_option', delivery);
+    formData.append('delivery_option', resolvedDeliveryOption);
+    formData.append('nationwide_delivery', nationwideDelivery ? 'true' : 'false');
+    formData.append(
+      'extra_locations',
+      JSON.stringify(
+        extraLocations.slice(0, 3).map((loc) => ({
+          region_id: parseInt(loc.region_id, 10),
+          sub_region_id: loc.sub_region_id ? parseInt(loc.sub_region_id, 10) : null,
+          label: loc.label,
+        }))
+      )
+    );
     formData.append('description', description.trim());
     formData.append('youtube_link', externalLink);
     formData.append('status', status);
@@ -1117,13 +1266,31 @@ function SellFormContent() {
               </div>
             </div>
 
-            {/* Custom Location Trigger (37 States & 774 LGAs) */}
+            {/* Primary Item Location Trigger (37 States & 774 LGAs) */}
             <div>
-              <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1.5">
-                Select Location *
-              </label>
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <label className="block text-[11px] font-bold text-gray-500 uppercase">
+                  Primary Item Location *
+                </label>
+                {sellerShopDefaultLoc &&
+                  (regionId !== sellerShopDefaultLoc.region_id ||
+                    subRegionId !== sellerShopDefaultLoc.sub_region_id) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRegionId(sellerShopDefaultLoc.region_id);
+                        setSubRegionId(sellerShopDefaultLoc.sub_region_id);
+                        setDisplayLocation(sellerShopDefaultLoc.label);
+                      }}
+                      className="text-[10.5px] font-bold text-brand-orange hover:underline cursor-pointer"
+                    >
+                      Use Shop Location
+                    </button>
+                  )}
+              </div>
               <div
                 onClick={() => {
+                  setLocationPickerTarget('primary');
                   setActiveRegionForLga(null);
                   setLocationSearch('');
                   setShowLocationModal(true);
@@ -1139,6 +1306,104 @@ function SellFormContent() {
                 </span>
                 <ChevronRight className="w-4 h-4 text-gray-400 shrink-0" />
               </div>
+            </div>
+          </div>
+
+          {/* Optional Extra Locations / Other Shop Branches (Up to 3) */}
+          <div className="rounded-xl border border-gray-200/90 bg-gray-50/70 p-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-[11px] font-bold text-gray-700 uppercase flex items-center gap-1.5">
+                  <Building2 className="w-3.5 h-3.5 text-brand-orange shrink-0" />
+                  Other Locations / Shop Branches (Optional)
+                </p>
+                <p className="text-[11px] text-gray-500 mt-0.5">
+                  Add up to 3 extra locations if this item is also available at your other branches so buyers there can find it.
+                </p>
+              </div>
+              <span className="text-[10.5px] font-black text-gray-500 bg-white border border-gray-200 px-2 py-0.5 rounded-full shrink-0">
+                {extraLocations.length} / 3
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {extraLocations.map((loc, idx) => (
+                <span
+                  key={`${loc.region_id}-${loc.sub_region_id}-${idx}`}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-orange-200 text-xs font-bold text-gray-800 shadow-2xs"
+                >
+                  <MapPin className="w-3 h-3 text-brand-orange shrink-0" />
+                  <span>{loc.label}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveExtraLocation(idx)}
+                    aria-label={`Remove ${loc.label}`}
+                    className="ml-0.5 text-gray-400 hover:text-red-600 transition cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </span>
+              ))}
+
+              {extraLocations.length < 3 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLocationPickerTarget('extra');
+                    setActiveRegionForLga(null);
+                    setLocationSearch('');
+                    setShowLocationModal(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-dashed border-brand-orange/70 bg-orange-50/70 hover:bg-orange-100 text-brand-orange text-xs font-bold transition cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Add Branch / Location
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Convenient Nationwide Delivery Checkbox & Local Fulfillment Options */}
+          <div className="rounded-xl border border-blue-200/80 bg-blue-50/40 p-4 space-y-3">
+            <label className="flex items-start gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={nationwideDelivery}
+                onChange={(e) => setNationwideDelivery(e.target.checked)}
+                className="mt-0.5 w-4 h-4 accent-brand-orange cursor-pointer shrink-0"
+              />
+              <div className="min-w-0">
+                <span className="text-xs sm:text-sm font-black text-gray-900 inline-flex items-center gap-1.5">
+                  <Truck className="w-4 h-4 text-blue-600 shrink-0" />
+                  Nationwide Delivery Available
+                </span>
+                <p className="text-[11px] text-gray-600 mt-0.5">
+                  Tick this if you can ship or waybill this item to buyers in other states across Nigeria.
+                </p>
+              </div>
+            </label>
+
+            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-blue-100">
+              <span className="text-[10.5px] font-bold text-gray-500 uppercase">
+                Local Option (Optional):
+              </span>
+              {(['Pickup Available', 'Pay on Delivery (Local)'] as const).map((opt) => {
+                const active = localDeliveryMode === opt;
+                return (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => setLocalDeliveryMode(active ? '' : opt)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                      active
+                        ? 'bg-gray-900 text-white border-gray-900'
+                        : 'bg-white text-gray-700 border-gray-200 hover:border-brand-orange'
+                    }`}
+                  >
+                    {active ? `✓ ${opt}` : opt}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -1383,22 +1648,6 @@ function SellFormContent() {
 
           <div>
             <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1.5">
-              Delivery Option
-            </label>
-            <select
-              value={delivery}
-              onChange={(e) => setDelivery(e.target.value)}
-              className="w-full px-4 py-3 border border-gray-200 rounded-lg text-sm bg-white outline-none focus:border-brand-orange transition"
-            >
-              <option value="">Select option</option>
-              <option value="Pickup Only">Pickup Only</option>
-              <option value="Nationwide Delivery">Nationwide Delivery</option>
-              <option value="Pay on Delivery (Local)">Pay on Delivery (Local)</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1.5">
               Description *
             </label>
             <textarea
@@ -1631,7 +1880,9 @@ function SellFormContent() {
                 <span>
                   {activeRegionForLga
                     ? `${activeRegionForLga.name} LGAs`
-                    : 'Select Ad Location (37 States • 774 LGAs)'}
+                    : locationPickerTarget === 'extra'
+                    ? `Add Branch / Extra Location (${extraLocations.length}/3)`
+                    : 'Select Primary Ad Location (37 States • 774 LGAs)'}
                 </span>
               </div>
               <div className="relative w-64 sm:w-72">

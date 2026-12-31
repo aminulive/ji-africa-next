@@ -23,6 +23,7 @@ import {
   ShieldCheck,
   BellPlus,
   CheckCircle2,
+  Truck,
 } from 'lucide-react';
 import HeroBanner from './HeroBanner';
 import FeaturedAdsStrip, { type FeaturedAdItem } from './FeaturedAdsStrip';
@@ -1742,14 +1743,27 @@ function FeedContent({
                         <p className="text-xs text-gray-500 line-clamp-2 mt-1 hidden md:block mb-auto">
                           {ad.description}
                         </p>
-                        <div className="flex items-center justify-between text-[11px] text-gray-500 mt-2 pt-2 border-t border-gray-100">
-                          <span className="flex items-center gap-1 font-semibold">
-                            <MapPin className="w-3.5 h-3.5 text-brand-orange" />{' '}
-                            {ad.shop_address || 'Nigeria'}
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-500 mt-2 pt-2 border-t border-gray-100">
+                          <span className="flex items-center gap-1 font-semibold min-w-0">
+                            <MapPin className="w-3.5 h-3.5 text-brand-orange shrink-0" />{' '}
+                            <span className="truncate">{ad.shop_address || 'Nigeria'}</span>
+                            {Array.isArray(ad.extra_locations) && ad.extra_locations.length > 0 && (
+                              <span className="shrink-0 text-[9.5px] font-black text-brand-orange bg-orange-50 border border-orange-200 px-1.5 py-0.5 rounded">
+                                +{ad.extra_locations.length} more
+                              </span>
+                            )}
                           </span>
-                          <span className="bg-gray-100 px-2 py-0.5 rounded">
-                            {ad.condition || 'Used'}
-                          </span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {(ad.nationwide_delivery ||
+                              /nationwide/i.test(String(ad.delivery_option || ''))) && (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded">
+                                <Truck className="w-3 h-3 shrink-0" /> Nationwide
+                              </span>
+                            )}
+                            <span className="bg-gray-100 px-2 py-0.5 rounded">
+                              {ad.condition || 'Used'}
+                            </span>
+                          </div>
                         </div>
                       </div>
                     </Link>

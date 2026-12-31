@@ -22,6 +22,7 @@ import { GoogleLogin } from '@react-oauth/google';
 import GoogleAuthWrapper from '../components/GoogleAuthWrapper';
 import BrandLogo from '../components/BrandLogo';
 import TurnstileWidget, { useTurnstileSiteKey } from '../components/TurnstileWidget';
+import ShopLocationFields, { composeShopAddressLabel } from '../components/ShopLocationFields';
 
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
 
@@ -60,6 +61,9 @@ function LoginPageContent() {
   const [username, setUsername] = useState('');
   const [phone, setPhone] = useState('');
   const [shopName, setShopName] = useState('');
+  const [shopState, setShopState] = useState('');
+  const [shopLga, setShopLga] = useState('');
+  const [shopStreetAddress, setShopStreetAddress] = useState('');
   const [shopAddress, setShopAddress] = useState('');
   const [shopDescription, setShopDescription] = useState('');
   const [profileImage, setProfileImage] = useState<File | null>(null);
@@ -401,8 +405,15 @@ function LoginPageContent() {
             formData.append('payout_account_number', payoutAccountNumber.trim());
             formData.append('payout_account_name', payoutAccountName.trim());
           }
+          const composedAddress =
+            composeShopAddressLabel(shopState, shopLga, shopStreetAddress) || shopAddress.trim();
           if (shopName) formData.append('shop_name', shopName.trim());
-          if (shopAddress) formData.append('shop_address', shopAddress.trim());
+          if (shopState) formData.append('shop_state', shopState.trim());
+          if (shopLga) formData.append('shop_lga', shopLga.trim());
+          if (shopStreetAddress.trim()) {
+            formData.append('shop_street_address', shopStreetAddress.trim());
+          }
+          if (composedAddress) formData.append('shop_address', composedAddress);
           if (shopDescription) formData.append('shop_description', shopDescription.trim());
           formData.append('profile_image', profileImage);
           if (socials.facebook) formData.append('facebook', socials.facebook.trim());
@@ -435,7 +446,13 @@ function LoginPageContent() {
                 payout_account_number: jiTrustEnrolled ? payoutAccountNumber.trim() : undefined,
                 payout_account_name: jiTrustEnrolled ? payoutAccountName.trim() : undefined,
                 shop_name: shopName.trim() || undefined,
-                shop_address: shopAddress.trim() || undefined,
+                shop_state: shopState.trim() || undefined,
+                shop_lga: shopLga.trim() || undefined,
+                shop_street_address: shopStreetAddress.trim() || undefined,
+                shop_address:
+                  composeShopAddressLabel(shopState, shopLga, shopStreetAddress) ||
+                  shopAddress.trim() ||
+                  undefined,
                 shop_description: shopDescription.trim() || undefined,
                 facebook: socials.facebook.trim() || undefined,
                 twitter: socials.twitter.trim() || undefined,
@@ -828,13 +845,27 @@ function LoginPageContent() {
             />
 
             {accountType === 'seller' && (
-              <input
-                type="text"
-                placeholder="Shop / Business Name (Optional)"
-                value={shopName}
-                onChange={(e) => setShopName(e.target.value)}
-                className="w-full px-4 py-3 border border-gray-200 rounded-lg text-sm bg-gray-50 focus:bg-white focus:outline-none focus:border-brand-orange transition"
-              />
+              <>
+                <input
+                  type="text"
+                  placeholder="Shop / Business Name (Optional)"
+                  value={shopName}
+                  onChange={(e) => setShopName(e.target.value)}
+                  className="w-full px-4 py-3 border border-gray-200 rounded-lg text-sm bg-gray-50 focus:bg-white focus:outline-none focus:border-brand-orange transition"
+                />
+
+                <ShopLocationFields
+                  compact
+                  label="Shop Location (Optional)"
+                  stateValue={shopState}
+                  lgaValue={shopLga}
+                  streetValue={shopStreetAddress}
+                  onStateChange={setShopState}
+                  onLgaChange={setShopLga}
+                  onStreetChange={setShopStreetAddress}
+                  helperText="Used as your default shop address and auto-filled when you post adverts."
+                />
+              </>
             )}
 
             <input
@@ -963,14 +994,6 @@ function LoginPageContent() {
                         Shop link: <span className="font-semibold text-gray-600">ji.africa/shop/{username || 'yourname'}</span>
                       </p>
                     </div>
-
-                    <input
-                      type="text"
-                      placeholder="Shop Address / Location (e.g. Wuse 2, Abuja)"
-                      value={shopAddress}
-                      onChange={(e) => setShopAddress(e.target.value)}
-                      className="w-full px-3.5 py-2.5 border border-gray-200 rounded-lg text-xs bg-gray-50 focus:bg-white focus:outline-none focus:border-brand-orange transition"
-                    />
 
                     <textarea
                       placeholder="Short description of your shop/business..."

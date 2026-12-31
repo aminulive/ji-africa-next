@@ -20,6 +20,10 @@ import {
   KeyRound,
   Building2,
 } from 'lucide-react';
+import ShopLocationFields, {
+  composeShopAddressLabel,
+  parseInitialShopLocation,
+} from '../components/ShopLocationFields';
 
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
 
@@ -83,6 +87,9 @@ export default function ProfilePage() {
   const [username, setUsername] = useState('');
   const [shopName, setShopName] = useState('');
   const [phone, setPhone] = useState('');
+  const [shopState, setShopState] = useState('');
+  const [shopLga, setShopLga] = useState('');
+  const [shopStreetAddress, setShopStreetAddress] = useState('');
   const [shopAddress, setShopAddress] = useState('');
   const [shopDescription, setShopDescription] = useState('');
   const [jiTrustEnrolled, setJiTrustEnrolled] = useState(false);
@@ -157,6 +164,10 @@ export default function ProfilePage() {
       setUsername(u.username || '');
       setShopName(u.shop_name || '');
       setPhone(u.phone || '');
+      const parsedStoredLoc = parseInitialShopLocation(u);
+      setShopState(parsedStoredLoc.state);
+      setShopLga(parsedStoredLoc.lga);
+      setShopStreetAddress(parsedStoredLoc.street);
       setShopAddress(u.shop_address || '');
       setShopDescription(u.shop_description || '');
       setJiTrustEnrolled(Boolean(u.ji_trust_enrolled || (u.payout_bank_name && u.payout_account_number)));
@@ -187,6 +198,10 @@ export default function ProfilePage() {
             setUsername(fresh.username || '');
             setShopName(fresh.shop_name || '');
             setPhone(fresh.phone || '');
+            const parsedFreshLoc = parseInitialShopLocation(fresh);
+            setShopState(parsedFreshLoc.state);
+            setShopLga(parsedFreshLoc.lga);
+            setShopStreetAddress(parsedFreshLoc.street);
             setShopAddress(fresh.shop_address || '');
             setShopDescription(fresh.shop_description || '');
             setJiTrustEnrolled(Boolean(fresh.ji_trust_enrolled || (fresh.payout_bank_name && fresh.payout_account_number)));
@@ -630,8 +645,13 @@ export default function ProfilePage() {
     formData.append('full_name', fullName);
     formData.append('username', username.trim().toLowerCase());
     formData.append('shop_name', shopName);
+    const composedAddr =
+      composeShopAddressLabel(shopState, shopLga, shopStreetAddress) || shopAddress;
     formData.append('phone', phone);
-    formData.append('shop_address', shopAddress);
+    formData.append('shop_state', shopState);
+    formData.append('shop_lga', shopLga);
+    formData.append('shop_street_address', shopStreetAddress.trim());
+    formData.append('shop_address', composedAddr);
     formData.append('shop_description', shopDescription);
     formData.append('ji_trust_enrolled', jiTrustEnrolled ? 'true' : 'false');
     formData.append('payout_bank_name', payoutBankName);
@@ -1036,15 +1056,16 @@ export default function ProfilePage() {
             />
           </div>
 
-          <div>
-            <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1.5">
-              Shop Address / Location
-            </label>
-            <input
-              type="text"
-              value={shopAddress}
-              onChange={(e) => setShopAddress(e.target.value)}
-              className="w-full px-4 py-2.5 border border-gray-200 rounded-lg text-sm outline-none focus:border-brand-orange"
+          <div className="md:col-span-2">
+            <ShopLocationFields
+              label="Shop Location (State, LGA & Street Address)"
+              stateValue={shopState}
+              lgaValue={shopLga}
+              streetValue={shopStreetAddress}
+              onStateChange={setShopState}
+              onLgaChange={setShopLga}
+              onStreetChange={setShopStreetAddress}
+              helperText="Buyers see your shop location on your storefront, and your State & LGA auto-fill as the primary location when posting new adverts."
             />
           </div>
 

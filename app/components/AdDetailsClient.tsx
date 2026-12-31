@@ -29,6 +29,8 @@ import {
   Tag,
   PlusCircle,
   Sparkles,
+  Truck,
+  Building2,
 } from 'lucide-react';
 import ProductCard from './ProductCard';
 import { useSiteCms } from './SiteCmsProvider';
@@ -863,6 +865,23 @@ export default function AdDetailsClient({
   const nextImage = () =>
     setCurrentImageIndex((i) => (i + 1) % images.length);
 
+  const extraLocations: Array<{ region_id?: number; sub_region_id?: number | null; label: string }> = (
+    Array.isArray(ad.extra_locations)
+      ? ad.extra_locations
+      : Array.isArray(ad.attributes?.extra_locations)
+      ? ad.attributes.extra_locations
+      : []
+  ).filter((loc: any) => loc && String(loc.label || '').trim());
+
+  const hasNationwideDelivery = Boolean(
+    ad.nationwide_delivery ||
+      ad.attributes?.nationwide_delivery ||
+      /nationwide/i.test(String(ad.delivery_option || ''))
+  );
+
+  const deliverySpecLabel =
+    ad.delivery_option || (hasNationwideDelivery ? 'Nationwide Delivery' : '');
+
   const specItems = [
     { label: 'Condition', value: ad.condition || 'Used' },
     ad.brand ? { label: 'Brand', value: ad.brand } : null,
@@ -870,7 +889,7 @@ export default function AdDetailsClient({
     ad.type ? { label: 'Type', value: ad.type } : null,
     ad.subcategory ? { label: 'Subcategory', value: ad.subcategory } : null,
     ad.sub_subcategory ? { label: 'Category Detail', value: ad.sub_subcategory } : null,
-    ad.delivery_option ? { label: 'Delivery', value: ad.delivery_option } : null,
+    deliverySpecLabel ? { label: 'Delivery', value: deliverySpecLabel } : null,
     { label: 'Negotiable', value: ad.is_negotiable ? 'Yes (Open to offers)' : 'Fixed price' },
   ].filter(Boolean) as { label: string; value: string }[];
 
@@ -1180,10 +1199,16 @@ export default function AdDetailsClient({
               </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 text-xs text-gray-500 pb-5 border-b border-gray-100">
-              <span className="inline-flex items-center gap-1 font-medium text-gray-600">
-                <MapPin className="w-3.5 h-3.5 text-brand-orange" /> {ad.shop_address || 'Nigeria'}
+            <div className="flex flex-wrap items-center gap-2.5 text-xs text-gray-500 pb-4 border-b border-gray-100">
+              <span className="inline-flex items-center gap-1 font-medium text-gray-700">
+                <MapPin className="w-3.5 h-3.5 text-brand-orange shrink-0" />
+                <span>{ad.shop_address || 'Nigeria'}</span>
               </span>
+              {hasNationwideDelivery && (
+                <span className="inline-flex items-center gap-1 bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-0.5 rounded-full font-bold">
+                  <Truck className="w-3 h-3 shrink-0" /> Nationwide Delivery
+                </span>
+              )}
               {ad.brand && (
                 <Link
                   href={`/?category=${ad.category_id}&brand=${encodeURIComponent(ad.brand)}`}
@@ -1198,6 +1223,25 @@ export default function AdDetailsClient({
                 </span>
               )}
             </div>
+
+            {extraLocations.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 py-3 border-b border-gray-100 text-[11px]">
+                <span className="inline-flex items-center gap-1 font-bold text-gray-500 mr-0.5">
+                  <Building2 className="w-3.5 h-3.5 text-brand-orange shrink-0" />
+                  Also available in:
+                </span>
+                {extraLocations.map((loc, idx) => (
+                  <Link
+                    key={`${loc.label}-${idx}`}
+                    href={`/?location=${encodeURIComponent(loc.label)}`}
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-orange-50/80 hover:bg-orange-100 border border-orange-200/80 text-gray-800 font-bold transition"
+                  >
+                    <MapPin className="w-2.5 h-2.5 text-brand-orange shrink-0" />
+                    {loc.label}
+                  </Link>
+                ))}
+              </div>
+            )}
 
             {/* Single Scannable 2-Column Specification Grid */}
             <div className="grid grid-cols-2 gap-x-8 gap-y-4 py-5 border-b border-gray-100">

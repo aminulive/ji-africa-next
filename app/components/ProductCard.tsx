@@ -6,7 +6,7 @@ import { getPriorityBadgeClasses } from "./FeaturedAdsStrip";
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Heart, MapPin, BadgeCheck, ShieldCheck, Loader2 } from "lucide-react";
+import { Heart, MapPin, BadgeCheck, ShieldCheck, Loader2, Truck } from "lucide-react";
 import Link from "next/link";
 
 import { API_URL } from "../lib/api";
@@ -121,6 +121,17 @@ export default function ProductCard({ ad, priority = false }: { ad: any; priorit
 
   const adHref = getAdPath(ad);
 
+  const extraLocations: Array<{ label?: string }> = Array.isArray(ad.extra_locations)
+    ? ad.extra_locations
+    : Array.isArray(ad.attributes?.extra_locations)
+    ? ad.attributes.extra_locations
+    : [];
+  const hasNationwideDelivery = Boolean(
+    ad.nationwide_delivery ||
+      ad.attributes?.nationwide_delivery ||
+      /nationwide/i.test(String(ad.delivery_option || ""))
+  );
+
   const handleIntentPrefetch = () => {
     if (adHref && adHref !== "/") {
       router.prefetch(adHref);
@@ -215,14 +226,39 @@ export default function ProductCard({ ad, priority = false }: { ad: any; priorit
             {ad.description}
           </p>
           <div className="mt-1.5 pt-1.5 border-t border-gray-100 flex items-center justify-between gap-1 text-[10px] text-gray-500 font-medium">
-            <span className="flex items-center gap-0.5 truncate min-w-0">
+            <span
+              className="flex items-center gap-0.5 truncate min-w-0"
+              title={
+                extraLocations.length > 0
+                  ? [
+                      ad.shop_address || "Nigeria",
+                      ...extraLocations.map((l) => l.label).filter(Boolean),
+                    ].join(" • ")
+                  : ad.shop_address || "Nigeria"
+              }
+            >
               <MapPin className="w-2.5 h-2.5 shrink-0 text-gray-400" />
               <span className="truncate">{ad.shop_address || "Nigeria"}</span>
+              {extraLocations.length > 0 && (
+                <span className="shrink-0 ml-0.5 text-[8.5px] font-black text-brand-orange bg-orange-50 border border-orange-200/80 px-1 py-0.5 rounded leading-none">
+                  +{extraLocations.length}
+                </span>
+              )}
             </span>
-            {ad.is_near_you && (
+            {ad.is_near_you ? (
               <span className="shrink-0 text-[9px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-1.5 py-0.5 rounded-full leading-none">
                 Near you
               </span>
+            ) : (
+              hasNationwideDelivery && (
+                <span
+                  className="shrink-0 inline-flex items-center gap-0.5 text-[8.5px] font-extrabold text-blue-700 bg-blue-50 border border-blue-200/80 px-1.5 py-0.5 rounded-full leading-none"
+                  title="Nationwide Delivery Available"
+                >
+                  <Truck className="w-2.5 h-2.5 shrink-0" />
+                  Nationwide
+                </span>
+              )
             )}
           </div>
         </div>
