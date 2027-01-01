@@ -321,6 +321,22 @@ function ShopContent({ initialShopData, initialIdentifier }: ShopClientProps) {
     };
   }, [sellerIdentifier]);
 
+  useEffect(() => {
+    const canonicalHandle = String(shopUser?.username || "").trim();
+    if (
+      typeof window === "undefined" ||
+      !canonicalHandle ||
+      !/^[a-zA-Z0-9._-]+$/.test(canonicalHandle)
+    ) {
+      return;
+    }
+    const targetPath = `/shop/${encodeURIComponent(canonicalHandle)}`;
+    if (decodeURIComponent(window.location.pathname) !== `/shop/${canonicalHandle}`) {
+      const suffix = `${window.location.search || ""}${window.location.hash || ""}`;
+      window.history.replaceState(window.history.state, "", `${targetPath}${suffix}`);
+    }
+  }, [shopUser?.username]);
+
   const isOwner = Boolean(
     currentUser &&
       shopUser?.id &&
@@ -556,18 +572,26 @@ function ShopContent({ initialShopData, initialIdentifier }: ShopClientProps) {
   };
 
   const handleShareShop = async (displayName: string) => {
+    const canonicalSlug = String(shopUser?.username || shopUser?.id || sellerIdentifier || "").trim();
+    const shareUrl =
+      typeof window !== "undefined"
+        ? canonicalSlug
+          ? `${window.location.origin}/shop/${encodeURIComponent(canonicalSlug)}`
+          : window.location.href
+        : `https://www.ji.africa/shop/${encodeURIComponent(canonicalSlug)}`;
+
     if (typeof navigator !== "undefined" && navigator.share) {
       try {
         await navigator.share({
           title: `${displayName} on ji.africa`,
           text: `Check out ${displayName} on ji.africa!`,
-          url: window.location.href,
+          url: shareUrl,
         });
         return;
       } catch {}
     }
     if (typeof navigator !== "undefined" && navigator.clipboard) {
-      await navigator.clipboard.writeText(window.location.href).catch(() => {});
+      await navigator.clipboard.writeText(shareUrl).catch(() => {});
       notify("Shop link copied to clipboard!");
     }
   };

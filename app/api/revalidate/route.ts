@@ -100,7 +100,7 @@ export async function POST(req: NextRequest) {
   }
 
   if (wantsCms) {
-    revalidateTag('site-cms', 'max');
+    revalidateTag('site-cms', { expire: 0 });
     revalidated.push('tag:site-cms');
 
     revalidateTag('categories', { expire: 0 });

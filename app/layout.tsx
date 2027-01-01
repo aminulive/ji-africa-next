@@ -133,8 +133,10 @@ export default async function RootLayout({
             <Suspense fallback={null}>
               <NavigationProgress />
             </Suspense>
-            <AnnouncementBar />
-            <Navbar />
+            <div className="sticky top-0 z-50 w-full">
+              <AnnouncementBar />
+              <Navbar />
+            </div>
             <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-5 lg:px-6 pt-4 pb-20 md:pb-4 min-h-[85vh]">
               {children}
             </main>

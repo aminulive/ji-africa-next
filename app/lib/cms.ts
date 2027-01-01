@@ -389,6 +389,54 @@ export function normalizeSiteCms(raw: unknown): SiteCmsConfig {
   };
 }
 
+export function parseAnnouncementDateBound(
+  raw: string | undefined | null,
+  bound: "start" | "end"
+): number | null {
+  const clean = String(raw || "").trim();
+  if (!clean) return null;
+  const dateOnly = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (dateOnly) {
+    const year = Number(dateOnly[1]);
+    const month = Number(dateOnly[2]) - 1;
+    const day = Number(dateOnly[3]);
+    const dt =
+      bound === "end"
+        ? new Date(year, month, day, 23, 59, 59, 999)
+        : new Date(year, month, day, 0, 0, 0, 0);
+    const ts = dt.getTime();
+    return Number.isFinite(ts) ? ts : null;
+  }
+  const ts = Date.parse(clean);
+  return Number.isFinite(ts) ? ts : null;
+}
+
+export function getAnnouncementScheduleState(
+  ann: SiteCmsConfig["announcement"] | null | undefined,
+  nowMs: number | null
+): {
+  status: "disabled" | "missing_text" | "scheduled" | "expired" | "active";
+  isVisible: boolean;
+} {
+  if (!ann || !ann.enabled) {
+    return { status: "disabled", isVisible: false };
+  }
+  if (!String(ann.text || "").trim()) {
+    return { status: "missing_text", isVisible: false };
+  }
+  if (nowMs !== null) {
+    const startTs = parseAnnouncementDateBound(ann.startsAt, "start");
+    if (startTs !== null && startTs > nowMs) {
+      return { status: "scheduled", isVisible: false };
+    }
+    const endTs = parseAnnouncementDateBound(ann.expiresAt, "end");
+    if (endTs !== null && endTs < nowMs) {
+      return { status: "expired", isVisible: false };
+    }
+  }
+  return { status: "active", isVisible: true };
+}
+
 export function sanitizeCmsHtmlClient(raw: string): string {
   let html = String(raw || "");
   html = html.replace(

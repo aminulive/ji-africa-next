@@ -24,6 +24,7 @@ export interface PublicAdRecord {
   sub_region_id?: number | null;
   shop_address?: string;
   seller_name?: string;
+  seller_username?: string;
   seller_shop_name?: string;
   seller_phone?: string;
   whatsapp_link?: string;

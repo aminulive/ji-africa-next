@@ -1644,7 +1644,9 @@ export default function AdDetailsClient({
             return (
               <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-xs space-y-3.5">
                 <Link
-                  href={`/shop/${ad.user_id || ad.seller_id || ''}`}
+                  href={`/shop/${encodeURIComponent(
+                    String(ad.seller_username || ad.user_id || ad.seller_id || '')
+                  )}`}
                   className="flex items-center gap-3.5 group"
                 >
                   <div className="relative shrink-0">

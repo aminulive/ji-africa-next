@@ -479,7 +479,7 @@ function NavbarContent() {
   return (
     <>
       <header
-        className={`sticky top-0 z-50 transition-all duration-200 ${
+        className={`relative z-40 transition-all duration-200 ${
           isScrolled
             ? 'bg-brand-orange border-b border-orange-900/30 text-white shadow-lg'
             : 'bg-white border-b border-gray-200/90 text-gray-900 shadow-xs'

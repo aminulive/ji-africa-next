@@ -1,5 +1,6 @@
 import { Suspense, cache } from "react";
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import ShopClient, { type InitialShopPayload } from "./ShopClient";
 
 const API_URL = "https://ji-africa-backend.onrender.com/api";
@@ -88,8 +89,18 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 async function ShopLoader({ params }: Props) {
   const { id } = await params;
-  const identifier = decodeURIComponent(id || "");
+  const identifier = decodeURIComponent(id || "").trim();
   const initialShopData = await fetchShopOnServer(identifier);
+
+  const canonicalHandle = String(initialShopData?.user?.username || "").trim();
+  if (
+    canonicalHandle &&
+    /^[a-zA-Z0-9._-]+$/.test(canonicalHandle) &&
+    identifier !== canonicalHandle
+  ) {
+    redirect(`/shop/${encodeURIComponent(canonicalHandle)}`);
+  }
+
   return <ShopClient initialShopData={initialShopData} initialIdentifier={identifier} />;
 }
 

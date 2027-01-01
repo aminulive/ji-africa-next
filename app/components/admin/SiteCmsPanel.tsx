@@ -26,6 +26,7 @@ import {
   CmsShortcutCard,
   DEFAULT_SITE_CMS,
   SiteCmsConfig,
+  getAnnouncementScheduleState,
   normalizeSiteCms,
 } from "../../lib/cms";
 
@@ -59,6 +60,7 @@ export default function SiteCmsPanel({
   const [loading, setLoading] = useState(true);
   const [savingSite, setSavingSite] = useState(false);
   const [uploadingImg, setUploadingImg] = useState(false);
+  const [nowMs, setNowMs] = useState<number | null>(null);
   const [mediaPickerTarget, setMediaPickerTarget] = useState<"hero_bg" | "og_image" | null>(null);
 
   const [siteForm, setSiteForm] = useState<SiteCmsConfig>(DEFAULT_SITE_CMS);
@@ -122,6 +124,7 @@ export default function SiteCmsPanel({
 
   useEffect(() => {
     const timer = setTimeout(() => {
+      setNowMs(Date.now());
       void loadOverview();
     }, 0);
     return () => clearTimeout(timer);
@@ -352,6 +355,8 @@ export default function SiteCmsPanel({
   const publicUrlForPage = (p: CmsPageRecord) =>
     SYSTEM_SLUGS.has(p.slug) ? `/${p.slug}` : `/p/${p.slug}`;
 
+  const annSchedule = getAnnouncementScheduleState(siteForm.announcement, nowMs);
+
   return (
     <div className="space-y-5">
       {/* CMS Workspace Sub-Navigation */}
@@ -398,11 +403,33 @@ export default function SiteCmsPanel({
         <div className="space-y-5">
           {/* Announcement / Promo Bar */}
           <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-sm space-y-4">
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="font-black text-gray-900 text-sm">Top Announcement / Promo Bar</h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-black text-gray-900 text-sm">Top Announcement / Promo Bar</h3>
+                  {annSchedule.status === "active" && (
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-black uppercase">
+                      Live
+                    </span>
+                  )}
+                  {annSchedule.status === "expired" && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-black uppercase">
+                      Hidden · Expired
+                    </span>
+                  )}
+                  {annSchedule.status === "scheduled" && (
+                    <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-black uppercase">
+                      Scheduled
+                    </span>
+                  )}
+                  {annSchedule.status === "missing_text" && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-black uppercase">
+                      Message Needed
+                    </span>
+                  )}
+                </div>
                 <p className="text-xs text-gray-500">
-                  Optional slim banner above the navbar for promos, escrow alerts, or holiday campaigns.
+                  Optional slim banner pinned above the navbar for promos, escrow alerts, or holiday campaigns.
                 </p>
               </div>
               <label className="inline-flex items-center gap-2 text-xs font-bold text-gray-800 cursor-pointer">
@@ -420,6 +447,40 @@ export default function SiteCmsPanel({
                 Enabled
               </label>
             </div>
+
+            {annSchedule.status === "expired" && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-950">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>
+                    <strong>Not displaying right now:</strong> Auto-Expire Date (
+                    <span className="font-mono font-bold">{siteForm.announcement.expiresAt}</span>) has already passed. Clear or extend the date, then click Save.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSiteForm((prev) => ({
+                      ...prev,
+                      announcement: { ...prev.announcement, expiresAt: "" },
+                    }))
+                  }
+                  className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold cursor-pointer shrink-0"
+                >
+                  Clear Expiry Date
+                </button>
+              </div>
+            )}
+
+            {annSchedule.status === "scheduled" && (
+              <div className="flex items-center gap-2 rounded-xl bg-blue-50 border border-blue-200 px-3.5 py-2 text-xs text-blue-900">
+                <AlertTriangle className="w-4 h-4 text-blue-600 shrink-0" />
+                <span>
+                  Scheduled to appear starting{" "}
+                  <strong className="font-mono">{siteForm.announcement.startsAt}</strong>. Clear Auto-Start Date to display it immediately.
+                </span>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div className="md:col-span-2">
@@ -517,20 +578,48 @@ export default function SiteCmsPanel({
 
               <div>
                 <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
-                  Auto-Expire Date (Optional)
+                  Auto-Expire Date (Optional — stays live until end of day)
                 </label>
-                <input
-                  type="date"
-                  value={siteForm.announcement.expiresAt}
-                  onChange={(e) =>
-                    setSiteForm({
-                      ...siteForm,
-                      announcement: { ...siteForm.announcement, expiresAt: e.target.value },
-                    })
-                  }
-                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-xs"
-                />
+                <div className="flex items-center gap-2">
+                  <input
+                    type="date"
+                    value={siteForm.announcement.expiresAt}
+                    onChange={(e) =>
+                      setSiteForm({
+                        ...siteForm,
+                        announcement: { ...siteForm.announcement, expiresAt: e.target.value },
+                      })
+                    }
+                    className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-xs"
+                  />
+                  {siteForm.announcement.expiresAt && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSiteForm({
+                          ...siteForm,
+                          announcement: { ...siteForm.announcement, expiresAt: "" },
+                        })
+                      }
+                      className="px-2.5 py-2 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 text-[11px] font-bold cursor-pointer shrink-0"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
               </div>
+            </div>
+
+            <div className="flex items-center justify-end pt-1">
+              <button
+                type="button"
+                disabled={savingSite}
+                onClick={() => void handleSaveSiteConfig()}
+                className="px-4 py-2 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black inline-flex items-center gap-1.5 shadow-sm disabled:opacity-60 cursor-pointer"
+              >
+                {savingSite ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                Save &amp; Publish Promo Bar
+              </button>
             </div>
           </div>
 
@@ -1801,9 +1890,18 @@ export default function SiteCmsPanel({
           <div className="bg-amber-50/70 p-5 rounded-2xl border border-amber-200 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h3 className="font-black text-amber-950 text-sm flex items-center gap-1.5">
+                <h3 className="font-black text-amber-950 text-sm flex flex-wrap items-center gap-1.5">
                   <AlertTriangle className="w-4 h-4 text-amber-600" />
                   Sitewide Maintenance Notice Banner (Tier 1 Only)
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                      siteForm.global.maintenanceBannerEnabled
+                        ? "bg-amber-500 text-gray-950"
+                        : "bg-gray-200 text-gray-600"
+                    }`}
+                  >
+                    {siteForm.global.maintenanceBannerEnabled ? "Active" : "Off"}
+                  </span>
                 </h3>
                 <p className="text-xs text-amber-900/80">
                   Displays a prominent amber operational banner across every page of ji.africa.
