@@ -28,6 +28,12 @@ import {
   Pencil,
   Camera,
   Store,
+  MessageCircle,
+  Send,
+  KeyRound,
+  Copy,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { AdminAccessInfo } from '../../lib/adminRbac';
 
@@ -126,7 +132,7 @@ export default function DropshipStudioPanel({
 }: DropshipStudioPanelProps) {
   const isSuperAdmin = adminAccess?.tier === 1;
 
-  const [subTab, setSubTab] = useState<'import' | 'catalog' | 'orders' | 'settings'>('import');
+  const [subTab, setSubTab] = useState<'import' | 'catalog' | 'orders' | 'chats' | 'settings'>('import');
   const [importSource, setImportSource] = useState<'cj' | 'bulk_csv' | 'affiliate'>('cj');
 
   // Overview + Config + Categories
@@ -144,6 +150,7 @@ export default function DropshipStudioPanel({
     pausedProducts: 0,
     activeOrders: 0,
     totalOrders: 0,
+    unreadChats: 0,
   });
 
   // CJ Search State
@@ -221,6 +228,23 @@ export default function DropshipStudioPanel({
   }>({ title: '', category_id: '', weight_kg: '0.35', freight_tier: 'normal', manual_price_ngn: '' });
   const [savingCatalogEdit, setSavingCatalogEdit] = useState(false);
 
+  // JI Global Direct Login Credentials State (Super Admin Tier 1 ONLY)
+  const [loginEmailDraft, setLoginEmailDraft] = useState('jiglobal@ji.africa');
+  const [loginPasswordDraft, setLoginPasswordDraft] = useState('');
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const [savingCredentials, setSavingCredentials] = useState(false);
+
+  // Built-In JI Global Buyer Chat Inbox State (Tier 1 & Tier 2)
+  const [chatThreads, setChatThreads] = useState<any[]>([]);
+  const [chatsLoading, setChatsLoading] = useState(false);
+  const [activeThreadId, setActiveThreadId] = useState<number | null>(null);
+  const [activeThreadInfo, setActiveThreadInfo] = useState<any>(null);
+  const [threadMessages, setThreadMessages] = useState<any[]>([]);
+  const [threadMessagesLoading, setThreadMessagesLoading] = useState(false);
+  const [replyText, setReplyText] = useState('');
+  const [sendingReply, setSendingReply] = useState(false);
+  const [jiGlobalAccountId, setJiGlobalAccountId] = useState<number | null>(null);
+
   const getJsonHeaders = useCallback(
     () => ({
       'Content-Type': 'application/json',
@@ -258,6 +282,8 @@ export default function DropshipStudioPanel({
           });
           setLogoPreview(data.storeAccount.profile_image || '');
           setBannerPreview(data.storeAccount.shop_image || '');
+          if (data.storeAccount.email) setLoginEmailDraft(data.storeAccount.email);
+          if (data.storeAccount.id) setJiGlobalAccountId(Number(data.storeAccount.id));
         }
         setStates(Array.isArray(data.states) ? data.states : []);
         setCategories(Array.isArray(data.categories) ? data.categories : []);
@@ -324,6 +350,49 @@ export default function DropshipStudioPanel({
     }
   }, [apiUrl, getAuthHeaders, onNotify]);
 
+  const loadChats = useCallback(async () => {
+    setChatsLoading(true);
+    try {
+      const res = await fetch(`${apiUrl}/dropship/chats`, { headers: getAuthHeaders() });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        const list = Array.isArray(data.threads) ? data.threads : [];
+        setChatThreads(list);
+        if (data.storeAccountId) setJiGlobalAccountId(Number(data.storeAccountId));
+        if (list.length > 0 && !activeThreadId) {
+          setActiveThreadId(Number(list[0].id));
+        }
+      }
+    } catch {
+      onNotify('Could not load JI Global buyer chats.');
+    } finally {
+      setChatsLoading(false);
+    }
+  }, [activeThreadId, apiUrl, getAuthHeaders, onNotify]);
+
+  const loadThreadMessages = useCallback(
+    async (threadId: number) => {
+      setThreadMessagesLoading(true);
+      try {
+        const res = await fetch(`${apiUrl}/dropship/chats/${threadId}`, {
+          headers: getAuthHeaders(),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          setActiveThreadInfo(data.thread || null);
+          setThreadMessages(Array.isArray(data.messages) ? data.messages : []);
+          if (data.storeAccountId) setJiGlobalAccountId(Number(data.storeAccountId));
+          setChatThreads((prev) =>
+            prev.map((t) => (Number(t.id) === threadId ? { ...t, unread_count: 0 } : t))
+          );
+        }
+      } finally {
+        setThreadMessagesLoading(false);
+      }
+    },
+    [apiUrl, getAuthHeaders]
+  );
+
   useEffect(() => {
     void loadOverview();
   }, [loadOverview]);
@@ -331,7 +400,14 @@ export default function DropshipStudioPanel({
   useEffect(() => {
     if (subTab === 'catalog') void loadCatalog();
     if (subTab === 'orders') void loadOrders();
-  }, [subTab, loadCatalog, loadOrders]);
+    if (subTab === 'chats') void loadChats();
+  }, [subTab, loadCatalog, loadOrders, loadChats]);
+
+  useEffect(() => {
+    if (subTab === 'chats' && activeThreadId) {
+      void loadThreadMessages(activeThreadId);
+    }
+  }, [subTab, activeThreadId, loadThreadMessages]);
 
   const handleSearchCj = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -741,6 +817,8 @@ export default function DropshipStudioPanel({
           setStoreAccount(data.storeAccount);
           setLogoPreview(data.storeAccount.profile_image || '');
           setBannerPreview(data.storeAccount.shop_image || '');
+          if (data.storeAccount.email) setLoginEmailDraft(data.storeAccount.email);
+          if (data.storeAccount.id) setJiGlobalAccountId(Number(data.storeAccount.id));
         }
         onNotify(data.message || 'JI Global storefront updated!');
         await loadOverview();
@@ -791,6 +869,69 @@ export default function DropshipStudioPanel({
       }
     } finally {
       setSavingCatalogEdit(false);
+    }
+  };
+
+  const handleSetStorefrontCredentials = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (loginPasswordDraft.trim().length < 8) {
+      onNotify('Password must be at least 8 characters long.');
+      return;
+    }
+    setSavingCredentials(true);
+    try {
+      const res = await fetch(`${apiUrl}/dropship/storefront/credentials`, {
+        method: 'PUT',
+        headers: getJsonHeaders(),
+        body: JSON.stringify({
+          email: loginEmailDraft.trim(),
+          password: loginPasswordDraft.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setLoginPasswordDraft('');
+        if (data.email) setLoginEmailDraft(data.email);
+        onNotify(data.message || 'JI Global login credentials updated!');
+        await loadOverview();
+      } else {
+        onNotify(data.error || 'Could not update credentials.');
+      }
+    } catch {
+      onNotify('Network error updating credentials.');
+    } finally {
+      setSavingCredentials(false);
+    }
+  };
+
+  const handleSendChatReply = async (e?: React.FormEvent, quickText?: string) => {
+    if (e) e.preventDefault();
+    const text = (quickText ?? replyText).trim();
+    if (!activeThreadId || !text) return;
+    setSendingReply(true);
+    try {
+      const res = await fetch(`${apiUrl}/dropship/chats/${activeThreadId}/reply`, {
+        method: 'POST',
+        headers: getJsonHeaders(),
+        body: JSON.stringify({ body: text }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.message) {
+        setThreadMessages((prev) => [...prev, data.message]);
+        setChatThreads((prev) =>
+          prev.map((t) =>
+            Number(t.id) === activeThreadId
+              ? { ...t, last_message: text, last_message_at: new Date().toISOString() }
+              : t
+          )
+        );
+        if (!quickText) setReplyText('');
+        void loadOverview();
+      } else {
+        onNotify(data.error || 'Could not send reply.');
+      }
+    } finally {
+      setSendingReply(false);
     }
   };
 
@@ -945,6 +1086,14 @@ export default function DropshipStudioPanel({
                   ? `Fulfillment Queue (${summary.activeOrders})`
                   : 'Fulfillment Queue',
               icon: <Truck className="w-3.5 h-3.5" />,
+            },
+            {
+              key: 'chats' as const,
+              label:
+                (summary.unreadChats || 0) > 0
+                  ? `Buyer Chats (${summary.unreadChats})`
+                  : 'Buyer Chats',
+              icon: <MessageCircle className="w-3.5 h-3.5" />,
             },
             {
               key: 'settings' as const,
@@ -1917,7 +2066,191 @@ export default function DropshipStudioPanel({
       )}
 
       {/* ================================================================= */}
-      {/* SUB-TAB 4: PRICING, DELIVERY ZONES & CJ API (SUPER ADMIN TIER 1)  */}
+      {/* SUB-TAB 4: BUILT-IN JI GLOBAL BUYER CHAT INBOX                    */}
+      {/* ================================================================= */}
+      {subTab === 'chats' && (
+        <div className="bg-white rounded-2xl border border-gray-200 shadow-xs overflow-hidden">
+          <div className="p-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-black text-gray-900 flex items-center gap-1.5">
+                <MessageCircle className="w-4 h-4 text-brand-orange" /> JI Global Buyer Inbox
+              </h3>
+              <p className="text-[11px] text-gray-500">
+                Reply directly to buyer inquiries as <strong>JI Global</strong> without logging out of your Admin account (keeps JI Global Online &amp; updates chat reply speed automatically).
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadChats()}
+              className="px-3 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-xs font-bold text-gray-700 inline-flex items-center gap-1 cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${chatsLoading ? 'animate-spin' : ''}`} /> Refresh
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-12 min-h-[440px]">
+            {/* Thread List */}
+            <div className="md:col-span-4 border-b md:border-b-0 md:border-r border-gray-100 divide-y divide-gray-100 max-h-[500px] overflow-y-auto">
+              {chatsLoading && chatThreads.length === 0 ? (
+                <div className="p-8 text-center text-xs text-gray-500 font-bold flex items-center justify-center gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin text-brand-orange" /> Loading chats...
+                </div>
+              ) : chatThreads.length === 0 ? (
+                <div className="p-8 text-center text-xs text-gray-500 font-semibold">
+                  No buyer chats on JI Global yet. When a shopper messages JI Global on any listing, it appears right here.
+                </div>
+              ) : (
+                chatThreads.map((t) => {
+                  const active = Number(t.id) === activeThreadId;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setActiveThreadId(Number(t.id))}
+                      className={`w-full text-left p-3.5 flex items-start gap-2.5 transition cursor-pointer ${
+                        active ? 'bg-orange-50/70' : 'hover:bg-gray-50'
+                      }`}
+                    >
+                      <img
+                        src={getFirstImage(t.ad_image)}
+                        alt={t.ad_title || 'Listing'}
+                        className="w-11 h-11 rounded-lg object-cover border border-gray-200 shrink-0 bg-gray-100"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-xs font-black text-gray-900 truncate">
+                            {t.buyer_shop_name || t.buyer_name || 'Buyer'}
+                          </span>
+                          {Number(t.unread_count || 0) > 0 && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-brand-orange text-white text-[9px] font-black">
+                              {t.unread_count}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] font-bold text-brand-orange truncate">
+                          {t.ad_title} • {formatNaira(t.ad_price)}
+                        </p>
+                        <p className="text-[11px] text-gray-500 truncate mt-0.5">{t.last_message}</p>
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Active Conversation */}
+            <div className="md:col-span-8 flex flex-col max-h-[500px]">
+              {!activeThreadId ? (
+                <div className="flex-1 flex items-center justify-center text-xs text-gray-400 font-semibold p-8">
+                  Select a buyer conversation on the left to reply as JI Global.
+                </div>
+              ) : (
+                <>
+                  {activeThreadInfo && (
+                    <div className="px-4 py-3 border-b border-gray-100 bg-gray-50/70 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-black text-gray-900 truncate">
+                          {activeThreadInfo.buyer_name} ({activeThreadInfo.buyer_phone || activeThreadInfo.buyer_email || 'Buyer'})
+                        </p>
+                        <p className="text-[11px] text-gray-500 truncate">
+                          {activeThreadInfo.ad_title} • {formatNaira(activeThreadInfo.ad_price)}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex-1 p-4 space-y-2.5 overflow-y-auto bg-gray-50/30">
+                    {threadMessagesLoading ? (
+                      <div className="py-10 text-center text-xs text-gray-400 font-bold flex items-center justify-center gap-2">
+                        <Loader2 className="w-4 h-4 animate-spin text-brand-orange" /> Loading messages...
+                      </div>
+                    ) : (
+                      threadMessages.map((m) => {
+                        const fromJiGlobal =
+                          jiGlobalAccountId && Number(m.sender_id) === Number(jiGlobalAccountId);
+                        return (
+                          <div
+                            key={m.id}
+                            className={`flex ${fromJiGlobal ? 'justify-end' : 'justify-start'}`}
+                          >
+                            <div
+                              className={`max-w-[80%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed shadow-2xs ${
+                                fromJiGlobal
+                                  ? 'bg-brand-orange text-white rounded-br-sm'
+                                  : 'bg-white border border-gray-200 text-gray-800 rounded-bl-sm'
+                              }`}
+                            >
+                              <p className="whitespace-pre-wrap">{m.body}</p>
+                              <p
+                                className={`text-[9px] mt-1 ${
+                                  fromJiGlobal ? 'text-orange-100 text-right' : 'text-gray-400'
+                                }`}
+                              >
+                                {fromJiGlobal ? 'JI Global' : m.sender_name || 'Buyer'} •{' '}
+                                {m.created_at
+                                  ? new Date(m.created_at).toLocaleTimeString([], {
+                                      hour: '2-digit',
+                                      minute: '2-digit',
+                                    })
+                                  : ''}
+                              </p>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  {/* Quick Reply Chips + Input */}
+                  <div className="p-3 border-t border-gray-100 bg-white space-y-2">
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        'Yes, available! Tap "Order Safely with JI Trust" on the product page to lock your order.',
+                        'Ships from abroad in 7–14 working days with full air cargo & local delivery tracking.',
+                        'Delivery fee is calculated automatically by your Nigerian state at JI Trust checkout.',
+                      ].map((chip) => (
+                        <button
+                          key={chip}
+                          type="button"
+                          disabled={sendingReply}
+                          onClick={() => void handleSendChatReply(undefined, chip)}
+                          className="px-2.5 py-1 rounded-full bg-gray-100 hover:bg-orange-50 hover:text-brand-orange text-[10px] font-bold text-gray-700 transition cursor-pointer"
+                        >
+                          {chip.slice(0, 48)}...
+                        </button>
+                      ))}
+                    </div>
+                    <form onSubmit={(e) => void handleSendChatReply(e)} className="flex gap-2">
+                      <input
+                        type="text"
+                        value={replyText}
+                        onChange={(e) => setReplyText(e.target.value)}
+                        placeholder="Reply to buyer as JI Global..."
+                        className="flex-1 px-3 py-2 rounded-xl border border-gray-200 text-xs outline-none focus:border-brand-orange"
+                      />
+                      <button
+                        type="submit"
+                        disabled={sendingReply || !replyText.trim()}
+                        className="px-4 py-2 rounded-xl bg-brand-orange hover:bg-orange-700 text-white text-xs font-black inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                      >
+                        {sendingReply ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Send className="w-3.5 h-3.5" />
+                        )}
+                        Send
+                      </button>
+                    </form>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* SUB-TAB 5: PRICING, DELIVERY ZONES & CJ API (SUPER ADMIN TIER 1)  */}
       {/* ================================================================= */}
       {subTab === 'settings' && !cfgDraft && (
         <div className="bg-white rounded-2xl border border-gray-200 p-8 text-center space-y-3">
@@ -2108,6 +2441,87 @@ export default function DropshipStudioPanel({
                 >
                   {savingStorefront && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   Save JI Global Storefront
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* JI Global Direct Account Login Credentials (Super Admin Tier 1 ONLY) */}
+          {isSuperAdmin && (
+            <form
+              onSubmit={handleSetStorefrontCredentials}
+              className="p-4 rounded-xl bg-emerald-50/50 border border-emerald-200/80 space-y-3"
+            >
+              <div>
+                <h3 className="text-xs font-black text-gray-900 flex items-center gap-1.5">
+                  <KeyRound className="w-4 h-4 text-emerald-700" /> JI Global Direct Account Login Access
+                </h3>
+                <p className="text-[11px] text-gray-600 mt-0.5">
+                  Set or reset the login password for the official <strong>JI Global</strong> account so you can sign in directly at <code>/login</code> (e.g. on your phone or another browser) to manage chats, quotes, and reviews — or reply directly inside the <strong>Buyer Chats</strong> tab above without logging out.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">
+                    JI Global Login Email
+                  </label>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="email"
+                      required
+                      value={loginEmailDraft}
+                      onChange={(e) => setLoginEmailDraft(e.target.value)}
+                      className="flex-1 px-3 py-2 rounded-lg border border-gray-200 bg-white text-xs font-bold"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(loginEmailDraft);
+                        onNotify(`Copied ${loginEmailDraft}`);
+                      }}
+                      className="px-2.5 py-2 rounded-lg bg-white hover:bg-gray-100 border border-gray-200 text-gray-600 cursor-pointer"
+                      title="Copy login email"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">
+                    Set / Reset Password (min 8 chars)
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showLoginPassword ? 'text' : 'password'}
+                      required
+                      minLength={8}
+                      value={loginPasswordDraft}
+                      onChange={(e) => setLoginPasswordDraft(e.target.value)}
+                      placeholder="Enter strong password for JI Global..."
+                      className="w-full pl-3 pr-9 py-2 rounded-lg border border-gray-200 bg-white text-xs font-mono outline-none focus:border-emerald-600"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowLoginPassword((v) => !v)}
+                      className="absolute right-2.5 top-2 text-gray-400 hover:text-gray-700 cursor-pointer"
+                      aria-label={showLoginPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showLoginPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={savingCredentials || loginPasswordDraft.length < 8}
+                  className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-black inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                >
+                  {savingCredentials && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  Set JI Global Login Password
                 </button>
               </div>
             </form>

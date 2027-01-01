@@ -90,6 +90,18 @@ function getAdThumb(ad: any) {
   return 'https://placehold.co/120x90/f8fafc/94a3b8?text=Ad';
 }
 
+function getSellerAvatarUrl(u: any): string {
+  const raw = u?.profile_image || u?.shop_image || '';
+  if (!raw || typeof raw !== 'string') return '';
+  const full = raw.startsWith('http') || raw.startsWith('data:')
+    ? raw
+    : `https://ji-africa-backend.onrender.com${raw}`;
+  if (full.includes('res.cloudinary.com') && full.includes('/upload/') && !full.includes('/upload/w_')) {
+    return full.replace('/upload/', '/upload/w_140,h_140,c_fill,q_auto:good,f_auto/');
+  }
+  return full;
+}
+
 export default function AdminDashboardPage() {
   const router = useRouter();
   const [adminAccess, setAdminAccess] = useState<AdminAccessInfo | null>(null);
@@ -2203,6 +2215,8 @@ export default function AdminDashboardPage() {
                         <div className="flex items-center gap-2">
                           <Link
                             href={getAdPath(ad)}
+                            target="_blank"
+                            rel="noopener noreferrer"
                             className="font-bold text-sm text-gray-900 hover:text-brand-orange"
                           >
                             {ad.title}
@@ -2211,6 +2225,10 @@ export default function AdminDashboardPage() {
                             className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
                               ad.status === 'Flagged' || ad.status === 'Rejected'
                                 ? 'bg-red-100 text-red-700'
+                                : ad.status === 'Deleted' || ad.status === 'Unavailable'
+                                ? 'bg-gray-100 text-gray-600'
+                                : ad.status === 'Pending' || ad.status === 'Pending Review'
+                                ? 'bg-amber-100 text-amber-800'
                                 : 'bg-emerald-100 text-emerald-700'
                             }`}
                           >
@@ -2324,146 +2342,215 @@ export default function AdminDashboardPage() {
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-gray-50 border-b border-gray-200 text-[11px] font-bold text-gray-500 uppercase">
-                  <th className="py-3 px-4">Seller / Shop</th>
-                  <th className="py-3 px-4">Contact</th>
-                  <th className="py-3 px-4">Ads</th>
-                  <th className="py-3 px-4">Role</th>
-                  <th className="py-3 px-4">KYC Status &amp; Document</th>
-                  <th className="py-3 px-4 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 text-xs">
-                {filteredUsers.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="py-10 px-4 text-center text-xs text-gray-500">
-                      {usersSearching || tabLoading
-                        ? 'Searching accounts...'
-                        : 'No matching accounts found.'}
-                    </td>
-                  </tr>
-                ) : (
-                  filteredUsers.map((u) => {
-                    const docHref = resolveDocUrl(u.kyc_doc_url);
-                    const roleMeta = getRoleBadgeMeta(u.role);
-                    return (
-                      <tr key={u.id} className={`hover:bg-gray-50 ${u.is_suspended ? "bg-red-50/40" : ""}`}>
-                        <td className="py-3.5 px-4">
-                          <div className="font-bold text-gray-900 flex items-center gap-1.5 flex-wrap">
-                            {u.shop_name || u.full_name}
-                            {u.is_verified && <BadgeCheck className="w-4 h-4 text-blue-500" />}
-                            {u.is_suspended && (
-                              <span className="px-1.5 py-0.5 bg-red-100 text-red-700 text-[9px] font-black uppercase rounded-full">
-                                Suspended
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[11px] text-gray-500">
-                            {u.full_name} {u.username ? `(@${u.username})` : ""}
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <div className="text-gray-800">{u.email}</div>
-                          <div className="text-[11px] text-gray-500">{u.phone}</div>
-                        </td>
-                        <td className="py-3.5 px-4 font-bold text-gray-700">{u._count?.ads || 0}</td>
-                        <td className="py-3.5 px-4">
-                          {canPerm(adminAccess, "users.roles") ? (
-                            <select
-                              value={u.role === "country_manager" ? "moderator" : u.role}
-                              onChange={(e) => handleRoleChange(u.id, e.target.value)}
-                              className="px-2.5 py-1 border border-gray-200 rounded-md text-xs font-semibold bg-white"
-                            >
-                              <option value="user">User (Standard)</option>
-                              <option value="moderator">Tier 3 • Moderator</option>
-                              <option value="admin">Tier 2 • Ops Admin</option>
-                              <option value="super_admin">Tier 1 • Super Admin</option>
-                            </select>
-                          ) : (
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${roleMeta.className}`}
-                            >
-                              {roleMeta.label}
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3.5 px-4 space-y-1">
-                          <div>
-                            <span
-                              className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${
-                                u.is_verified || u.kyc_status === "verified"
-                                  ? "bg-blue-100 text-blue-700"
-                                  : u.kyc_status === "pending"
-                                  ? "bg-amber-100 text-amber-800"
-                                  : u.kyc_status === "rejected"
-                                  ? "bg-red-100 text-red-700"
-                                  : "bg-gray-100 text-gray-600"
-                              }`}
-                            >
-                              {u.is_verified ? "Verified" : u.kyc_status || "Unverified"}
-                            </span>
-                          </div>
-                          {u.kyc_doc_type && (
-                            <div className="text-[11px] text-gray-500">
-                              {u.kyc_doc_type} {u.kyc_doc_number ? `• ${u.kyc_doc_number}` : ""}
-                            </div>
-                          )}
-                        </td>
-                        <td className="py-3.5 px-4 text-right space-x-2">
-                          {docHref && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setReviewUser({ ...u, kyc_doc_url: docHref });
-                                setRejectReason(u.kyc_rejection_reason || "");
-                              }}
-                              className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold transition"
-                            >
-                              Review Doc
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => handleToggleVerifyUser(u)}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                              u.is_verified
-                                ? "bg-gray-200 hover:bg-gray-300 text-gray-800"
-                                : "bg-blue-600 hover:bg-blue-700 text-white"
+          <div className="divide-y divide-gray-100">
+            {filteredUsers.length === 0 ? (
+              <div className="p-10 text-center text-xs text-gray-500 font-medium">
+                {usersSearching || tabLoading
+                  ? 'Searching accounts...'
+                  : 'No matching accounts found.'}
+              </div>
+            ) : (
+              filteredUsers.map((u) => {
+                const docHref = resolveDocUrl(u.kyc_doc_url);
+                const roleMeta = getRoleBadgeMeta(u.role);
+                const shopHref = `/shop/${encodeURIComponent(String(u.username || u.id))}`;
+                const avatarUrl = getSellerAvatarUrl(u);
+                const displayName = u.shop_name || u.full_name || 'Seller';
+                const initials = String(displayName)
+                  .trim()
+                  .split(/\s+/)
+                  .slice(0, 2)
+                  .map((w: string) => w[0]?.toUpperCase() || '')
+                  .join('') || 'U';
+                const adsCount = Number(u._count?.ads || 0);
+
+                return (
+                  <div
+                    key={u.id}
+                    className={`p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition hover:bg-gray-50/90 ${
+                      u.is_suspended ? 'bg-red-50/40' : ''
+                    }`}
+                  >
+                    {/* Left: Clickable Logo + Store Identity + Contact */}
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <a
+                        href={shopHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`Open ${displayName} shop in new tab`}
+                        className="w-14 h-14 rounded-xl overflow-hidden border border-gray-200 bg-orange-50/70 flex items-center justify-center shrink-0 hover:border-brand-orange hover:ring-2 hover:ring-brand-orange/20 transition shadow-2xs"
+                      >
+                        {avatarUrl ? (
+                          <img
+                            src={avatarUrl}
+                            alt={displayName}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <span className="text-sm font-black text-brand-orange tracking-tight">
+                            {initials}
+                          </span>
+                        )}
+                      </a>
+
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <a
+                            href={shopHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-bold text-sm text-gray-900 hover:text-brand-orange inline-flex items-center gap-1.5 group transition"
+                          >
+                            <span className="truncate max-w-[260px]">{displayName}</span>
+                            {u.is_verified && <BadgeCheck className="w-4 h-4 text-blue-500 shrink-0" />}
+                            <ExternalLink className="w-3 h-3 text-gray-400 group-hover:text-brand-orange shrink-0" />
+                          </a>
+
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                              u.is_verified || u.kyc_status === 'verified'
+                                ? 'bg-blue-100 text-blue-700'
+                                : u.kyc_status === 'pending'
+                                ? 'bg-amber-100 text-amber-800'
+                                : u.kyc_status === 'rejected'
+                                ? 'bg-red-100 text-red-700'
+                                : 'bg-gray-100 text-gray-600'
                             }`}
                           >
-                            {u.is_verified ? "Revoke Badge" : "Verify Seller"}
-                          </button>
-                          {canPerm(adminAccess, "users.suspend") && u.role !== "super_admin" && (
-                            <button
-                              type="button"
-                              onClick={() => handleToggleSuspendUser(u)}
-                              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer ${
-                                u.is_suspended
-                                  ? "bg-emerald-600 hover:bg-emerald-700 text-white"
-                                  : "bg-red-50 hover:bg-red-100 text-red-700 border border-red-200"
-                              }`}
-                            >
-                              {u.is_suspended ? (
-                                <>
-                                  <UserCheck className="w-3 h-3" /> Reactivate
-                                </>
-                              ) : (
-                                <>
-                                  <Ban className="w-3 h-3" /> Suspend
-                                </>
-                              )}
-                            </button>
+                            {u.is_verified ? 'Verified' : u.kyc_status || 'Unverified'}
+                          </span>
+
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-orange-50 text-brand-orange border border-orange-200/70">
+                            {adsCount} {adsCount === 1 ? 'ad' : 'ads'}
+                          </span>
+
+                          {u.is_suspended && (
+                            <span className="px-2 py-0.5 bg-red-100 text-red-700 text-[10px] font-black uppercase rounded-full">
+                              Suspended
+                            </span>
                           )}
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
+                        </div>
+
+                        <p className="text-xs text-gray-700 font-medium mt-0.5 truncate">
+                          {u.full_name}
+                          {u.username ? (
+                            <a
+                              href={shopHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-brand-orange hover:underline font-bold ml-1.5"
+                            >
+                              @{u.username}
+                            </a>
+                          ) : null}
+                        </p>
+
+                        <p className="text-[11px] text-gray-500 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <span>{u.email}</span>
+                          {u.phone && (
+                            <>
+                              <span>•</span>
+                              <span>{u.phone}</span>
+                            </>
+                          )}
+                          {u.shop_address && (
+                            <>
+                              <span>•</span>
+                              <span className="truncate max-w-[220px]">{u.shop_address}</span>
+                            </>
+                          )}
+                        </p>
+
+                        {u.kyc_doc_type && (
+                          <p className="text-[11px] font-semibold text-amber-700 mt-0.5">
+                            KYC Doc: {u.kyc_doc_type}{' '}
+                            {u.kyc_doc_number ? `• ${u.kyc_doc_number}` : ''}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Right: Role Selector + Shop Link + Verification/Moderation Actions */}
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {canPerm(adminAccess, 'users.roles') ? (
+                        <select
+                          value={u.role === 'country_manager' ? 'moderator' : u.role}
+                          onChange={(e) => handleRoleChange(u.id, e.target.value)}
+                          className="px-2.5 py-1.5 border border-gray-200 rounded-lg text-xs font-semibold bg-white outline-none focus:border-brand-orange"
+                        >
+                          <option value="user">User (Standard)</option>
+                          <option value="moderator">Tier 3 • Moderator</option>
+                          <option value="admin">Tier 2 • Ops Admin</option>
+                          <option value="super_admin">Tier 1 • Super Admin</option>
+                        </select>
+                      ) : (
+                        <span
+                          className={`px-2.5 py-1 rounded-full text-[10px] font-black border ${roleMeta.className}`}
+                        >
+                          {roleMeta.label}
+                        </span>
+                      )}
+
+                      <a
+                        href={shopHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3 py-1.5 bg-gray-100 hover:bg-orange-50 hover:text-brand-orange text-gray-700 border border-gray-200 rounded-lg text-xs font-bold inline-flex items-center gap-1 transition"
+                      >
+                        Shop <ExternalLink className="w-3 h-3" />
+                      </a>
+
+                      {docHref && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReviewUser({ ...u, kyc_doc_url: docHref });
+                            setRejectReason(u.kyc_rejection_reason || '');
+                          }}
+                          className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold transition cursor-pointer"
+                        >
+                          Review Doc
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => handleToggleVerifyUser(u)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                          u.is_verified
+                            ? 'bg-gray-200 hover:bg-gray-300 text-gray-800'
+                            : 'bg-blue-600 hover:bg-blue-700 text-white'
+                        }`}
+                      >
+                        {u.is_verified ? 'Revoke Badge' : 'Verify Seller'}
+                      </button>
+
+                      {canPerm(adminAccess, 'users.suspend') && u.role !== 'super_admin' && (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleSuspendUser(u)}
+                          className={`px-2.5 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer ${
+                            u.is_suspended
+                              ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                              : 'bg-red-50 hover:bg-red-100 text-red-700 border border-red-200'
+                          }`}
+                        >
+                          {u.is_suspended ? (
+                            <>
+                              <UserCheck className="w-3 h-3" /> Reactivate
+                            </>
+                          ) : (
+                            <>
+                              <Ban className="w-3 h-3" /> Suspend
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
           </div>
 
           {reviewUser && (
