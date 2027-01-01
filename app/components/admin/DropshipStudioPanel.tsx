@@ -1,0 +1,1790 @@
+'use client';
+
+import { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
+import {
+  Globe,
+  Search,
+  Upload,
+  Link2,
+  Package,
+  Truck,
+  SlidersHorizontal,
+  CheckCircle2,
+  XCircle,
+  Loader2,
+  RefreshCw,
+  AlertTriangle,
+  ExternalLink,
+  Download,
+  Pause,
+  Play,
+  Trash2,
+  ShieldCheck,
+  Sparkles,
+  Check,
+  ChevronDown,
+  ChevronUp,
+} from 'lucide-react';
+import { AdminAccessInfo } from '../../lib/adminRbac';
+
+interface DropshipStudioPanelProps {
+  apiUrl: string;
+  getAuthHeaders: () => Record<string, string>;
+  adminAccess: AdminAccessInfo | null;
+  onNotify: (msg: string) => void;
+  onStatsChanged?: () => void;
+}
+
+interface PricingPreview {
+  mode: string;
+  fulfillmentType: string;
+  sourceCurrency: string;
+  sourcePrice: number;
+  billableWeightKg: number;
+  weightEstimated: boolean;
+  itemCostNgn: number;
+  intlFreightNgn: number;
+  clearingBufferNgn: number;
+  landedCostNgn: number;
+  paystackFeeNgn: number;
+  listedPriceNgn: number;
+  estimatedNetProfitNgn: number;
+  actualMarginPct: number;
+  freightSharePct: number;
+  warnings: string[];
+}
+
+interface CandidateItem {
+  _key: string;
+  external_product_id?: string;
+  sku?: string;
+  supplier_code: string;
+  mode: 'cross_border_dropship' | 'local_affiliate';
+  title: string;
+  description?: string;
+  images: string[];
+  source_price: number;
+  source_currency: string;
+  weight_kg?: number;
+  freight_tier?: string;
+  category_name?: string;
+  category_id?: number;
+  subcategory?: string;
+  brand?: string;
+  external_url?: string;
+  external_affiliate_url?: string;
+  estimated_delivery_label?: string;
+  stock_quantity?: number | null;
+  variants?: any[];
+  pricing: PricingPreview;
+}
+
+const MILESTONE_OPTIONS = [
+  { value: 'awaiting_sourcing', label: 'Awaiting Supplier Order' },
+  { value: 'ordered_from_supplier', label: 'Ordered from Supplier' },
+  { value: 'at_origin_hub', label: 'Received at Origin Hub' },
+  { value: 'in_transit_nigeria', label: 'In Transit to Nigeria (Air)' },
+  { value: 'cleared_lagos', label: 'Cleared Lagos Customs' },
+  { value: 'out_for_local_delivery', label: 'Out for Local Delivery' },
+  { value: 'delivered', label: 'Delivered (Starts 48h Inspection)' },
+];
+
+const DROPSHIP_CSV_SAMPLE = `title,source_price,source_currency,weight_kg,freight_tier,category_name,subcategory,image_url,external_url,description
+"Ultra Pro Bluetooth Smartwatch AMOLED",12.5,USD,0.35,sensitive,"Phones & Tablets","Accessories","https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800","https://cjdropshipping.com","Water-resistant AMOLED smartwatch with heart-rate monitor and Bluetooth calling."
+"Minimalist Polarized Aviator Sunglasses",5.8,USD,0.2,normal,"Fashion","Accessories","https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=800","https://1688.com","UV400 polarized lenses with lightweight alloy frame."`;
+
+const AFFILIATE_CSV_SAMPLE = `title,price,partner,category_name,subcategory,image_url,affiliate_url,description
+"Oraimo FreePods Lite Wireless Earbuds",21500,jumia_affiliate,"Phones & Tablets","Accessories","https://images.unsplash.com/photo-1590658268037-6bf12165a8df?w=800","https://www.jumia.com.ng/","Official Jumia Nigeria affiliate listing with fast nationwide dispatch."`;
+
+function formatNaira(n: number | string | null | undefined) {
+  return `₦${Math.round(Number(n || 0)).toLocaleString('en-NG')}`;
+}
+
+function getFirstImage(raw: any): string {
+  if (!raw) return 'https://placehold.co/160x120/f8fafc/94a3b8?text=JI+Global';
+  if (Array.isArray(raw)) return raw[0] || 'https://placehold.co/160x120/f8fafc/94a3b8?text=JI+Global';
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed[0]) return parsed[0];
+    } catch {}
+    return raw;
+  }
+  return 'https://placehold.co/160x120/f8fafc/94a3b8?text=JI+Global';
+}
+
+export default function DropshipStudioPanel({
+  apiUrl,
+  getAuthHeaders,
+  adminAccess,
+  onNotify,
+  onStatsChanged,
+}: DropshipStudioPanelProps) {
+  const isSuperAdmin = adminAccess?.tier === 1;
+
+  const [subTab, setSubTab] = useState<'import' | 'catalog' | 'orders' | 'settings'>('import');
+  const [importSource, setImportSource] = useState<'cj' | 'bulk_csv' | 'affiliate'>('cj');
+
+  // Overview + Config + Categories
+  const [loadingOverview, setLoadingOverview] = useState(true);
+  const [config, setConfig] = useState<any>(null);
+  const [storeAccount, setStoreAccount] = useState<any>(null);
+  const [states, setStates] = useState<string[]>([]);
+  const [categories, setCategories] = useState<Array<{ id: number; name: string }>>([]);
+  const [summary, setSummary] = useState({
+    totalProducts: 0,
+    pendingApproval: 0,
+    liveProducts: 0,
+    liveAffiliate: 0,
+    pausedProducts: 0,
+    activeOrders: 0,
+    totalOrders: 0,
+  });
+
+  // CJ Search State
+  const [cjKeyword, setCjKeyword] = useState('');
+  const [cjMaxUsd, setCjMaxUsd] = useState('35');
+  const [cjLoading, setCjLoading] = useState(false);
+  const [cjError, setCjError] = useState('');
+  const [candidates, setCandidates] = useState<CandidateItem[]>([]);
+  const [selectedKeys, setSelectedKeys] = useState<Record<string, boolean>>({});
+  const [defaultCategoryId, setDefaultCategoryId] = useState<string>('');
+  const [importing, setImporting] = useState(false);
+
+  // Bulk CSV / JSON State
+  const [bulkRawText, setBulkRawText] = useState('');
+  const [bulkPartner, setBulkPartner] = useState('1688_agent');
+  const [parsingBulk, setParsingBulk] = useState(false);
+
+  // Mode A Single Affiliate Form
+  const [affTitle, setAffTitle] = useState('');
+  const [affPrice, setAffPrice] = useState('');
+  const [affPartner, setAffPartner] = useState<'jumia_affiliate' | 'konga_affiliate'>('jumia_affiliate');
+  const [affImage, setAffImage] = useState('');
+  const [affUrl, setAffUrl] = useState('');
+  const [affDesc, setAffDesc] = useState('');
+  const [affBulkText, setAffBulkText] = useState('');
+
+  // Catalog & Approvals State
+  const [catalog, setCatalog] = useState<any[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [catalogFilter, setCatalogFilter] = useState<
+    'all' | 'pending_approval' | 'approved' | 'affiliate' | 'paused' | 'rejected'
+  >('all');
+  const [catalogSearch, setCatalogSearch] = useState('');
+  const [busyProductId, setBusyProductId] = useState<number | null>(null);
+  const [bulkApproving, setBulkApproving] = useState(false);
+  const [syncingPrices, setSyncingPrices] = useState(false);
+
+  // Fulfillment Queue State
+  const [orders, setOrders] = useState<any[]>([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [orderDrafts, setOrderDrafts] = useState<Record<number, any>>({});
+  const [savingOrderId, setSavingOrderId] = useState<number | null>(null);
+
+  // Settings Draft State (Super Admin)
+  const [cfgDraft, setCfgDraft] = useState<any>(null);
+  const [cjKeyInput, setCjKeyInput] = useState('');
+  const [savingConfig, setSavingConfig] = useState(false);
+  const [testingCj, setTestingCj] = useState(false);
+  const [showAllStates, setShowAllStates] = useState(false);
+
+  const loadOverview = useCallback(async () => {
+    setLoadingOverview(true);
+    try {
+      const res = await fetch(`${apiUrl}/dropship/overview`, { headers: getAuthHeaders() });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setConfig(data.config || null);
+        setCfgDraft(data.config ? { ...data.config, state_delivery_rates: { ...(data.config.state_delivery_rates || {}) } } : null);
+        setStoreAccount(data.storeAccount || null);
+        setStates(Array.isArray(data.states) ? data.states : []);
+        setCategories(Array.isArray(data.categories) ? data.categories : []);
+        if (data.categories?.[0]?.id && !defaultCategoryId) {
+          setDefaultCategoryId(String(data.categories[0].id));
+        }
+        if (data.summary) setSummary(data.summary);
+      } else {
+        onNotify(data.error || 'Could not load Dropship Studio overview.');
+      }
+    } catch {
+      onNotify('Network error loading Dropship Studio.');
+    } finally {
+      setLoadingOverview(false);
+    }
+  }, [apiUrl, defaultCategoryId, getAuthHeaders, onNotify]);
+
+  const loadCatalog = useCallback(async () => {
+    setCatalogLoading(true);
+    try {
+      const qs = new URLSearchParams({ filter: catalogFilter });
+      if (catalogSearch.trim()) qs.set('search', catalogSearch.trim());
+      const res = await fetch(`${apiUrl}/dropship/catalog?${qs.toString()}`, {
+        headers: getAuthHeaders(),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setCatalog(Array.isArray(data.products) ? data.products : []);
+      }
+    } catch {
+      onNotify('Could not load Dropship catalog.');
+    } finally {
+      setCatalogLoading(false);
+    }
+  }, [apiUrl, catalogFilter, catalogSearch, getAuthHeaders, onNotify]);
+
+  const loadOrders = useCallback(async () => {
+    setOrdersLoading(true);
+    try {
+      const res = await fetch(`${apiUrl}/dropship/orders`, { headers: getAuthHeaders() });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        const list = Array.isArray(data.orders) ? data.orders : [];
+        setOrders(list);
+        const drafts: Record<number, any> = {};
+        for (const o of list) {
+          drafts[o.id] = {
+            milestone_status: o.milestone_status || 'awaiting_sourcing',
+            supplier_order_ref: o.supplier_order_ref || '',
+            consolidation_batch: o.consolidation_batch || '',
+            intl_awb_no: o.intl_awb_no || '',
+            local_courier: o.local_courier || 'GIGL',
+            local_tracking_no: o.local_tracking_no || '',
+            admin_notes: o.admin_notes || '',
+          };
+        }
+        setOrderDrafts(drafts);
+      }
+    } catch {
+      onNotify('Could not load Fulfillment Queue.');
+    } finally {
+      setOrdersLoading(false);
+    }
+  }, [apiUrl, getAuthHeaders, onNotify]);
+
+  useEffect(() => {
+    void loadOverview();
+  }, [loadOverview]);
+
+  useEffect(() => {
+    if (subTab === 'catalog') void loadCatalog();
+    if (subTab === 'orders') void loadOrders();
+  }, [subTab, loadCatalog, loadOrders]);
+
+  const handleSearchCj = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setCjError('');
+    setCjLoading(true);
+    try {
+      const qs = new URLSearchParams({
+        keyword: cjKeyword.trim(),
+        page: '1',
+        size: '20',
+      });
+      if (cjMaxUsd && Number(cjMaxUsd) > 0) qs.set('maxPriceUsd', cjMaxUsd);
+
+      const res = await fetch(`${apiUrl}/dropship/cj/search?${qs.toString()}`, {
+        headers: getAuthHeaders(),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setCjError(data.error || 'CJdropshipping search failed.');
+        setCandidates([]);
+        return;
+      }
+      const list: CandidateItem[] = (data.items || []).map((it: any, idx: number) => ({
+        ...it,
+        _key: `cj_${it.external_product_id || idx}_${idx}`,
+      }));
+      setCandidates(list);
+      setSelectedKeys({});
+      if (list.length === 0) {
+        setCjError('No matching products returned from CJdropshipping for that query.');
+      }
+    } catch {
+      setCjError('Network error contacting CJdropshipping API.');
+    } finally {
+      setCjLoading(false);
+    }
+  };
+
+  const handleParseBulk = async (mode: 'cross_border_dropship' | 'local_affiliate') => {
+    const rawText = mode === 'local_affiliate' ? affBulkText : bulkRawText;
+    if (!rawText.trim()) {
+      onNotify('Paste or upload a CSV or JSON product sheet first.');
+      return;
+    }
+    setParsingBulk(true);
+    try {
+      const res = await fetch(`${apiUrl}/dropship/parse-bulk`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          format: 'auto',
+          rawText,
+          defaultMode: mode,
+          defaultPartner: mode === 'local_affiliate' ? affPartner : bulkPartner,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        onNotify(data.error || 'Could not parse file.');
+        return;
+      }
+      const list: CandidateItem[] = (data.items || []).map((it: any, idx: number) => ({
+        ...it,
+        _key: `bulk_${Date.now()}_${idx}`,
+      }));
+      setCandidates(list);
+      const allSelected: Record<string, boolean> = {};
+      list.forEach((it) => {
+        allSelected[it._key] = true;
+      });
+      setSelectedKeys(allSelected);
+      onNotify(`Loaded ${list.length} product(s) with live Naira landed-cost preview!`);
+    } catch {
+      onNotify('Network error parsing bulk sheet.');
+    } finally {
+      setParsingBulk(false);
+    }
+  };
+
+  const handleFileUpload = (
+    e: React.ChangeEvent<HTMLInputElement>,
+    target: 'bulk_csv' | 'affiliate'
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const content = String(reader.result || '');
+      if (target === 'affiliate') setAffBulkText(content);
+      else setBulkRawText(content);
+      onNotify(`Loaded ${file.name}. Click "Preview Pricing" to review items.`);
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  const handleAddSingleAffiliate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!affTitle.trim() || !affPrice || !affUrl.trim()) {
+      onNotify('Title, Naira price, and official affiliate URL are required.');
+      return;
+    }
+    setImporting(true);
+    try {
+      const res = await fetch(`${apiUrl}/dropship/import`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          defaultCategoryId: defaultCategoryId ? Number(defaultCategoryId) : undefined,
+          items: [
+            {
+              title: affTitle.trim(),
+              source_price: Number(affPrice),
+              source_currency: 'NGN',
+              mode: 'local_affiliate',
+              supplier_code: affPartner,
+              images: affImage.trim() ? [affImage.trim()] : [],
+              external_affiliate_url: affUrl.trim(),
+              external_url: affUrl.trim(),
+              description: affDesc.trim(),
+            },
+          ],
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        onNotify(data.message || 'Affiliate partner listing submitted!');
+        setAffTitle('');
+        setAffPrice('');
+        setAffImage('');
+        setAffUrl('');
+        setAffDesc('');
+        await loadOverview();
+        onStatsChanged?.();
+      } else {
+        onNotify(data.error || 'Could not save partner listing.');
+      }
+    } catch {
+      onNotify('Network error saving partner listing.');
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const selectedItems = candidates.filter((c) => selectedKeys[c._key]);
+
+  const handleImportSelected = async () => {
+    if (selectedItems.length === 0) {
+      onNotify('Select at least one product first.');
+      return;
+    }
+    setImporting(true);
+    try {
+      const res = await fetch(`${apiUrl}/dropship/import`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          defaultCategoryId: defaultCategoryId ? Number(defaultCategoryId) : undefined,
+          items: selectedItems,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        onNotify(data.message || `Imported ${data.createdCount} item(s)!`);
+        setSelectedKeys({});
+        await loadOverview();
+        onStatsChanged?.();
+        if (!isSuperAdmin) {
+          setSubTab('catalog');
+          setCatalogFilter('pending_approval');
+        }
+      } else {
+        onNotify(data.error || 'Import failed.');
+      }
+    } catch {
+      onNotify('Network error importing products.');
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleApproveItem = async (id: number) => {
+    setBusyProductId(id);
+    try {
+      const res = await fetch(`${apiUrl}/dropship/catalog/${id}/approve`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({}),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        onNotify(data.message || 'Approved and published to JI Global!');
+        await Promise.all([loadCatalog(), loadOverview()]);
+        onStatsChanged?.();
+      } else {
+        onNotify(data.error || 'Approval failed.');
+      }
+    } finally {
+      setBusyProductId(null);
+    }
+  };
+
+  const handleBulkApproveAllPending = async () => {
+    const pendingIds = catalog
+      .filter((p) => p.approval_status === 'pending_approval')
+      .map((p) => Number(p.id));
+    if (pendingIds.length === 0) return;
+    setBulkApproving(true);
+    try {
+      const res = await fetch(`${apiUrl}/dropship/catalog/bulk-approve`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ ids: pendingIds }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        onNotify(data.message || `Approved ${pendingIds.length} listing(s)!`);
+        await Promise.all([loadCatalog(), loadOverview()]);
+        onStatsChanged?.();
+      } else {
+        onNotify(data.error || 'Bulk approval failed.');
+      }
+    } finally {
+      setBulkApproving(false);
+    }
+  };
+
+  const handleRejectItem = async (id: number) => {
+    const reason = window.prompt('Optional reason for rejecting this listing:', 'Pricing or product fit needs adjustment');
+    if (reason === null) return;
+    setBusyProductId(id);
+    try {
+      const res = await fetch(`${apiUrl}/dropship/catalog/${id}/reject`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ reason }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        onNotify(data.message || 'Listing rejected.');
+        await Promise.all([loadCatalog(), loadOverview()]);
+        onStatsChanged?.();
+      } else {
+        onNotify(data.error || 'Could not reject listing.');
+      }
+    } finally {
+      setBusyProductId(null);
+    }
+  };
+
+  const handleTogglePause = async (id: number, wantActive: boolean) => {
+    setBusyProductId(id);
+    try {
+      const res = await fetch(`${apiUrl}/dropship/catalog/${id}/toggle-status`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ active: wantActive }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        onNotify(data.message || 'Status updated.');
+        await Promise.all([loadCatalog(), loadOverview()]);
+      } else {
+        onNotify(data.error || 'Could not update status.');
+      }
+    } finally {
+      setBusyProductId(null);
+    }
+  };
+
+  const handleDeleteProduct = async (id: number) => {
+    if (!window.confirm('Delete this JI Global listing permanently?')) return;
+    setBusyProductId(id);
+    try {
+      const res = await fetch(`${apiUrl}/dropship/catalog/${id}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        onNotify(data.message || 'Deleted.');
+        await Promise.all([loadCatalog(), loadOverview()]);
+        onStatsChanged?.();
+      } else {
+        onNotify(data.error || 'Delete failed.');
+      }
+    } finally {
+      setBusyProductId(null);
+    }
+  };
+
+  const handleSyncAllPrices = async () => {
+    setSyncingPrices(true);
+    try {
+      const res = await fetch(`${apiUrl}/dropship/sync-prices`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        onNotify(data.message || 'All active JI Global prices synchronized!');
+        await Promise.all([loadOverview(), subTab === 'catalog' ? loadCatalog() : Promise.resolve()]);
+      } else {
+        onNotify(data.error || 'Sync failed.');
+      }
+    } finally {
+      setSyncingPrices(false);
+    }
+  };
+
+  const handleSaveConfig = async (andSync = false) => {
+    if (!cfgDraft) return;
+    setSavingConfig(true);
+    try {
+      const payload = {
+        ...cfgDraft,
+        ...(cjKeyInput.trim() ? { cj_api_key: cjKeyInput.trim() } : {}),
+      };
+      const res = await fetch(`${apiUrl}/dropship/config`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setCjKeyInput('');
+        setConfig(data.config);
+        setCfgDraft({
+          ...data.config,
+          state_delivery_rates: { ...(data.config.state_delivery_rates || {}) },
+        });
+        onNotify(data.message || 'Settings saved!');
+        if (andSync) {
+          await handleSyncAllPrices();
+        }
+      } else {
+        onNotify(data.error || 'Could not save settings.');
+      }
+    } finally {
+      setSavingConfig(false);
+    }
+  };
+
+  const handleTestCj = async () => {
+    setTestingCj(true);
+    try {
+      const res = await fetch(`${apiUrl}/dropship/config/test-cj`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(cjKeyInput.trim() ? { cj_api_key: cjKeyInput.trim() } : {}),
+      });
+      const data = await res.json().catch(() => ({}));
+      onNotify(res.ok ? data.message : data.error || 'CJ API connection failed.');
+    } finally {
+      setTestingCj(false);
+    }
+  };
+
+  const handleSaveOrderMilestone = async (orderId: number) => {
+    const draft = orderDrafts[orderId];
+    if (!draft) return;
+    setSavingOrderId(orderId);
+    try {
+      const res = await fetch(`${apiUrl}/dropship/orders/${orderId}/milestone`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(draft),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        onNotify(data.message || 'Milestone updated and buyer notified!');
+        await Promise.all([loadOrders(), loadOverview()]);
+        onStatsChanged?.();
+      } else {
+        onNotify(data.error || 'Could not update milestone.');
+      }
+    } finally {
+      setSavingOrderId(null);
+    }
+  };
+
+  const downloadCsvTemplate = (filename: string, content: string) => {
+    const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  if (loadingOverview && !config) {
+    return (
+      <div className="bg-white rounded-2xl border border-gray-200 p-8 flex items-center justify-center gap-2 text-xs font-bold text-gray-500">
+        <Loader2 className="w-4 h-4 animate-spin text-brand-orange" /> Loading JI Global Dropship Studio...
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Unified Studio Header */}
+      <div className="bg-white rounded-2xl border border-gray-200 p-5 shadow-xs space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-lg font-black text-gray-900 flex items-center gap-2">
+                <Globe className="w-5 h-5 text-brand-orange" />
+                JI Global — Auto-Dropship Studio
+              </h2>
+              <span
+                className={`text-[10px] font-black px-2.5 py-0.5 rounded-full border ${
+                  isSuperAdmin
+                    ? 'bg-purple-50 text-purple-800 border-purple-200'
+                    : 'bg-amber-50 text-amber-800 border-amber-200'
+                }`}
+              >
+                {isSuperAdmin
+                  ? 'Super Admin • Direct Publish & Approvals'
+                  : 'Tier 2 Admin • Submits to Super Admin Approval'}
+              </span>
+            </div>
+            <p className="text-xs text-gray-500 mt-1">
+              All items publish cleanly under the verified{' '}
+              <Link
+                href={`/shop/${storeAccount?.username || 'jiglobal'}`}
+                target="_blank"
+                className="font-bold text-brand-orange hover:underline inline-flex items-center gap-0.5"
+              >
+                {config?.store_name || 'JI Global'} <ExternalLink className="w-3 h-3" />
+              </Link>{' '}
+              storefront. Nigeria state-based delivery is calculated automatically at JI Trust checkout so product prices stay attractive.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {isSuperAdmin && (
+              <button
+                type="button"
+                disabled={syncingPrices}
+                onClick={handleSyncAllPrices}
+                className="px-3.5 py-2 rounded-xl bg-gray-900 hover:bg-black text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${syncingPrices ? 'animate-spin' : ''}`} />
+                Sync All Prices
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Clean Studio KPI Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div className="rounded-xl bg-emerald-50/70 border border-emerald-200/80 px-3.5 py-2.5">
+            <p className="text-[10px] font-extrabold uppercase text-emerald-700">Live on JI Global</p>
+            <p className="text-xl font-black text-emerald-950 mt-0.5">{summary.liveProducts}</p>
+            <p className="text-[10px] font-semibold text-emerald-700/80">{summary.liveAffiliate} Mode A affiliate</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setSubTab('catalog');
+              setCatalogFilter('pending_approval');
+            }}
+            className={`text-left rounded-xl border px-3.5 py-2.5 transition cursor-pointer ${
+              summary.pendingApproval > 0
+                ? 'bg-amber-50 border-amber-300 hover:border-amber-500'
+                : 'bg-gray-50 border-gray-200 hover:border-gray-300'
+            }`}
+          >
+            <p className="text-[10px] font-extrabold uppercase text-amber-700">Pending Approval</p>
+            <p className="text-xl font-black text-amber-950 mt-0.5">{summary.pendingApproval}</p>
+            <p className="text-[10px] font-semibold text-amber-700/80">Tier 2 Admin queue</p>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('orders')}
+            className={`text-left rounded-xl border px-3.5 py-2.5 transition cursor-pointer ${
+              summary.activeOrders > 0
+                ? 'bg-orange-50 border-orange-300 hover:border-brand-orange'
+                : 'bg-gray-50 border-gray-200 hover:border-gray-300'
+            }`}
+          >
+            <p className="text-[10px] font-extrabold uppercase text-brand-orange">Active Orders</p>
+            <p className="text-xl font-black text-gray-900 mt-0.5">{summary.activeOrders}</p>
+            <p className="text-[10px] font-semibold text-gray-500">{summary.totalOrders} total fulfilled</p>
+          </button>
+          <div className="rounded-xl bg-gray-50 border border-gray-200 px-3.5 py-2.5">
+            <p className="text-[10px] font-extrabold uppercase text-gray-500">Active FX &amp; Margin</p>
+            <p className="text-sm font-black text-gray-900 mt-1">
+              ₦{Number(config?.usd_ngn_rate || 1600).toLocaleString('en-NG')}/$ • {config?.default_margin_pct || 25}%
+            </p>
+            <p className="text-[10px] font-semibold text-gray-500">
+              CJ API: {config?.has_cj_api_key ? 'Connected' : 'Not configured'}
+            </p>
+          </div>
+        </div>
+
+        {/* Clean 4-Tab Bar */}
+        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-gray-100">
+          {[
+            { key: 'import' as const, label: 'Import Products', icon: <Upload className="w-3.5 h-3.5" /> },
+            {
+              key: 'catalog' as const,
+              label:
+                summary.pendingApproval > 0
+                  ? `Catalog & Approvals (${summary.pendingApproval})`
+                  : 'Catalog & Approvals',
+              icon: <Package className="w-3.5 h-3.5" />,
+            },
+            {
+              key: 'orders' as const,
+              label:
+                summary.activeOrders > 0
+                  ? `Fulfillment Queue (${summary.activeOrders})`
+                  : 'Fulfillment Queue',
+              icon: <Truck className="w-3.5 h-3.5" />,
+            },
+            {
+              key: 'settings' as const,
+              label: 'Pricing, Delivery & API',
+              icon: <SlidersHorizontal className="w-3.5 h-3.5" />,
+            },
+          ].map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setSubTab(tab.key)}
+              className={`px-3.5 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                subTab === tab.key
+                  ? 'bg-brand-orange text-white shadow-xs'
+                  : 'bg-gray-100 hover:bg-gray-200 text-gray-700'
+              }`}
+            >
+              {tab.icon} {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* ================================================================= */}
+      {/* SUB-TAB 1: IMPORT PRODUCTS                                        */}
+      {/* ================================================================= */}
+      {subTab === 'import' && (
+        <div className="bg-white rounded-2xl border border-gray-200 p-5 shadow-xs space-y-5">
+          {/* Source Selector */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex flex-wrap p-1 bg-gray-100 rounded-xl gap-1">
+              {[
+                { key: 'cj' as const, label: 'CJdropshipping API', icon: <Globe className="w-3.5 h-3.5" /> },
+                { key: 'bulk_csv' as const, label: 'Bulk CSV / JSON (1688 / Amazon / Ali)', icon: <Upload className="w-3.5 h-3.5" /> },
+                { key: 'affiliate' as const, label: 'Jumia & Konga Affiliate (Mode A)', icon: <Link2 className="w-3.5 h-3.5" /> },
+              ].map((src) => (
+                <button
+                  key={src.key}
+                  type="button"
+                  onClick={() => {
+                    setImportSource(src.key);
+                    setCandidates([]);
+                    setSelectedKeys({});
+                    setCjError('');
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                    importSource === src.key
+                      ? 'bg-white text-brand-orange shadow-2xs'
+                      : 'text-gray-600 hover:text-gray-900'
+                  }`}
+                >
+                  {src.icon} {src.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <label className="text-[11px] font-bold text-gray-500">Default Category:</label>
+              <select
+                value={defaultCategoryId}
+                onChange={(e) => setDefaultCategoryId(e.target.value)}
+                className="px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-bold text-gray-800 bg-white outline-none focus:border-brand-orange"
+              >
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* SOURCE A: CJdropshipping API Search */}
+          {importSource === 'cj' && (
+            <div className="space-y-4">
+              {!config?.has_cj_api_key && (
+                <div className="rounded-xl bg-amber-50 border border-amber-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="text-xs text-amber-900">
+                    <p className="font-black">CJdropshipping API key not configured yet</p>
+                    <p className="mt-0.5 text-amber-800">
+                      Add your free CJ Open Platform API key in Pricing, Delivery &amp; API to search live factory products directly. Meanwhile, you can use Bulk CSV / JSON import right away.
+                    </p>
+                  </div>
+                  {isSuperAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => setSubTab('settings')}
+                      className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-black shrink-0 cursor-pointer"
+                    >
+                      Configure CJ API Key &rarr;
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <form onSubmit={handleSearchCj} className="flex flex-col sm:flex-row gap-2.5">
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={cjKeyword}
+                    onChange={(e) => setCjKeyword(e.target.value)}
+                    placeholder="Search CJdropshipping (e.g. smartwatch, wireless earbuds, LED lamp, sunglasses)..."
+                    className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-gray-200 text-xs font-medium outline-none focus:border-brand-orange"
+                  />
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min={1}
+                    max={500}
+                    value={cjMaxUsd}
+                    onChange={(e) => setCjMaxUsd(e.target.value)}
+                    placeholder="Max $"
+                    className="w-24 px-3 py-2.5 rounded-xl border border-gray-200 text-xs font-bold outline-none focus:border-brand-orange"
+                    title="Max supplier price in USD"
+                  />
+                  <button
+                    type="submit"
+                    disabled={cjLoading}
+                    className="px-4 py-2.5 rounded-xl bg-brand-orange hover:bg-orange-700 text-white text-xs font-black inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+                  >
+                    {cjLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
+                    Search CJ
+                  </button>
+                </div>
+              </form>
+
+              {cjError && (
+                <div className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-semibold text-red-700">
+                  {cjError}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* SOURCE B: Bulk CSV / JSON Importer (1688, AliExpress, Amazon, Temu) */}
+          {importSource === 'bulk_csv' && (
+            <div className="space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="text-xs font-bold text-gray-600">Source Tag:</label>
+                  <select
+                    value={bulkPartner}
+                    onChange={(e) => setBulkPartner(e.target.value)}
+                    className="px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-bold bg-white"
+                  >
+                    <option value="1688_agent">1688 Procurement Agent</option>
+                    <option value="aliexpress">AliExpress</option>
+                    <option value="amazon_us">Amazon US / UK</option>
+                    <option value="temu">Temu</option>
+                    <option value="csv_import">Custom Supplier Sheet</option>
+                  </select>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => downloadCsvTemplate('ji_global_dropship_template.csv', DROPSHIP_CSV_SAMPLE)}
+                    className="px-3 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" /> CSV Template
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBulkRawText(DROPSHIP_CSV_SAMPLE)}
+                    className="px-3 py-1.5 rounded-lg bg-orange-50 hover:bg-orange-100 text-brand-orange text-xs font-bold cursor-pointer"
+                  >
+                    Load Sample Rows
+                  </button>
+                  <label className="px-3 py-1.5 rounded-lg bg-gray-900 hover:bg-black text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer">
+                    <Upload className="w-3.5 h-3.5" /> Upload CSV / JSON
+                    <input
+                      type="file"
+                      accept=".csv,.json,.txt"
+                      className="hidden"
+                      onChange={(e) => handleFileUpload(e, 'bulk_csv')}
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <textarea
+                rows={6}
+                value={bulkRawText}
+                onChange={(e) => setBulkRawText(e.target.value)}
+                placeholder="Paste CSV rows or a JSON array of products (title, source_price, source_currency, weight_kg, freight_tier, image_url, external_url, description)..."
+                className="w-full p-3 rounded-xl border border-gray-200 text-xs font-mono outline-none focus:border-brand-orange"
+              />
+
+              <button
+                type="button"
+                disabled={parsingBulk}
+                onClick={() => handleParseBulk('cross_border_dropship')}
+                className="px-4 py-2.5 rounded-xl bg-brand-orange hover:bg-orange-700 text-white text-xs font-black inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+              >
+                {parsingBulk ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                Preview Landed Cost &amp; Margins
+              </button>
+            </div>
+          )}
+
+          {/* SOURCE C: Mode A Official Affiliate Importer (Jumia & Konga) */}
+          {importSource === 'affiliate' && (
+            <div className="space-y-5">
+              <div className="rounded-xl bg-blue-50 border border-blue-200 p-3.5 text-xs text-blue-900">
+                <strong>Mode A — Official Partner Affiliate (Jumia &amp; Konga):</strong> Zero COD or return risk on ji.africa. Shoppers see the partner price and click directly through your tracked affiliate link to buy on Jumia or Konga.
+              </div>
+
+              <form onSubmit={handleAddSingleAffiliate} className="grid grid-cols-1 md:grid-cols-2 gap-3 p-4 rounded-xl bg-gray-50 border border-gray-200">
+                <div className="md:col-span-2 flex items-center justify-between">
+                  <p className="text-xs font-black text-gray-800">Quick Add Single Partner Product</p>
+                  <select
+                    value={affPartner}
+                    onChange={(e) => setAffPartner(e.target.value as 'jumia_affiliate' | 'konga_affiliate')}
+                    className="px-2.5 py-1 rounded-lg border border-gray-200 text-xs font-bold bg-white"
+                  >
+                    <option value="jumia_affiliate">Jumia Nigeria</option>
+                    <option value="konga_affiliate">Konga</option>
+                  </select>
+                </div>
+                <input
+                  type="text"
+                  required
+                  value={affTitle}
+                  onChange={(e) => setAffTitle(e.target.value)}
+                  placeholder="Product Title *"
+                  className="px-3 py-2 rounded-lg border border-gray-200 bg-white text-xs outline-none focus:border-brand-orange"
+                />
+                <input
+                  type="number"
+                  required
+                  min={500}
+                  value={affPrice}
+                  onChange={(e) => setAffPrice(e.target.value)}
+                  placeholder="Partner Price in ₦ (e.g. 21500) *"
+                  className="px-3 py-2 rounded-lg border border-gray-200 bg-white text-xs font-bold outline-none focus:border-brand-orange"
+                />
+                <input
+                  type="url"
+                  required
+                  value={affUrl}
+                  onChange={(e) => setAffUrl(e.target.value)}
+                  placeholder="Tracked Jumia / Konga Affiliate URL *"
+                  className="px-3 py-2 rounded-lg border border-gray-200 bg-white text-xs outline-none focus:border-brand-orange"
+                />
+                <input
+                  type="url"
+                  value={affImage}
+                  onChange={(e) => setAffImage(e.target.value)}
+                  placeholder="Product Image URL"
+                  className="px-3 py-2 rounded-lg border border-gray-200 bg-white text-xs outline-none focus:border-brand-orange"
+                />
+                <input
+                  type="text"
+                  value={affDesc}
+                  onChange={(e) => setAffDesc(e.target.value)}
+                  placeholder="Short description (optional)"
+                  className="md:col-span-2 px-3 py-2 rounded-lg border border-gray-200 bg-white text-xs outline-none focus:border-brand-orange"
+                />
+                <div className="md:col-span-2">
+                  <button
+                    type="submit"
+                    disabled={importing}
+                    className="px-4 py-2 rounded-xl bg-brand-orange hover:bg-orange-700 text-white text-xs font-black inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+                  >
+                    {importing && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    {isSuperAdmin ? 'Publish Partner Deal to JI Global' : 'Submit Partner Deal for Super Admin Approval'}
+                  </button>
+                </div>
+              </form>
+
+              <div className="space-y-2.5 pt-2 border-t border-gray-100">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-black text-gray-800">Or Bulk Import Affiliate Feed (CSV / JSON)</p>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => downloadCsvTemplate('ji_affiliate_feed_template.csv', AFFILIATE_CSV_SAMPLE)}
+                      className="px-3 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" /> Affiliate Template
+                    </button>
+                    <label className="px-3 py-1.5 rounded-lg bg-gray-900 hover:bg-black text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer">
+                      <Upload className="w-3.5 h-3.5" /> Upload Feed
+                      <input
+                        type="file"
+                        accept=".csv,.json,.txt"
+                        className="hidden"
+                        onChange={(e) => handleFileUpload(e, 'affiliate')}
+                      />
+                    </label>
+                  </div>
+                </div>
+                <textarea
+                  rows={4}
+                  value={affBulkText}
+                  onChange={(e) => setAffBulkText(e.target.value)}
+                  placeholder="Paste Jumia/Konga affiliate CSV or JSON rows..."
+                  className="w-full p-3 rounded-xl border border-gray-200 text-xs font-mono outline-none focus:border-brand-orange"
+                />
+                <button
+                  type="button"
+                  disabled={parsingBulk}
+                  onClick={() => handleParseBulk('local_affiliate')}
+                  className="px-4 py-2 rounded-xl bg-gray-900 hover:bg-black text-white text-xs font-black inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+                >
+                  {parsingBulk && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  Preview Affiliate Feed
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Candidate Preview & Selection List */}
+          {candidates.length > 0 && (
+            <div className="space-y-3 pt-4 border-t border-gray-200">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-black text-gray-900">
+                  Preview Results ({candidates.length}) — {selectedItems.length} selected
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next: Record<string, boolean> = {};
+                      candidates.forEach((c) => {
+                        next[c._key] = true;
+                      });
+                      setSelectedKeys(next);
+                    }}
+                    className="text-xs font-bold text-brand-orange hover:underline cursor-pointer"
+                  >
+                    Select All
+                  </button>
+                  <span className="text-gray-300">|</span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedKeys({})}
+                    className="text-xs font-bold text-gray-500 hover:underline cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[540px] overflow-y-auto pr-1">
+                {candidates.map((item) => {
+                  const checked = Boolean(selectedKeys[item._key]);
+                  const p = item.pricing;
+                  return (
+                    <div
+                      key={item._key}
+                      onClick={() =>
+                        setSelectedKeys((prev) => ({ ...prev, [item._key]: !prev[item._key] }))
+                      }
+                      className={`p-3 rounded-xl border transition cursor-pointer flex gap-3 ${
+                        checked
+                          ? 'border-brand-orange bg-orange-50/40 ring-1 ring-brand-orange/30'
+                          : 'border-gray-200 hover:border-gray-300 bg-white'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => {}}
+                        className="mt-1 accent-brand-orange shrink-0"
+                      />
+                      <img
+                        src={getFirstImage(item.images)}
+                        alt={item.title}
+                        className="w-16 h-16 rounded-lg object-cover bg-gray-100 border border-gray-200 shrink-0"
+                      />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <p className="text-xs font-bold text-gray-900 line-clamp-2 leading-snug">
+                          {item.title}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                          <span className="font-black text-brand-orange text-xs">
+                            List: {formatNaira(p.listedPriceNgn)}
+                          </span>
+                          {item.mode === 'cross_border_dropship' ? (
+                            <>
+                              <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-700 font-semibold">
+                                Src: {p.sourceCurrency} {p.sourcePrice}
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-700 font-semibold">
+                                {p.billableWeightKg}kg ({item.freight_tier || 'normal'})
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold">
+                                Profit: {formatNaira(p.estimatedNetProfitNgn)} ({p.actualMarginPct}%)
+                              </span>
+                            </>
+                          ) : (
+                            <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-bold">
+                              Mode A Affiliate ({item.supplier_code})
+                            </span>
+                          )}
+                        </div>
+                        {p.warnings && p.warnings.length > 0 && (
+                          <div className="text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1 flex items-start gap-1">
+                            <AlertTriangle className="w-3 h-3 shrink-0 mt-0.5" />
+                            <span>{p.warnings[0]}</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-gray-200">
+                <p className="text-xs text-gray-500">
+                  {isSuperAdmin
+                    ? 'As Super Admin, selected items will publish immediately under JI Global.'
+                    : 'Selected items will be sent to the Super Admin Approval Queue before going live.'}
+                </p>
+                <button
+                  type="button"
+                  disabled={importing || selectedItems.length === 0}
+                  onClick={handleImportSelected}
+                  className="px-5 py-2.5 rounded-xl bg-brand-orange hover:bg-orange-700 text-white text-xs font-black inline-flex items-center gap-2 shadow-sm disabled:opacity-50 cursor-pointer"
+                >
+                  {importing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                  {isSuperAdmin
+                    ? `Publish ${selectedItems.length} Item(s) to JI Global`
+                    : `Submit ${selectedItems.length} Item(s) for Approval`}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* SUB-TAB 2: CATALOG & SUPER ADMIN APPROVALS                        */}
+      {/* ================================================================= */}
+      {subTab === 'catalog' && (
+        <div className="bg-white rounded-2xl border border-gray-200 p-5 shadow-xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  ['all', 'All'],
+                  ['pending_approval', `Pending Approval (${summary.pendingApproval})`],
+                  ['approved', 'Live'],
+                  ['affiliate', 'Mode A Affiliate'],
+                  ['paused', 'Paused'],
+                  ['rejected', 'Rejected'],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setCatalogFilter(key)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    catalogFilter === key
+                      ? 'bg-gray-900 text-white'
+                      : 'bg-gray-100 hover:bg-gray-200 text-gray-700'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-2">
+              {isSuperAdmin &&
+                catalog.some((p) => p.approval_status === 'pending_approval') && (
+                  <button
+                    type="button"
+                    disabled={bulkApproving}
+                    onClick={handleBulkApproveAllPending}
+                    className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+                  >
+                    {bulkApproving ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                    )}
+                    Approve All Pending
+                  </button>
+                )}
+              <input
+                type="text"
+                value={catalogSearch}
+                onChange={(e) => setCatalogSearch(e.target.value)}
+                placeholder="Search title / SKU..."
+                className="px-3 py-1.5 rounded-lg border border-gray-200 text-xs outline-none focus:border-brand-orange"
+              />
+            </div>
+          </div>
+
+          {catalogLoading ? (
+            <div className="py-10 flex items-center justify-center gap-2 text-xs text-gray-500 font-bold">
+              <Loader2 className="w-4 h-4 animate-spin text-brand-orange" /> Loading catalog...
+            </div>
+          ) : catalog.length === 0 ? (
+            <div className="py-10 text-center text-xs text-gray-500 font-semibold">
+              No dropship or affiliate listings in this filter yet.
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {catalog.map((item) => {
+                const isPending = item.approval_status === 'pending_approval';
+                const isLive = item.approval_status === 'approved' && item.sync_status === 'active';
+                return (
+                  <div
+                    key={item.id}
+                    className={`p-3.5 rounded-xl border flex flex-col lg:flex-row lg:items-center justify-between gap-3 ${
+                      isPending ? 'bg-amber-50/40 border-amber-300' : 'bg-white border-gray-200'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3 min-w-0">
+                      <img
+                        src={getFirstImage(item.image)}
+                        alt={item.title}
+                        className="w-14 h-14 rounded-lg object-cover bg-gray-100 border border-gray-200 shrink-0"
+                      />
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="text-xs font-black text-gray-900 truncate max-w-md">
+                            {item.title}
+                          </p>
+                          <span
+                            className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                              isPending
+                                ? 'bg-amber-100 text-amber-800'
+                                : isLive
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : item.approval_status === 'rejected'
+                                ? 'bg-red-100 text-red-700'
+                                : 'bg-gray-100 text-gray-600'
+                            }`}
+                          >
+                            {isPending
+                              ? 'Pending Super Admin Approval'
+                              : isLive
+                              ? 'Live'
+                              : item.approval_status === 'rejected'
+                              ? 'Rejected'
+                              : item.sync_status}
+                          </span>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">
+                            {item.mode === 'local_affiliate'
+                              ? `Mode A • ${item.supplier_code}`
+                              : `Cross-Border • ${item.supplier_code}`}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-600">
+                          <span className="font-black text-brand-orange">
+                            {formatNaira(item.ad_price || item.listed_price_ngn)}
+                          </span>
+                          {item.mode !== 'local_affiliate' && (
+                            <>
+                              <span>Landed: {formatNaira(item.calculated_landed_ngn)}</span>
+                              <span className="font-bold text-emerald-700">
+                                Est. Profit: {formatNaira(item.estimated_net_profit_ngn)} ({item.actual_margin_pct}%)
+                              </span>
+                              <span>{item.weight_kg}kg</span>
+                            </>
+                          )}
+                          {item.submitted_by_name && (
+                            <span className="text-gray-400">By {item.submitted_by_name}</span>
+                          )}
+                          <span className="text-gray-400">{item.views_count || 0} views</span>
+                        </div>
+                        {item.rejection_reason && (
+                          <p className="text-[11px] font-semibold text-red-600">
+                            Reason: {item.rejection_reason}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {isPending && isSuperAdmin && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={busyProductId === item.id}
+                            onClick={() => handleApproveItem(item.id)}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Approve &amp; Go Live
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyProductId === item.id}
+                            onClick={() => handleRejectItem(item.id)}
+                            className="px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <XCircle className="w-3.5 h-3.5" /> Reject
+                          </button>
+                        </>
+                      )}
+
+                      {item.approval_status === 'approved' && (
+                        <>
+                          <Link
+                            href={`/ad/${item.slug || item.ad_id}`}
+                            target="_blank"
+                            className="px-2.5 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold inline-flex items-center gap-1"
+                          >
+                            View <ExternalLink className="w-3 h-3" />
+                          </Link>
+                          <button
+                            type="button"
+                            disabled={busyProductId === item.id}
+                            onClick={() => handleTogglePause(item.id, !isLive)}
+                            className="px-2.5 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            {isLive ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                            {isLive ? 'Pause' : 'Resume'}
+                          </button>
+                        </>
+                      )}
+
+                      {isSuperAdmin && (
+                        <button
+                          type="button"
+                          disabled={busyProductId === item.id}
+                          onClick={() => handleDeleteProduct(item.id)}
+                          className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+                          title="Delete listing"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* SUB-TAB 3: FULFILLMENT & CONSOLIDATION QUEUE                      */}
+      {/* ================================================================= */}
+      {subTab === 'orders' && (
+        <div className="bg-white rounded-2xl border border-gray-200 p-5 shadow-xs space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-black text-gray-900">
+                JI Global Cross-Border Fulfillment Queue
+              </h3>
+              <p className="text-xs text-gray-500">
+                Paid JI Trust orders appear here automatically. Updating a milestone emails &amp; notifies the buyer; 48h inspection only starts when marked Delivered.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadOrders()}
+              className="px-3 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-xs font-bold text-gray-700 inline-flex items-center gap-1 cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" /> Refresh
+            </button>
+          </div>
+
+          {ordersLoading ? (
+            <div className="py-10 flex items-center justify-center gap-2 text-xs text-gray-500 font-bold">
+              <Loader2 className="w-4 h-4 animate-spin text-brand-orange" /> Loading orders...
+            </div>
+          ) : orders.length === 0 ? (
+            <div className="py-10 text-center text-xs text-gray-500 font-semibold">
+              No funded JI Global cross-border orders yet. Once buyers complete JI Trust checkout on a JI Global listing, orders will appear here automatically.
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {orders.map((ord) => {
+                const draft = orderDrafts[ord.id] || {};
+                return (
+                  <div
+                    key={ord.id}
+                    className="p-4 rounded-xl border border-gray-200 bg-gray-50/50 space-y-3"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-xs font-black text-gray-900">
+                            {ord.escrow_reference}
+                          </span>
+                          <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                            Escrow: {ord.escrow_status || 'funded'}
+                          </span>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-orange-100 text-brand-orange">
+                            {ord.delivery_state || 'Nigeria'} (Delivery {formatNaira(ord.delivery_fee_ngn)})
+                          </span>
+                        </div>
+                        <p className="text-xs font-bold text-gray-800 mt-1">{ord.ad_title}</p>
+                        <p className="text-[11px] text-gray-500">
+                          Buyer: <strong>{ord.buyer_name}</strong> ({ord.buyer_phone}) • Address:{' '}
+                          {ord.delivery_address}
+                        </p>
+                      </div>
+                      <div className="text-left sm:text-right shrink-0">
+                        <p className="text-sm font-black text-emerald-700">
+                          Paid: {formatNaira(ord.total_paid_ngn)}
+                        </p>
+                        <p className="text-[10px] text-gray-500">
+                          Item {formatNaira(ord.item_subtotal_ngn)} + Delivery {formatNaira(ord.delivery_fee_ngn)}
+                        </p>
+                        {ord.external_url && (
+                          <a
+                            href={ord.external_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[11px] font-bold text-brand-orange hover:underline inline-flex items-center gap-0.5 mt-0.5"
+                          >
+                            Open Supplier Product <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-2 border-t border-gray-200/80">
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">
+                          Fulfillment Milestone
+                        </label>
+                        <select
+                          value={draft.milestone_status || 'awaiting_sourcing'}
+                          onChange={(e) =>
+                            setOrderDrafts((prev) => ({
+                              ...prev,
+                              [ord.id]: { ...prev[ord.id], milestone_status: e.target.value },
+                            }))
+                          }
+                          className="w-full px-2.5 py-2 rounded-lg border border-gray-200 bg-white text-xs font-bold"
+                        >
+                          {MILESTONE_OPTIONS.map((m) => (
+                            <option key={m.value} value={m.value}>
+                              {m.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">
+                          Supplier Order Ref
+                        </label>
+                        <input
+                          type="text"
+                          value={draft.supplier_order_ref || ''}
+                          onChange={(e) =>
+                            setOrderDrafts((prev) => ({
+                              ...prev,
+                              [ord.id]: { ...prev[ord.id], supplier_order_ref: e.target.value },
+                            }))
+                          }
+                          placeholder="CJ / 1688 Order #"
+                          className="w-full px-2.5 py-2 rounded-lg border border-gray-200 bg-white text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">
+                          Intl Air Waybill (AWB)
+                        </label>
+                        <input
+                          type="text"
+                          value={draft.intl_awb_no || ''}
+                          onChange={(e) =>
+                            setOrderDrafts((prev) => ({
+                              ...prev,
+                              [ord.id]: { ...prev[ord.id], intl_awb_no: e.target.value },
+                            }))
+                          }
+                          placeholder="China → Lagos AWB"
+                          className="w-full px-2.5 py-2 rounded-lg border border-gray-200 bg-white text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">
+                          Local Courier
+                        </label>
+                        <input
+                          type="text"
+                          value={draft.local_courier || ''}
+                          onChange={(e) =>
+                            setOrderDrafts((prev) => ({
+                              ...prev,
+                              [ord.id]: { ...prev[ord.id], local_courier: e.target.value },
+                            }))
+                          }
+                          placeholder="GIGL / DHL / Dispatch"
+                          className="w-full px-2.5 py-2 rounded-lg border border-gray-200 bg-white text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">
+                          Local Tracking #
+                        </label>
+                        <input
+                          type="text"
+                          value={draft.local_tracking_no || ''}
+                          onChange={(e) =>
+                            setOrderDrafts((prev) => ({
+                              ...prev,
+                              [ord.id]: { ...prev[ord.id], local_tracking_no: e.target.value },
+                            }))
+                          }
+                          placeholder="Waybill / Tracking code"
+                          className="w-full px-2.5 py-2 rounded-lg border border-gray-200 bg-white text-xs"
+                        />
+                      </div>
+                      <div className="flex items-end">
+                        <button
+                          type="button"
+                          disabled={savingOrderId === ord.id}
+                          onClick={() => handleSaveOrderMilestone(ord.id)}
+                          className="w-full py-2 px-3 rounded-lg bg-brand-orange hover:bg-orange-700 text-white text-xs font-black inline-flex items-center justify-center gap-1.5 disabled:opacity-60 cursor-pointer"
+                        >
+                          {savingOrderId === ord.id && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                          Save &amp; Notify Buyer
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* SUB-TAB 4: PRICING, DELIVERY ZONES & CJ API (SUPER ADMIN TIER 1)  */}
+      {/* ================================================================= */}
+      {subTab === 'settings' && cfgDraft && (
+        <div className="bg-white rounded-2xl border border-gray-200 p-5 shadow-xs space-y-5">
+          {!isSuperAdmin && (
+            <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs font-bold text-amber-900">
+              Read-only view: Only a Tier 1 Super Admin can change FX rates, freight fees, state delivery pricing, or API keys.
+            </div>
+          )}
+
+          {/* CJdropshipping API Key */}
+          <div className="p-4 rounded-xl bg-gray-50 border border-gray-200 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-xs font-black text-gray-900 flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-brand-orange" /> CJdropshipping Open API Key
+                </h3>
+                <p className="text-[11px] text-gray-500">
+                  Status:{' '}
+                  {config?.has_cj_api_key ? (
+                    <span className="font-bold text-emerald-700">
+                      Connected ({config.cj_api_key_masked})
+                    </span>
+                  ) : (
+                    <span className="font-bold text-amber-700">Not configured</span>
+                  )}
+                </p>
+              </div>
+              {isSuperAdmin && (
+                <button
+                  type="button"
+                  disabled={testingCj}
+                  onClick={handleTestCj}
+                  className="px-3 py-1.5 rounded-lg bg-gray-900 hover:bg-black text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+                >
+                  {testingCj && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  Test CJ Connection
+                </button>
+              )}
+            </div>
+            {isSuperAdmin && (
+              <input
+                type="password"
+                value={cjKeyInput}
+                onChange={(e) => setCjKeyInput(e.target.value)}
+                placeholder="Paste new CJdropshipping API key (leave blank to keep current key)"
+                className="w-full px-3 py-2 rounded-lg border border-gray-200 bg-white text-xs font-mono outline-none focus:border-brand-orange"
+              />
+            )}
+          </div>
+
+          {/* FX, International Cargo & Margin Settings */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {[
+              ['store_name', 'Official Storefront Name', 'text'],
+              ['default_lead_time_label', 'Storefront Delivery ETA Badge', 'text'],
+              ['usd_ngn_rate', 'USD → NGN Rate (₦)', 'number'],
+              ['cny_ngn_rate', 'CNY → NGN Rate (₦)', 'number'],
+              ['fx_buffer_pct', 'FX Volatility Buffer (%)', 'number'],
+              ['china_air_normal_usd_kg', 'China Air Normal ($/kg)', 'number'],
+              ['china_air_sensitive_usd_kg', 'China Air Battery/Liquid ($/kg)', 'number'],
+              ['us_air_usd_kg', 'US / UK Air Cargo ($/kg)', 'number'],
+              ['china_sea_usd_cbm', 'China Sea Groupage ($/CBM)', 'number'],
+              ['origin_courier_usd', 'Origin Domestic Courier ($)', 'number'],
+              ['clearing_buffer_ngn', 'Clearing / Packaging Buffer (₦)', 'number'],
+              ['default_margin_pct', 'Default Target Margin (%)', 'number'],
+              ['min_margin_floor_pct', 'Auto-Pause Margin Floor (%)', 'number'],
+              ['default_delivery_fee_ngn', 'Fallback Local Delivery Fee (₦)', 'number'],
+            ].map(([field, label, type]) => (
+              <div key={field}>
+                <label className="block text-[10px] font-extrabold uppercase text-gray-500 mb-1">
+                  {label}
+                </label>
+                <input
+                  type={type}
+                  step={type === 'number' ? 'any' : undefined}
+                  disabled={!isSuperAdmin}
+                  value={cfgDraft[field] ?? ''}
+                  onChange={(e) =>
+                    setCfgDraft((prev: any) => ({
+                      ...prev,
+                      [field]: type === 'number' ? Number(e.target.value) : e.target.value,
+                    }))
+                  }
+                  className="w-full px-3 py-2 rounded-lg border border-gray-200 bg-white text-xs font-bold text-gray-900 disabled:bg-gray-100 outline-none focus:border-brand-orange"
+                />
+              </div>
+            ))}
+          </div>
+
+          {/* State-Based Nigeria Checkout Delivery Rate Table */}
+          <div className="p-4 rounded-xl bg-orange-50/40 border border-orange-200/80 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="text-xs font-black text-gray-900">
+                  Nigeria State-Based Delivery Fees (Added at JI Trust Checkout)
+                </h4>
+                <p className="text-[11px] text-gray-600">
+                  Kept separate from listed product prices so shoppers see lower base prices first, then select their state at checkout.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAllStates((v) => !v)}
+                className="px-3 py-1.5 rounded-lg bg-white border border-gray-200 text-xs font-bold text-gray-700 inline-flex items-center gap-1 cursor-pointer"
+              >
+                {showAllStates ? (
+                  <>
+                    Hide 37 States <ChevronUp className="w-3.5 h-3.5" />
+                  </>
+                ) : (
+                  <>
+                    Edit All 37 States <ChevronDown className="w-3.5 h-3.5" />
+                  </>
+                )}
+              </button>
+            </div>
+
+            {showAllStates && (
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 pt-2">
+                {states.map((st) => (
+                  <div key={st} className="bg-white rounded-lg border border-gray-200 px-2.5 py-1.5">
+                    <label className="block text-[10px] font-bold text-gray-500 truncate">{st}</label>
+                    <input
+                      type="number"
+                      min={0}
+                      step={100}
+                      disabled={!isSuperAdmin}
+                      value={cfgDraft.state_delivery_rates?.[st] ?? cfgDraft.default_delivery_fee_ngn ?? 4500}
+                      onChange={(e) =>
+                        setCfgDraft((prev: any) => ({
+                          ...prev,
+                          state_delivery_rates: {
+                            ...(prev.state_delivery_rates || {}),
+                            [st]: Number(e.target.value),
+                          },
+                        }))
+                      }
+                      className="w-full text-xs font-black text-gray-900 outline-none mt-0.5 disabled:text-gray-500"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {isSuperAdmin && (
+            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-gray-100">
+              <button
+                type="button"
+                disabled={savingConfig}
+                onClick={() => void handleSaveConfig(false)}
+                className="px-4 py-2.5 rounded-xl bg-gray-900 hover:bg-black text-white text-xs font-black inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+              >
+                {savingConfig && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Save Settings
+              </button>
+              <button
+                type="button"
+                disabled={savingConfig || syncingPrices}
+                onClick={() => void handleSaveConfig(true)}
+                className="px-4 py-2.5 rounded-xl bg-brand-orange hover:bg-orange-700 text-white text-xs font-black inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+              >
+                {(savingConfig || syncingPrices) && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Save &amp; Sync All Active Prices
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

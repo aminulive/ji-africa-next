@@ -37,6 +37,7 @@ import {
   Truck,
   Building2,
   Clock,
+  Globe,
 } from 'lucide-react';
 import ProductCard from './ProductCard';
 import { useSiteCms } from './SiteCmsProvider';
@@ -187,6 +188,28 @@ export default function AdDetailsClient({
   const [trustBuyerName, setTrustBuyerName] = useState('');
   const [trustBuyerPhone, setTrustBuyerPhone] = useState('');
   const [trustAddress, setTrustAddress] = useState('');
+  const [trustDeliveryState, setTrustDeliveryState] = useState('Lagos');
+  const [stateDeliveryRates, setStateDeliveryRates] = useState<Record<string, number>>({
+    Lagos: 3000,
+    'Abuja (FCT)': 4500,
+    Rivers: 4800,
+    Kano: 5200,
+    Kaduna: 5000,
+    Oyo: 4000,
+    Ogun: 3800,
+    Enugu: 4500,
+    Anambra: 4500,
+    Delta: 4500,
+    Edo: 4500,
+  });
+  const [nigeriaStatesList, setNigeriaStatesList] = useState<string[]>([
+    'Abia', 'Abuja (FCT)', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', 'Bayelsa',
+    'Benue', 'Borno', 'Cross River', 'Delta', 'Ebonyi', 'Edo', 'Ekiti', 'Enugu',
+    'Gombe', 'Imo', 'Jigawa', 'Kaduna', 'Kano', 'Katsina', 'Kebbi', 'Kogi', 'Kwara',
+    'Lagos', 'Nasarawa', 'Niger', 'Ogun', 'Ondo', 'Osun', 'Oyo', 'Plateau', 'Rivers',
+    'Sokoto', 'Taraba', 'Yobe', 'Zamfara',
+  ]);
+  const [defaultStateDeliveryFee, setDefaultStateDeliveryFee] = useState(4500);
   const [startingTrust, setStartingTrust] = useState(false);
   const [trustCheckoutStep, setTrustCheckoutStep] = useState<'details' | 'receipt'>('details');
   const [trustOrderData, setTrustOrderData] = useState<any>(null);
@@ -824,6 +847,45 @@ export default function AdDetailsClient({
       .catch(() => {});
   }, [ad.id, ad.price]);
 
+  const fulfillmentType = String(
+    ad.fulfillment_type || ad.attributes?.fulfillment_type || 'local'
+  );
+  const isDropshipIntl = fulfillmentType === 'dropship_international';
+  const isAffiliateDeal = fulfillmentType === 'affiliate_external';
+  const affiliateUrl = String(
+    ad.external_affiliate_url || ad.attributes?.external_affiliate_url || ''
+  ).trim();
+  const affiliatePartner = String(
+    ad.affiliate_partner || ad.attributes?.affiliate_partner || 'Partner Store'
+  );
+  const deliveryEtaLabel = String(
+    ad.estimated_delivery_label ||
+      ad.attributes?.estimated_delivery_label ||
+      'Ships from Abroad • Est. 7–14 Working Days'
+  );
+  const activeStateDeliveryFee = isDropshipIntl
+    ? Number(stateDeliveryRates[trustDeliveryState] ?? defaultStateDeliveryFee)
+    : 0;
+  const escrowCheckoutTotal = Math.round(Number(ad.price || 0) + activeStateDeliveryFee);
+
+  useEffect(() => {
+    if (!isDropshipIntl || !showTrustModal) return;
+    fetch(`${API_URL}/dropship/delivery-rates`, { signal: AbortSignal.timeout(8000) })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.stateDeliveryRates && typeof data.stateDeliveryRates === 'object') {
+          setStateDeliveryRates(data.stateDeliveryRates);
+        }
+        if (Array.isArray(data?.states) && data.states.length > 0) {
+          setNigeriaStatesList(data.states);
+        }
+        if (typeof data?.defaultDeliveryFeeNgn === 'number') {
+          setDefaultStateDeliveryFee(data.defaultDeliveryFeeNgn);
+        }
+      })
+      .catch(() => {});
+  }, [isDropshipIntl, showTrustModal]);
+
   const handleStartJiTrustCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
     const token = localStorage.getItem('ji_token');
@@ -836,6 +898,10 @@ export default function AdDetailsClient({
     }
     if (!trustBuyerName.trim() || !trustBuyerPhone.trim()) {
       notify('Please enter your name and phone number');
+      return;
+    }
+    if (isDropshipIntl && !trustDeliveryState) {
+      notify('Please select your delivery state in Nigeria.');
       return;
     }
     setStartingTrust(true);
@@ -851,6 +917,7 @@ export default function AdDetailsClient({
           buyer_name: trustBuyerName.trim(),
           buyer_phone: trustBuyerPhone.trim(),
           delivery_address: trustAddress.trim(),
+          ...(isDropshipIntl ? { delivery_state: trustDeliveryState } : {}),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -1132,6 +1199,29 @@ export default function AdDetailsClient({
               </div>
             </div>
 
+            {isDropshipIntl && (
+              <div className="rounded-xl bg-indigo-50 border border-indigo-200 px-3 py-2 text-[11px] text-indigo-950 space-y-0.5">
+                <p className="font-black flex items-center gap-1.5 text-indigo-800">
+                  <Globe className="w-3.5 h-3.5 shrink-0" /> {deliveryEtaLabel}
+                </p>
+                <p className="text-indigo-700/90 leading-snug">
+                  International air cargo &amp; customs included. Select your Nigerian state at JI Trust checkout for local delivery.
+                </p>
+              </div>
+            )}
+
+            {isAffiliateDeal && affiliateUrl && (
+              <a
+                href={affiliateUrl}
+                target="_blank"
+                rel="noopener noreferrer sponsored"
+                className="w-full py-3 px-4 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black flex items-center justify-center gap-2 shadow-sm transition"
+              >
+                <ExternalLink className="w-4 h-4 shrink-0" /> Shop on {affiliatePartner}
+              </a>
+            )}
+
+            {!isAffiliateDeal && (
             <div className="grid grid-cols-3 gap-1.5">
               {showPhone && formattedPhone ? (
                 <a
@@ -1172,18 +1262,31 @@ export default function AdDetailsClient({
                 <span className="truncate">WhatsApp</span>
               </button>
 
-              <button
-                type="button"
-                disabled={isUnavailable}
-                onClick={() => setShowCallbackModal(true)}
-                className="py-2 px-1.5 rounded-lg text-[11px] font-bold border border-gray-200 bg-gray-50 text-gray-800 flex items-center justify-center gap-1 transition disabled:opacity-50"
-              >
-                <PhoneCall className="w-3.5 h-3.5 text-brand-orange shrink-0" />
-                <span className="truncate">Call Back</span>
-              </button>
+              {isDropshipIntl ? (
+                <button
+                  type="button"
+                  disabled={isUnavailable}
+                  onClick={openTrustCheckout}
+                  className="py-2 px-1.5 rounded-lg text-[11px] font-bold border border-emerald-200 bg-emerald-50 text-emerald-800 flex items-center justify-center gap-1 transition disabled:opacity-50"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <span className="truncate">Order Now</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={isUnavailable}
+                  onClick={() => setShowCallbackModal(true)}
+                  className="py-2 px-1.5 rounded-lg text-[11px] font-bold border border-gray-200 bg-gray-50 text-gray-800 flex items-center justify-center gap-1 transition disabled:opacity-50"
+                >
+                  <PhoneCall className="w-3.5 h-3.5 text-brand-orange shrink-0" />
+                  <span className="truncate">Call Back</span>
+                </button>
+              )}
             </div>
+            )}
 
-            {!isUnavailable && !isOwner && (
+            {!isUnavailable && !isOwner && !isAffiliateDeal && (
               <div className="space-y-1.5">
                 {ad.ji_trust_enabled && (
                   <button
@@ -1191,27 +1294,40 @@ export default function AdDetailsClient({
                     onClick={openTrustCheckout}
                     className="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-black flex items-center justify-center gap-1.5 transition"
                   >
-                    <ShieldCheck className="w-4 h-4 shrink-0" /> Buy Safely with JI Trust Escrow
+                    <ShieldCheck className="w-4 h-4 shrink-0" />
+                    {isDropshipIntl ? 'Order Safely with JI Trust Escrow' : 'Buy Safely with JI Trust Escrow'}
                   </button>
                 )}
-                <div className="grid grid-cols-2 gap-1.5">
+                {isDropshipIntl ? (
                   <button
                     type="button"
                     disabled={startingChat}
                     onClick={handleStartInAppChat}
-                    className="py-2 px-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition"
+                    className="w-full py-2 px-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition"
                   >
                     <MessageCircle className="w-3.5 h-3.5 text-brand-orange" />
-                    {startingChat ? 'Opening...' : 'Chat / Quote'}
+                    {startingChat ? 'Opening...' : 'Ask JI Global Support'}
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleOpenOfferModal}
-                    className="py-2 px-2 bg-orange-50 text-brand-orange border border-orange-200 rounded-lg text-[11px] font-black"
-                  >
-                    Make an Offer
-                  </button>
-                </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      disabled={startingChat}
+                      onClick={handleStartInAppChat}
+                      className="py-2 px-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5 text-brand-orange" />
+                      {startingChat ? 'Opening...' : 'Chat / Quote'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleOpenOfferModal}
+                      className="py-2 px-2 bg-orange-50 text-brand-orange border border-orange-200 rounded-lg text-[11px] font-black"
+                    >
+                      Make an Offer
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -1462,18 +1578,55 @@ export default function AdDetailsClient({
                   )}
               </div>
               <p className="text-xs font-medium text-gray-500 mt-0.5">
-                {ad.is_negotiable ? 'Negotiable' : 'Fixed price'}
+                {isDropshipIntl
+                  ? 'Fixed JI Global price • + state delivery at checkout'
+                  : isAffiliateDeal
+                  ? `Official ${affiliatePartner} partner price`
+                  : ad.is_negotiable
+                  ? 'Negotiable'
+                  : 'Fixed price'}
               </p>
             </div>
 
-            <button
-              type="button"
-              disabled={isUnavailable}
-              onClick={() => setShowCallbackModal(true)}
-              className="w-full py-2.5 rounded-xl border border-brand-orange/40 bg-orange-50/50 hover:bg-orange-50 text-brand-orange text-xs font-bold flex items-center justify-center gap-1.5 transition disabled:opacity-50"
-            >
-              Request call back
-            </button>
+            {isDropshipIntl && (
+              <div className="rounded-xl bg-indigo-50 border border-indigo-200 p-3 text-[11px] text-indigo-950 space-y-1">
+                <p className="font-black text-indigo-800 flex items-center gap-1.5">
+                  <Globe className="w-3.5 h-3.5 shrink-0" /> {deliveryEtaLabel}
+                </p>
+                <p className="text-indigo-700/90 leading-relaxed">
+                  Includes international air cargo &amp; Lagos customs clearing. Choose your state at JI Trust checkout for local delivery.
+                </p>
+              </div>
+            )}
+
+            {isAffiliateDeal && affiliateUrl ? (
+              <a
+                href={affiliateUrl}
+                target="_blank"
+                rel="noopener noreferrer sponsored"
+                className="w-full py-3 rounded-xl bg-brand-orange hover:bg-orange-700 text-white text-xs font-black flex items-center justify-center gap-2 shadow-xs transition"
+              >
+                <ExternalLink className="w-4 h-4" /> Shop on {affiliatePartner}
+              </a>
+            ) : isDropshipIntl ? (
+              <button
+                type="button"
+                disabled={isUnavailable}
+                onClick={openTrustCheckout}
+                className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-xs transition disabled:opacity-50"
+              >
+                <ShieldCheck className="w-4 h-4" /> Order Safely with JI Trust
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={isUnavailable}
+                onClick={() => setShowCallbackModal(true)}
+                className="w-full py-2.5 rounded-xl border border-brand-orange/40 bg-orange-50/50 hover:bg-orange-50 text-brand-orange text-xs font-bold flex items-center justify-center gap-1.5 transition disabled:opacity-50"
+              >
+                Request call back
+              </button>
+            )}
           </div>
 
           {/* CARD 2: Seller Profile + Live Presence, Chat Response Time & Direct Contact */}
@@ -1646,7 +1799,7 @@ export default function AdDetailsClient({
           })()}
 
           {/* CARD 3: JI Trust Escrow & Make an Offer (Desktop) */}
-          {!isUnavailable && (ad.ji_trust_enabled || !isOwner) && (
+          {!isUnavailable && !isAffiliateDeal && (ad.ji_trust_enabled || (!isOwner && !isDropshipIntl)) && (
             <div className="hidden lg:block bg-white rounded-xl border border-gray-200 p-4 shadow-xs space-y-2.5">
               {ad.ji_trust_enabled && (
                 <div className="space-y-1.5">
@@ -1676,7 +1829,7 @@ export default function AdDetailsClient({
                 </div>
               )}
 
-              {!isOwner && (
+              {!isOwner && !isDropshipIntl && (
                 <button
                   type="button"
                   onClick={handleOpenOfferModal}
@@ -2140,15 +2293,39 @@ export default function AdDetailsClient({
               </div>
               <form onSubmit={handleStartJiTrustCheckout} className="p-5 space-y-4">
                 <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 space-y-1.5 text-xs text-emerald-950">
-                  <div className="flex justify-between font-black text-sm">
-                    <span>Escrow Amount</span>
-                    <span className="text-emerald-700">₦{Number(ad.price || 0).toLocaleString('en-NG')}</span>
-                  </div>
-                  <p className="text-[11px] text-emerald-800 leading-relaxed">
-                    1. Your money is held safely by <strong>ji.africa</strong>—not sent to the seller yet.<br />
-                    2. Seller ships/delivers upon escrow confirmation.<br />
-                    3. You have <strong>72 hours</strong> after dispatch to inspect &amp; confirm receipt before payout.
-                  </p>
+                  {isDropshipIntl ? (
+                    <>
+                      <div className="flex justify-between text-xs font-semibold text-emerald-900">
+                        <span>Item Price (Intl Air &amp; Clearing Included)</span>
+                        <span>₦{Number(ad.price || 0).toLocaleString('en-NG')}</span>
+                      </div>
+                      <div className="flex justify-between text-xs font-semibold text-emerald-900">
+                        <span>Local Delivery ({trustDeliveryState})</span>
+                        <span>₦{activeStateDeliveryFee.toLocaleString('en-NG')}</span>
+                      </div>
+                      <div className="flex justify-between font-black text-sm pt-1.5 border-t border-emerald-200">
+                        <span>Total Escrow Payable</span>
+                        <span className="text-emerald-700">₦{escrowCheckoutTotal.toLocaleString('en-NG')}</span>
+                      </div>
+                      <p className="text-[11px] text-emerald-800 leading-relaxed pt-1">
+                        1. Funds stay locked safely by <strong>ji.africa</strong>.<br />
+                        2. <strong>JI Global</strong> ships by consolidated air cargo ({deliveryEtaLabel}) with live tracking alerts.<br />
+                        3. Your <strong>48-hour inspection</strong> window only starts AFTER delivery in Nigeria.
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <div className="flex justify-between font-black text-sm">
+                        <span>Escrow Amount</span>
+                        <span className="text-emerald-700">₦{Number(ad.price || 0).toLocaleString('en-NG')}</span>
+                      </div>
+                      <p className="text-[11px] text-emerald-800 leading-relaxed">
+                        1. Your money is held safely by <strong>ji.africa</strong>—not sent to the seller yet.<br />
+                        2. Seller ships/delivers upon escrow confirmation.<br />
+                        3. You have <strong>72 hours</strong> after dispatch to inspect &amp; confirm receipt before payout.
+                      </p>
+                    </>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2174,14 +2351,36 @@ export default function AdDetailsClient({
                   </div>
                 </div>
 
+                {isDropshipIntl && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-600 mb-1">
+                      Delivery State in Nigeria *
+                    </label>
+                    <select
+                      required
+                      value={trustDeliveryState}
+                      onChange={(e) => setTrustDeliveryState(e.target.value)}
+                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-xs font-bold bg-white outline-none focus:border-emerald-600"
+                    >
+                      {nigeriaStatesList.map((st) => (
+                        <option key={st} value={st}>
+                          {st} — ₦{Number(stateDeliveryRates[st] ?? defaultStateDeliveryFee).toLocaleString('en-NG')} delivery
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-600 mb-1">Delivery Address / Meetup Location</label>
+                  <label className="block text-[11px] font-bold text-gray-600 mb-1">
+                    {isDropshipIntl ? 'Street Address & City' : 'Delivery Address / Meetup Location'}
+                  </label>
                   <input
                     type="text"
                     required
                     value={trustAddress}
                     onChange={(e) => setTrustAddress(e.target.value)}
-                    placeholder="e.g. Wuse 2, Abuja or Park Waybill"
+                    placeholder={isDropshipIntl ? 'e.g. 14 Admiralty Way, Lekki Phase 1' : 'e.g. Wuse 2, Abuja or Park Waybill'}
                     className="w-full px-3 py-2 border border-gray-200 rounded-lg text-xs outline-none focus:border-emerald-600"
                   />
                 </div>
@@ -2191,7 +2390,11 @@ export default function AdDetailsClient({
                   disabled={startingTrust}
                   className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black shadow-md disabled:opacity-60"
                 >
-                  {startingTrust ? 'Opening Paystack Checkout...' : 'Proceed to Paystack Escrow'}
+                  {startingTrust
+                    ? 'Opening Paystack Checkout...'
+                    : isDropshipIntl
+                    ? `Pay ₦${escrowCheckoutTotal.toLocaleString('en-NG')} via JI Trust Escrow`
+                    : 'Proceed to Paystack Escrow'}
                 </button>
               </form>
             </div>
@@ -2400,14 +2603,24 @@ export default function AdDetailsClient({
                 {formatNaira(ad.price)}
               </p>
             </div>
-            {ad.ji_trust_enabled ? (
+            {isAffiliateDeal && affiliateUrl ? (
+              <a
+                href={affiliateUrl}
+                target="_blank"
+                rel="noopener noreferrer sponsored"
+                className="flex-1 py-2.5 px-3 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-sm"
+              >
+                <ExternalLink className="w-4 h-4 shrink-0" />
+                <span>Shop on {affiliatePartner}</span>
+              </a>
+            ) : ad.ji_trust_enabled ? (
               <button
                 type="button"
                 onClick={openTrustCheckout}
                 className="flex-1 py-2.5 px-3 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-sm"
               >
                 <ShieldCheck className="w-4 h-4 shrink-0" />
-                <span>JI Trust</span>
+                <span>{isDropshipIntl ? 'Order with JI Trust' : 'JI Trust'}</span>
               </button>
             ) : (
               hasSellerContact && (
@@ -2432,7 +2645,7 @@ export default function AdDetailsClient({
                 )
               )
             )}
-            {hasSellerContact && (
+            {!isAffiliateDeal && hasSellerContact && (
               <button
                 type="button"
                 disabled={loadingContact}

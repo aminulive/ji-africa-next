@@ -9,6 +9,7 @@ import AutomationControlPanel from '../../components/admin/AutomationControlPane
 import MediaLibraryPanel from '../../components/admin/MediaLibraryPanel';
 import MediaLibraryModal from '../../components/admin/MediaLibraryModal';
 import FeaturedAdsPanel from '../../components/admin/FeaturedAdsPanel';
+import DropshipStudioPanel from '../../components/admin/DropshipStudioPanel';
 import DisputeChatInspectorModal, { DisputeChatTarget } from '../../components/admin/DisputeChatInspectorModal';
 import { AdminAccessInfo, canPerm, getRoleBadgeMeta } from '../../lib/adminRbac';
 import { getAdPath } from '../../lib/adUrl';
@@ -68,6 +69,7 @@ import {
   Activity,
   Clock,
   Heart,
+  Globe,
 } from 'lucide-react';
 
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
@@ -93,7 +95,7 @@ export default function AdminDashboardPage() {
   const [adminAccess, setAdminAccess] = useState<AdminAccessInfo | null>(null);
   const [categoryMediaPickerId, setCategoryMediaPickerId] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<
-    'moderation' | 'featured' | 'cms' | 'media' | 'users' | 'trust' | 'chat-quotes' | 'intelligence' | 'reviews' | 'categories' | 'blog' | 'messages' | 'requests' | 'newsletter' | 'branding' | 'feedback' | 'audit' | 'automation'
+    'moderation' | 'featured' | 'dropship' | 'cms' | 'media' | 'users' | 'trust' | 'chat-quotes' | 'intelligence' | 'reviews' | 'categories' | 'blog' | 'messages' | 'requests' | 'newsletter' | 'branding' | 'feedback' | 'audit' | 'automation'
   >('moderation');
   const [adminBuyerRequests, setAdminBuyerRequests] = useState<any[]>([]);
   const [adminChatQuotes, setAdminChatQuotes] = useState<any[]>([]);
@@ -177,6 +179,9 @@ export default function AdminDashboardPage() {
     openChatReportsCount: number;
     pendingCollabCount: number;
     pendingKycCount: number;
+    dropshipPendingCount?: number;
+    dropshipLiveCount?: number;
+    dropshipActiveOrdersCount?: number;
     engagement?: {
       onlineNow: number;
       activeUsers24h: number;
@@ -521,7 +526,7 @@ export default function AdminDashboardPage() {
         initialTab = 'moderation';
       } else if (
         tabParam &&
-        ['moderation', 'featured', 'cms', 'media', 'users', 'trust', 'chat-quotes', 'intelligence', 'reviews', 'categories', 'blog', 'messages', 'requests', 'newsletter', 'branding', 'feedback', 'audit', 'automation'].includes(tabParam)
+        ['moderation', 'featured', 'dropship', 'cms', 'media', 'users', 'trust', 'chat-quotes', 'intelligence', 'reviews', 'categories', 'blog', 'messages', 'requests', 'newsletter', 'branding', 'feedback', 'audit', 'automation'].includes(tabParam)
       ) {
         initialTab = tabParam as typeof activeTab;
       }
@@ -1621,6 +1626,22 @@ export default function AdminDashboardPage() {
                   icon: <Star className="w-4 h-4" />,
                 },
                 {
+                  key: 'dropship' as const,
+                  perm: 'dropship.view',
+                  label: 'Dropship Studio',
+                  value: stats.dropshipLiveCount || 0,
+                  sub:
+                    (stats.dropshipPendingCount || 0) > 0
+                      ? `${stats.dropshipPendingCount} awaiting approval`
+                      : (stats.dropshipActiveOrdersCount || 0) > 0
+                      ? `${stats.dropshipActiveOrdersCount} active order(s)`
+                      : 'JI Global • CJ, CSV & Affiliate',
+                  subAlert: (stats.dropshipPendingCount || 0) > 0,
+                  valueColor: 'text-brand-orange',
+                  activeBg: 'bg-brand-orange text-white border-brand-orange',
+                  icon: <Globe className="w-4 h-4" />,
+                },
+                {
                   key: 'requests' as const,
                   perm: 'requests.view',
                   label: 'Buyer Requests',
@@ -1897,6 +1918,16 @@ export default function AdminDashboardPage() {
           <Loader2 className="w-4 h-4 animate-spin text-brand-orange shrink-0" />
           <span>Loading section data...</span>
         </div>
+      )}
+
+      {activeTab === 'dropship' && (
+        <DropshipStudioPanel
+          apiUrl={API_URL}
+          getAuthHeaders={getAuthHeaders}
+          adminAccess={adminAccess}
+          onNotify={notify}
+          onStatsChanged={() => void refreshStats(true)}
+        />
       )}
 
       {activeTab === 'branding' && (

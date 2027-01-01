@@ -33,6 +33,10 @@ export interface PublicAdRecord {
   seller_created_at?: string | null;
   seller_metrics?: SellerEngagementMetrics | null;
   ji_trust_enabled?: boolean;
+  fulfillment_type?: string | null;
+  estimated_delivery_label?: string | null;
+  external_affiliate_url?: string | null;
+  affiliate_partner?: string | null;
   is_vip?: boolean;
   vip_type?: string | null;
   is_negotiable?: boolean;

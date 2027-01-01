@@ -6,7 +6,7 @@ import { getPriorityBadgeClasses } from "./FeaturedAdsStrip";
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Heart, MapPin, BadgeCheck, ShieldCheck, Loader2, Truck } from "lucide-react";
+import { Heart, MapPin, BadgeCheck, ShieldCheck, Loader2, Truck, Globe, ExternalLink } from "lucide-react";
 import Link from "next/link";
 
 import { API_URL } from "../lib/api";
@@ -138,6 +138,10 @@ export default function ProductCard({ ad, priority = false }: { ad: any; priorit
       ad.attributes?.nationwide_delivery ||
       /nationwide/i.test(String(ad.delivery_option || ""))
   );
+  const fulfillmentType = String(ad.fulfillment_type || ad.attributes?.fulfillment_type || "local");
+  const isDropshipIntl = fulfillmentType === "dropship_international";
+  const isAffiliateDeal = fulfillmentType === "affiliate_external";
+  const affiliatePartner = String(ad.affiliate_partner || ad.attributes?.affiliate_partner || "Partner");
 
   const handleIntentPrefetch = () => {
     if (adHref && adHref !== "/") {
@@ -216,9 +220,19 @@ export default function ProductCard({ ad, priority = false }: { ad: any; priorit
               </span>
             )
           )}
-          {ad.ji_trust_enabled && (
+          {ad.ji_trust_enabled && !isAffiliateDeal && (
             <span className="absolute bottom-1.5 left-1.5 inline-flex items-center gap-0.5 bg-emerald-950/85 backdrop-blur-xs text-emerald-200 border border-emerald-400/40 text-[9px] font-black uppercase px-1.5 py-0.5 rounded shadow-sm z-10">
               <ShieldCheck className="w-2.5 h-2.5 text-emerald-300" /> JI Trust
+            </span>
+          )}
+          {isDropshipIntl && (
+            <span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-0.5 bg-indigo-950/85 backdrop-blur-xs text-indigo-100 border border-indigo-400/40 text-[9px] font-black uppercase px-1.5 py-0.5 rounded shadow-sm z-10">
+              <Globe className="w-2.5 h-2.5 text-indigo-300" /> JI Global
+            </span>
+          )}
+          {isAffiliateDeal && (
+            <span className="absolute bottom-1.5 left-1.5 inline-flex items-center gap-0.5 bg-sky-950/85 backdrop-blur-xs text-sky-100 border border-sky-400/40 text-[9px] font-black uppercase px-1.5 py-0.5 rounded shadow-sm z-10">
+              <ExternalLink className="w-2.5 h-2.5 text-sky-300" /> {affiliatePartner}
             </span>
           )}
         </div>
@@ -255,7 +269,21 @@ export default function ProductCard({ ad, priority = false }: { ad: any; priorit
                 </span>
               )}
             </span>
-            {ad.is_near_you ? (
+            {isDropshipIntl ? (
+              <span
+                className="shrink-0 inline-flex items-center gap-0.5 text-[8.5px] font-extrabold text-indigo-700 bg-indigo-50 border border-indigo-200/80 px-1.5 py-0.5 rounded-full leading-none"
+                title="Ships from Abroad • Est. 7–14 Days"
+              >
+                <Globe className="w-2.5 h-2.5 shrink-0" />
+                7–14d
+              </span>
+            ) : isAffiliateDeal ? (
+              <span
+                className="shrink-0 inline-flex items-center gap-0.5 text-[8.5px] font-extrabold text-sky-700 bg-sky-50 border border-sky-200/80 px-1.5 py-0.5 rounded-full leading-none"
+              >
+                Partner
+              </span>
+            ) : ad.is_near_you ? (
               <span className="shrink-0 text-[9px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-1.5 py-0.5 rounded-full leading-none">
                 Near you
               </span>
