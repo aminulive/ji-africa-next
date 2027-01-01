@@ -128,6 +128,7 @@ export default function DropshipStudioPanel({
 
   // Overview + Config + Categories
   const [loadingOverview, setLoadingOverview] = useState(true);
+  const [overviewError, setOverviewError] = useState('');
   const [config, setConfig] = useState<any>(null);
   const [storeAccount, setStoreAccount] = useState<any>(null);
   const [states, setStates] = useState<string[]>([]);
@@ -190,30 +191,50 @@ export default function DropshipStudioPanel({
   const [testingCj, setTestingCj] = useState(false);
   const [showAllStates, setShowAllStates] = useState(false);
 
+  const getJsonHeaders = useCallback(
+    () => ({
+      'Content-Type': 'application/json',
+      ...getAuthHeaders(),
+    }),
+    [getAuthHeaders]
+  );
+
   const loadOverview = useCallback(async () => {
     setLoadingOverview(true);
+    setOverviewError('');
     try {
       const res = await fetch(`${apiUrl}/dropship/overview`, { headers: getAuthHeaders() });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setConfig(data.config || null);
-        setCfgDraft(data.config ? { ...data.config, state_delivery_rates: { ...(data.config.state_delivery_rates || {}) } } : null);
+        setCfgDraft(
+          data.config
+            ? {
+                ...data.config,
+                state_delivery_rates: { ...(data.config.state_delivery_rates || {}) },
+              }
+            : null
+        );
         setStoreAccount(data.storeAccount || null);
         setStates(Array.isArray(data.states) ? data.states : []);
         setCategories(Array.isArray(data.categories) ? data.categories : []);
-        if (data.categories?.[0]?.id && !defaultCategoryId) {
-          setDefaultCategoryId(String(data.categories[0].id));
+        if (data.categories?.[0]?.id) {
+          setDefaultCategoryId((prev) => prev || String(data.categories[0].id));
         }
         if (data.summary) setSummary(data.summary);
       } else {
-        onNotify(data.error || 'Could not load Dropship Studio overview.');
+        const msg = data.error || `Could not load Dropship Studio overview (HTTP ${res.status}).`;
+        setOverviewError(msg);
+        onNotify(msg);
       }
     } catch {
-      onNotify('Network error loading Dropship Studio.');
+      const msg = 'Network error loading Dropship Studio.';
+      setOverviewError(msg);
+      onNotify(msg);
     } finally {
       setLoadingOverview(false);
     }
-  }, [apiUrl, defaultCategoryId, getAuthHeaders, onNotify]);
+  }, [apiUrl, getAuthHeaders, onNotify]);
 
   const loadCatalog = useCallback(async () => {
     setCatalogLoading(true);
@@ -319,7 +340,7 @@ export default function DropshipStudioPanel({
     try {
       const res = await fetch(`${apiUrl}/dropship/parse-bulk`, {
         method: 'POST',
-        headers: getAuthHeaders(),
+        headers: getJsonHeaders(),
         body: JSON.stringify({
           format: 'auto',
           rawText,
@@ -377,7 +398,7 @@ export default function DropshipStudioPanel({
     try {
       const res = await fetch(`${apiUrl}/dropship/import`, {
         method: 'POST',
-        headers: getAuthHeaders(),
+        headers: getJsonHeaders(),
         body: JSON.stringify({
           defaultCategoryId: defaultCategoryId ? Number(defaultCategoryId) : undefined,
           items: [
@@ -426,7 +447,7 @@ export default function DropshipStudioPanel({
     try {
       const res = await fetch(`${apiUrl}/dropship/import`, {
         method: 'POST',
-        headers: getAuthHeaders(),
+        headers: getJsonHeaders(),
         body: JSON.stringify({
           defaultCategoryId: defaultCategoryId ? Number(defaultCategoryId) : undefined,
           items: selectedItems,
@@ -457,7 +478,7 @@ export default function DropshipStudioPanel({
     try {
       const res = await fetch(`${apiUrl}/dropship/catalog/${id}/approve`, {
         method: 'POST',
-        headers: getAuthHeaders(),
+        headers: getJsonHeaders(),
         body: JSON.stringify({}),
       });
       const data = await res.json().catch(() => ({}));
@@ -482,7 +503,7 @@ export default function DropshipStudioPanel({
     try {
       const res = await fetch(`${apiUrl}/dropship/catalog/bulk-approve`, {
         method: 'POST',
-        headers: getAuthHeaders(),
+        headers: getJsonHeaders(),
         body: JSON.stringify({ ids: pendingIds }),
       });
       const data = await res.json().catch(() => ({}));
@@ -505,7 +526,7 @@ export default function DropshipStudioPanel({
     try {
       const res = await fetch(`${apiUrl}/dropship/catalog/${id}/reject`, {
         method: 'POST',
-        headers: getAuthHeaders(),
+        headers: getJsonHeaders(),
         body: JSON.stringify({ reason }),
       });
       const data = await res.json().catch(() => ({}));
@@ -526,7 +547,7 @@ export default function DropshipStudioPanel({
     try {
       const res = await fetch(`${apiUrl}/dropship/catalog/${id}/toggle-status`, {
         method: 'PUT',
-        headers: getAuthHeaders(),
+        headers: getJsonHeaders(),
         body: JSON.stringify({ active: wantActive }),
       });
       const data = await res.json().catch(() => ({}));
@@ -567,7 +588,7 @@ export default function DropshipStudioPanel({
     try {
       const res = await fetch(`${apiUrl}/dropship/sync-prices`, {
         method: 'POST',
-        headers: getAuthHeaders(),
+        headers: getJsonHeaders(),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
@@ -591,7 +612,7 @@ export default function DropshipStudioPanel({
       };
       const res = await fetch(`${apiUrl}/dropship/config`, {
         method: 'PUT',
-        headers: getAuthHeaders(),
+        headers: getJsonHeaders(),
         body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));
@@ -619,7 +640,7 @@ export default function DropshipStudioPanel({
     try {
       const res = await fetch(`${apiUrl}/dropship/config/test-cj`, {
         method: 'POST',
-        headers: getAuthHeaders(),
+        headers: getJsonHeaders(),
         body: JSON.stringify(cjKeyInput.trim() ? { cj_api_key: cjKeyInput.trim() } : {}),
       });
       const data = await res.json().catch(() => ({}));
@@ -636,7 +657,7 @@ export default function DropshipStudioPanel({
     try {
       const res = await fetch(`${apiUrl}/dropship/orders/${orderId}/milestone`, {
         method: 'PUT',
-        headers: getAuthHeaders(),
+        headers: getJsonHeaders(),
         body: JSON.stringify(draft),
       });
       const data = await res.json().catch(() => ({}));
@@ -673,6 +694,22 @@ export default function DropshipStudioPanel({
   return (
     <div className="space-y-5">
       {/* Unified Studio Header */}
+      {overviewError && (
+        <div className="rounded-2xl bg-red-50 border border-red-200 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs text-red-800 font-semibold flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{overviewError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadOverview()}
+            className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-black inline-flex items-center gap-1 cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" /> Retry
+          </button>
+        </div>
+      )}
+
       <div className="bg-white rounded-2xl border border-gray-200 p-5 shadow-xs space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
@@ -1617,6 +1654,25 @@ export default function DropshipStudioPanel({
       {/* ================================================================= */}
       {/* SUB-TAB 4: PRICING, DELIVERY ZONES & CJ API (SUPER ADMIN TIER 1)  */}
       {/* ================================================================= */}
+      {subTab === 'settings' && !cfgDraft && (
+        <div className="bg-white rounded-2xl border border-gray-200 p-8 text-center space-y-3">
+          <p className="text-xs font-bold text-gray-600">
+            {loadingOverview
+              ? 'Loading Pricing, Delivery & API settings...'
+              : overviewError || 'Settings did not finish loading.'}
+          </p>
+          {!loadingOverview && (
+            <button
+              type="button"
+              onClick={() => void loadOverview()}
+              className="px-4 py-2 rounded-xl bg-brand-orange hover:bg-orange-700 text-white text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" /> Reload Settings
+            </button>
+          )}
+        </div>
+      )}
+
       {subTab === 'settings' && cfgDraft && (
         <div className="bg-white rounded-2xl border border-gray-200 p-5 shadow-xs space-y-5">
           {!isSuperAdmin && (
