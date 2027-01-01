@@ -65,6 +65,9 @@ import {
   Zap,
   GripVertical,
   Check,
+  Activity,
+  Clock,
+  Heart,
 } from 'lucide-react';
 
 const API_URL = 'https://ji-africa-backend.onrender.com/api';
@@ -156,7 +159,45 @@ export default function AdminDashboardPage() {
   const [toast, setToast] = useState('');
 
   // Stats
-  const [stats, setStats] = useState({
+  const [stats, setStats] = useState<{
+    totalUsers: number;
+    verifiedSellers: number;
+    totalAds: number;
+    flaggedAds: number;
+    publishedPosts: number;
+    unreadMessages: number;
+    openReports: number;
+    featuredAdsCount: number;
+    trustOrdersCount: number;
+    openBuyerRequestsCount: number;
+    reviewsCount: number;
+    openFeedbackCount: number;
+    newsletterSubscribersCount: number;
+    chatQuotesCount: number;
+    openChatReportsCount: number;
+    pendingCollabCount: number;
+    pendingKycCount: number;
+    engagement?: {
+      onlineNow: number;
+      activeUsers24h: number;
+      activeUsers7d: number;
+      activeUsers30d: number;
+      sellersOnlineNow: number;
+      activeSellers24h: number;
+      activeSellers7d: number;
+      totalAdViews: number;
+      liveAds: number;
+      totalSaves: number;
+      totalOffers: number;
+      totalCallbacks: number;
+      totalChatThreads: number;
+      repliedChatThreads: number;
+      platformReplyRatePct: number | null;
+      platformAvgResponseMinutes: number | null;
+      platformResponseTimeLabel: string | null;
+      messagesLast7d: number;
+    } | null;
+  }>({
     totalUsers: 0,
     verifiedSellers: 0,
     totalAds: 0,
@@ -174,6 +215,7 @@ export default function AdminDashboardPage() {
     openChatReportsCount: 0,
     pendingCollabCount: 0,
     pendingKycCount: 0,
+    engagement: null,
   });
 
   // Moderation State
@@ -1408,6 +1450,121 @@ export default function AdminDashboardPage() {
           </Link>
         </div>
       </div>
+
+      {/* Live User & Seller Engagement Pulse */}
+      {stats.engagement && (
+        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-sm space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <p className="text-[11px] font-black uppercase tracking-wider text-gray-700">
+                Live User &amp; Seller Engagement Metrics
+              </p>
+            </div>
+            <span className="text-[11px] font-semibold text-gray-400">
+              {stats.engagement.liveAds.toLocaleString()} live ads &bull; {stats.engagement.totalChatThreads.toLocaleString()} chat threads
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="rounded-xl bg-emerald-50/70 border border-emerald-200/80 p-3">
+              <div className="flex items-center justify-between text-[11px] font-bold text-emerald-700">
+                <span>Online Now (5m)</span>
+                <Activity className="w-3.5 h-3.5" />
+              </div>
+              <p className="text-2xl font-black text-emerald-900 mt-1">
+                {stats.engagement.onlineNow.toLocaleString()}
+              </p>
+              <p className="text-[11px] font-semibold text-emerald-700/90 mt-0.5">
+                {stats.engagement.sellersOnlineNow.toLocaleString()} active sellers online
+              </p>
+            </div>
+
+            <div className="rounded-xl bg-blue-50/70 border border-blue-200/80 p-3">
+              <div className="flex items-center justify-between text-[11px] font-bold text-blue-700">
+                <span>Active Users (24h)</span>
+                <Users className="w-3.5 h-3.5" />
+              </div>
+              <p className="text-2xl font-black text-blue-950 mt-1">
+                {stats.engagement.activeUsers24h.toLocaleString()}
+              </p>
+              <p className="text-[11px] font-semibold text-blue-700/90 mt-0.5">
+                7d: {stats.engagement.activeUsers7d.toLocaleString()} &bull; 30d: {stats.engagement.activeUsers30d.toLocaleString()}
+              </p>
+            </div>
+
+            <div className="rounded-xl bg-orange-50/70 border border-orange-200/80 p-3">
+              <div className="flex items-center justify-between text-[11px] font-bold text-brand-orange">
+                <span>Active Sellers (24h)</span>
+                <Package className="w-3.5 h-3.5" />
+              </div>
+              <p className="text-2xl font-black text-gray-900 mt-1">
+                {stats.engagement.activeSellers24h.toLocaleString()}
+              </p>
+              <p className="text-[11px] font-semibold text-gray-600 mt-0.5">
+                7d active sellers: {stats.engagement.activeSellers7d.toLocaleString()}
+              </p>
+            </div>
+
+            <div className="rounded-xl bg-purple-50/70 border border-purple-200/80 p-3">
+              <div className="flex items-center justify-between text-[11px] font-bold text-purple-700">
+                <span>Avg Seller Reply</span>
+                <Clock className="w-3.5 h-3.5" />
+              </div>
+              <p className="text-lg font-black text-purple-950 mt-1 truncate">
+                {stats.engagement.platformAvgResponseMinutes !== null
+                  ? stats.engagement.platformAvgResponseMinutes <= 5
+                    ? '<5 mins'
+                    : stats.engagement.platformAvgResponseMinutes < 60
+                    ? `~${stats.engagement.platformAvgResponseMinutes} mins`
+                    : `~${Math.round(stats.engagement.platformAvgResponseMinutes / 60)} hrs`
+                  : 'No data yet'}
+              </p>
+              <p className="text-[11px] font-semibold text-purple-700/90 mt-0.5">
+                {stats.engagement.platformReplyRatePct !== null
+                  ? `${stats.engagement.platformReplyRatePct}% reply rate`
+                  : 'Awaiting replies'}{' '}
+                &bull; {stats.engagement.messagesLast7d.toLocaleString()} msgs (7d)
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 border-t border-gray-100 text-xs">
+            <div className="flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2 border border-gray-100">
+              <span className="text-gray-500 font-semibold flex items-center gap-1.5">
+                <Eye className="w-3.5 h-3.5 text-gray-400" /> Ad Views
+              </span>
+              <span className="font-black text-gray-900">
+                {stats.engagement.totalAdViews.toLocaleString()}
+              </span>
+            </div>
+            <div className="flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2 border border-gray-100">
+              <span className="text-gray-500 font-semibold flex items-center gap-1.5">
+                <Heart className="w-3.5 h-3.5 text-rose-500" /> Saves
+              </span>
+              <span className="font-black text-gray-900">
+                {stats.engagement.totalSaves.toLocaleString()}
+              </span>
+            </div>
+            <div className="flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2 border border-gray-100">
+              <span className="text-gray-500 font-semibold flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-amber-500" /> Price Offers
+              </span>
+              <span className="font-black text-gray-900">
+                {stats.engagement.totalOffers.toLocaleString()}
+              </span>
+            </div>
+            <div className="flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2 border border-gray-100">
+              <span className="text-gray-500 font-semibold flex items-center gap-1.5">
+                <MessageCircle className="w-3.5 h-3.5 text-emerald-600" /> Callbacks
+              </span>
+              <span className="font-black text-gray-900">
+                {stats.engagement.totalCallbacks.toLocaleString()}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Grouped Clickable Command Overview (4 Clear Sections, Real Live Counts) */}
       <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-sm space-y-4">

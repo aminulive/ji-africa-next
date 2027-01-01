@@ -1,4 +1,5 @@
 import { cacheLife, cacheTag } from "next/cache";
+import type { SellerEngagementMetrics } from "./sellerPresence";
 
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL || "https://ji-africa-backend.onrender.com/api";
@@ -28,6 +29,9 @@ export interface PublicAdRecord {
   whatsapp_link?: string;
   has_seller_contact?: boolean;
   seller_verified?: boolean;
+  seller_last_active_at?: string | null;
+  seller_created_at?: string | null;
+  seller_metrics?: SellerEngagementMetrics | null;
   ji_trust_enabled?: boolean;
   is_vip?: boolean;
   vip_type?: string | null;

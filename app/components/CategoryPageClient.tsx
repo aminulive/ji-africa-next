@@ -30,6 +30,7 @@ import {
 import { getCategorySpecConfig } from "../lib/categorySpecs";
 import { getCategoryVisualMeta } from "../lib/categoryThumbs";
 import { recordSearchBehavior } from "../utils/activity";
+import { compareLowestPriceSafe } from "../lib/priceGuard";
 import { API_URL } from "../lib/api";
 
 const LocationModal = dynamic(() => import("./LocationModal"), { ssr: false });
@@ -380,7 +381,7 @@ export default function CategoryPageClient({
     });
 
     if (sortBy === "price_asc") {
-      return [...filtered].sort((a, b) => (Number(a.price) || 0) - (Number(b.price) || 0));
+      return [...filtered].sort(compareLowestPriceSafe);
     }
     if (sortBy === "price_desc") {
       return [...filtered].sort((a, b) => (Number(b.price) || 0) - (Number(a.price) || 0));

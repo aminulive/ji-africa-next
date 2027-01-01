@@ -2,7 +2,11 @@
 
 import { getAdPath } from "../../lib/adUrl";
 import { saveAdPreview } from "../../lib/adPreviewCache";
-import { formatLastSeen } from "../../utils/activity";
+import {
+  formatSellerPresence,
+  formatAvgResponseTime,
+  type SellerEngagementMetrics,
+} from "../../lib/sellerPresence";
 import { useState, useEffect, useRef, useMemo, Suspense } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
@@ -33,6 +37,8 @@ import {
   Move,
   SlidersHorizontal,
   Settings,
+  Clock,
+  Eye,
 } from "lucide-react";
 
 const API_URL = "https://ji-africa-backend.onrender.com/api";
@@ -151,6 +157,7 @@ export interface InitialShopPayload {
   user?: ShopProfileUser | null;
   ads?: ShopAdRecord[];
   reviews?: ShopReviewRecord[];
+  sellerMetrics?: SellerEngagementMetrics | null;
 }
 
 interface ShopClientProps {
@@ -175,6 +182,9 @@ function ShopContent({ initialShopData, initialIdentifier }: ShopClientProps) {
   );
   const [reviews, setReviews] = useState<ShopReviewRecord[]>(
     hasMatchingInitial && Array.isArray(initialShopData?.reviews) ? initialShopData.reviews : []
+  );
+  const [sellerMetrics, setSellerMetrics] = useState<SellerEngagementMetrics | null>(
+    hasMatchingInitial ? initialShopData?.sellerMetrics || null : null
   );
   const hydratedIdRef = useRef<string | null>(hasMatchingInitial ? sellerIdentifier : null);
   const [currentUser, setCurrentUser] = useState<CurrentSessionUser | null>(null);
@@ -241,7 +251,19 @@ function ShopContent({ initialShopData, initialIdentifier }: ShopClientProps) {
     if (!sellerIdentifier) return;
     if (hydratedIdRef.current === sellerIdentifier) {
       hydratedIdRef.current = null;
-      return;
+      // Silently refresh live online presence & chat response speed after SSR hydration
+      let cancelledLive = false;
+      fetch(`${API_URL}/users/${encodeURIComponent(sellerIdentifier)}/metrics`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!cancelledLive && data?.sellerMetrics) {
+            setSellerMetrics(data.sellerMetrics);
+          }
+        })
+        .catch(() => {});
+      return () => {
+        cancelledLive = true;
+      };
     }
     let cancelled = false;
     setLoading(true);
@@ -255,6 +277,7 @@ function ShopContent({ initialShopData, initialIdentifier }: ShopClientProps) {
             setShopUser(data.user);
             setAds(data.ads || []);
             setReviews(data.reviews || []);
+            setSellerMetrics(data.sellerMetrics || null);
             setLoading(false);
           }
           return;
@@ -726,7 +749,15 @@ function ShopContent({ initialShopData, initialIdentifier }: ShopClientProps) {
     shopUser.youtube ? { label: "YouTube", href: ensureUrl(shopUser.youtube) } : null,
   ].filter(Boolean) as { label: string; href: string }[];
 
-  const lastSeen = formatLastSeen(shopUser.last_active_at);
+  const presence = formatSellerPresence(
+    sellerMetrics?.lastActiveAt || shopUser.last_active_at
+  );
+  const isSellerOnline = Boolean(sellerMetrics?.isOnline || presence.isOnline);
+  const presenceLabel = isSellerOnline ? "Online now" : presence.label;
+  const replySpeedLabel =
+    sellerMetrics?.responseTimeLabel ||
+    formatAvgResponseTime(sellerMetrics?.avgResponseMinutes) ||
+    null;
 
   return (
     <div className="max-w-5xl mx-auto pb-14">
@@ -830,7 +861,7 @@ function ShopContent({ initialShopData, initialIdentifier }: ShopClientProps) {
                 </div>
 
                 {/* Owner-only Profile/Shop Logo Edit Icon */}
-                {isOwner && (
+                {isOwner ? (
                   <button
                     type="button"
                     onClick={() => avatarInputRef.current?.click()}
@@ -839,6 +870,13 @@ function ShopContent({ initialShopData, initialIdentifier }: ShopClientProps) {
                   >
                     <Camera className="w-3.5 h-3.5" />
                   </button>
+                ) : (
+                  <span
+                    title={presenceLabel}
+                    className={`absolute bottom-1 right-1 w-4 h-4 rounded-full border-2 border-white dark:border-neutral-900 shadow-xs ${
+                      isSellerOnline ? "bg-emerald-500" : "bg-gray-300 dark:bg-neutral-600"
+                    }`}
+                  />
                 )}
               </div>
 
@@ -860,6 +898,21 @@ function ShopContent({ initialShopData, initialIdentifier }: ShopClientProps) {
                       <ShieldCheck className="w-3 h-3" /> JI Trust
                     </span>
                   )}
+                  <span
+                    suppressHydrationWarning
+                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${
+                      isSellerOnline
+                        ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60"
+                        : "bg-gray-100 dark:bg-neutral-800 text-gray-600 dark:text-neutral-300 border-gray-200 dark:border-neutral-700"
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        isSellerOnline ? "bg-emerald-500 animate-pulse" : "bg-gray-400"
+                      }`}
+                    />
+                    {presenceLabel}
+                  </span>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-[11px] font-semibold text-gray-500 dark:text-neutral-400">
@@ -872,8 +925,20 @@ function ShopContent({ initialShopData, initialIdentifier }: ShopClientProps) {
                   </span>
                   <span className="inline-flex items-center gap-1">
                     <Calendar className="w-3 h-3 shrink-0" />
-                    {lastSeen.label} • Since {memberYear}
+                    Member since {memberYear}
                   </span>
+                  {replySpeedLabel && (
+                    <span className="inline-flex items-center gap-1 text-gray-700 dark:text-neutral-200 font-bold">
+                      <Clock className="w-3 h-3 text-brand-orange shrink-0" />
+                      {replySpeedLabel}
+                      {sellerMetrics?.responseRatePct !== null &&
+                        sellerMetrics?.responseRatePct !== undefined && (
+                          <span className="text-emerald-600 dark:text-emerald-400">
+                            ({sellerMetrics.responseRatePct}% reply rate)
+                          </span>
+                        )}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -987,6 +1052,59 @@ function ShopContent({ initialShopData, initialIdentifier }: ShopClientProps) {
                   <Pencil className="w-3.5 h-3.5" /> Add a short shop description for your buyers
                 </button>
               ) : null}
+            </div>
+          )}
+
+          {/* Seller Engagement & Response Metrics Strip */}
+          {sellerMetrics && (
+            <div className="mt-3.5 pt-3 border-t border-gray-100 dark:border-neutral-800 grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="rounded-xl bg-gray-50 dark:bg-neutral-800/70 border border-gray-200/70 dark:border-neutral-700/70 px-3 py-2">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 flex items-center gap-1">
+                  <Clock className="w-3 h-3 text-brand-orange" /> Chat Speed
+                </p>
+                <p className="text-xs font-black text-gray-900 dark:text-neutral-100 mt-0.5 truncate">
+                  {formatAvgResponseTime(sellerMetrics.avgResponseMinutes) || "Ready to chat"}
+                </p>
+                <p className="text-[10px] text-gray-500 dark:text-neutral-400">
+                  {sellerMetrics.responseRatePct !== null &&
+                  sellerMetrics.responseRatePct !== undefined
+                    ? `${sellerMetrics.responseRatePct}% reply rate`
+                    : `${sellerMetrics.totalThreads ?? 0} chat threads`}
+                </p>
+              </div>
+              <div className="rounded-xl bg-gray-50 dark:bg-neutral-800/70 border border-gray-200/70 dark:border-neutral-700/70 px-3 py-2">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 flex items-center gap-1">
+                  <Eye className="w-3 h-3 text-blue-500" /> Listing Views
+                </p>
+                <p className="text-xs font-black text-gray-900 dark:text-neutral-100 mt-0.5">
+                  {(sellerMetrics.totalViews ?? 0).toLocaleString()}
+                </p>
+                <p className="text-[10px] text-gray-500 dark:text-neutral-400">
+                  Across {sellerMetrics.activeListings ?? visibleAds.length} active ads
+                </p>
+              </div>
+              <div className="rounded-xl bg-gray-50 dark:bg-neutral-800/70 border border-gray-200/70 dark:border-neutral-700/70 px-3 py-2">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 flex items-center gap-1">
+                  <Heart className="w-3 h-3 text-rose-500" /> Buyer Saves
+                </p>
+                <p className="text-xs font-black text-gray-900 dark:text-neutral-100 mt-0.5">
+                  {(sellerMetrics.totalSaves ?? 0).toLocaleString()}
+                </p>
+                <p className="text-[10px] text-gray-500 dark:text-neutral-400">
+                  Wishlisted by shoppers
+                </p>
+              </div>
+              <div className="rounded-xl bg-gray-50 dark:bg-neutral-800/70 border border-gray-200/70 dark:border-neutral-700/70 px-3 py-2">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 flex items-center gap-1">
+                  <ShieldCheck className="w-3 h-3 text-emerald-600" /> JI Trust Deals
+                </p>
+                <p className="text-xs font-black text-gray-900 dark:text-neutral-100 mt-0.5">
+                  {(sellerMetrics.completedTrustOrders ?? 0).toLocaleString()}
+                </p>
+                <p className="text-[10px] text-gray-500 dark:text-neutral-400">
+                  Completed escrow orders
+                </p>
+              </div>
             </div>
           )}
 

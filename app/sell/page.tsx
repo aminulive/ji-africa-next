@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { CategoryIcon } from '../lib/categoryIcons';
 import { getCategorySpecConfig } from '../lib/categorySpecs';
+import { getMinimumAdPrice } from '../lib/priceGuard';
 import TurnstileWidget, { useTurnstileSiteKey } from '../components/TurnstileWidget';
 import { parseInitialShopLocation } from '../components/ShopLocationFields';
 
@@ -757,6 +758,21 @@ function SellFormContent() {
 
     if (!categoryId || !regionId) {
       setError('Category and Location are required!');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    const numericPriceVal = Number(price);
+    const minPriceCheck = getMinimumAdPrice({
+      categoryName: selectedCategoryObj?.name || displayCategory,
+      subcategory,
+      subSubcategory,
+      title,
+    });
+    if (!Number.isFinite(numericPriceVal) || numericPriceVal < minPriceCheck.minPrice) {
+      setError(
+        `Minimum realistic price for ${minPriceCheck.reasonLabel} is ₦${minPriceCheck.minPrice.toLocaleString('en-NG')}. Please enter the actual selling price (for wholesale/bulk items, list the pack or minimum-order price).`
+      );
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
@@ -1664,14 +1680,30 @@ function SellFormContent() {
             <label className="block text-[11px] font-bold text-gray-500 uppercase mb-2">
               Price (₦) *
             </label>
-            <input
-              type="number"
-              required
-              value={price}
-              onChange={(e) => setPrice(e.target.value)}
-              placeholder="e.g. 150000"
-              className="w-full px-4 py-3 border border-gray-200 rounded-lg text-lg font-black outline-none focus:border-brand-orange mb-3 text-brand-orange bg-white"
-            />
+            {(() => {
+              const minInfo = getMinimumAdPrice({
+                categoryName: selectedCategoryObj?.name || displayCategory,
+                subcategory,
+                subSubcategory,
+                title,
+              });
+              return (
+                <>
+                  <input
+                    type="number"
+                    required
+                    min={minInfo.minPrice}
+                    value={price}
+                    onChange={(e) => setPrice(e.target.value)}
+                    placeholder={`Min ₦${minInfo.minPrice.toLocaleString('en-NG')} (e.g. 150000)`}
+                    className="w-full px-4 py-3 border border-gray-200 rounded-lg text-lg font-black outline-none focus:border-brand-orange mb-1.5 text-brand-orange bg-white"
+                  />
+                  <p className="text-[11px] text-gray-500 mb-3">
+                    Minimum realistic price for <strong className="text-gray-700">{minInfo.reasonLabel}</strong>: ₦{minInfo.minPrice.toLocaleString('en-NG')}. For bulk/wholesale items, enter the pack or minimum-order price.
+                  </p>
+                </>
+              );
+            })()}
             <p className="text-xs font-bold text-gray-700 mb-2">Are you open to negotiation?</p>
             <div className="flex gap-4">
               <label className="flex items-center gap-2 text-sm cursor-pointer text-gray-700">

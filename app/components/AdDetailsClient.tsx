@@ -2,6 +2,11 @@
 
 import { getAdPath, getAdUrl } from '../lib/adUrl';
 import { getCategoryPath } from '../lib/categoryUrl';
+import {
+  formatSellerPresence,
+  formatAvgResponseTime,
+  type SellerEngagementMetrics,
+} from '../lib/sellerPresence';
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -31,6 +36,7 @@ import {
   Sparkles,
   Truck,
   Building2,
+  Clock,
 } from 'lucide-react';
 import ProductCard from './ProductCard';
 import { useSiteCms } from './SiteCmsProvider';
@@ -156,6 +162,9 @@ export default function AdDetailsClient({
   const [toast, setToast] = useState('');
   const [adPageUrl, setAdPageUrl] = useState(getAdUrl(initialAd));
   const [viewsCount, setViewsCount] = useState<number>(Number(initialAd.views_count) || 0);
+  const [sellerMetrics, setSellerMetrics] = useState<SellerEngagementMetrics | null>(
+    initialAd?.seller_metrics || null
+  );
 
   // Reviews State
   const [reviews, setReviews] = useState<any[]>([]);
@@ -438,6 +447,20 @@ export default function AdDetailsClient({
             setReviews(allReviews[String(ad.id)] || []);
           } catch {}
         });
+
+      const sellerUid = ad.user_id || ad.seller_id;
+      if (sellerUid) {
+        fetch(`${API_URL}/users/${encodeURIComponent(String(sellerUid))}/metrics`, {
+          signal: AbortSignal.timeout(8000),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((data) => {
+            if (data?.sellerMetrics) {
+              setSellerMetrics(data.sellerMetrics);
+            }
+          })
+          .catch(() => {});
+      }
     }, 400);
 
     // Resume any pending guest action once redirected back after login
@@ -1453,87 +1476,174 @@ export default function AdDetailsClient({
             </button>
           </div>
 
-          {/* CARD 2: Seller Profile + Direct Contact */}
-          <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-xs space-y-3.5">
-            <Link
-              href={`/shop/${ad.user_id || ad.seller_id || ''}`}
-              className="flex items-center gap-3.5 group"
-            >
-              <div className="w-12 h-12 bg-gray-100 text-gray-700 rounded-full flex items-center justify-center font-black text-lg shrink-0 overflow-hidden border border-gray-200">
-                {ad.seller_image ? (
-                  <img
-                    src={resolveImg(ad.seller_image)}
-                    alt={ad.seller_name || 'Seller'}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  ad.seller_name?.[0] || 'U'
-                )}
-              </div>
-              <div className="flex-1 min-w-0">
-                <h3 className="font-bold text-gray-900 text-sm truncate flex items-center gap-1.5 group-hover:text-brand-orange transition">
-                  {ad.seller_shop_name || ad.seller_name}
-                  {ad.seller_verified && (
-                    <BadgeCheck className="w-4 h-4 text-blue-500 shrink-0" />
-                  )}
-                </h3>
-                <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                  {ad.ji_trust_enabled && (
-                    <span className="inline-flex items-center gap-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold px-1.5 py-0.5 rounded">
-                      <ShieldCheck className="w-2.5 h-2.5" /> JI Trust Verified
+          {/* CARD 2: Seller Profile + Live Presence, Chat Response Time & Direct Contact */}
+          {(() => {
+            const sellerLastActive =
+              sellerMetrics?.lastActiveAt || ad.seller_last_active_at || null;
+            const presence = formatSellerPresence(sellerLastActive);
+            const isSellerOnline = Boolean(sellerMetrics?.isOnline || presence.isOnline);
+            const presenceLabel = isSellerOnline ? 'Online now' : presence.label;
+            const replyLabel =
+              sellerMetrics?.responseTimeLabel ||
+              formatAvgResponseTime(sellerMetrics?.avgResponseMinutes) ||
+              null;
+
+            return (
+              <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-xs space-y-3.5">
+                <Link
+                  href={`/shop/${ad.user_id || ad.seller_id || ''}`}
+                  className="flex items-center gap-3.5 group"
+                >
+                  <div className="relative shrink-0">
+                    <div className="w-12 h-12 bg-gray-100 text-gray-700 rounded-full flex items-center justify-center font-black text-lg overflow-hidden border border-gray-200">
+                      {ad.seller_image ? (
+                        <img
+                          src={resolveImg(ad.seller_image)}
+                          alt={ad.seller_name || 'Seller'}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        ad.seller_name?.[0] || 'U'
+                      )}
+                    </div>
+                    <span
+                      title={presenceLabel}
+                      className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-white ${
+                        isSellerOnline ? 'bg-emerald-500' : 'bg-gray-300'
+                      }`}
+                    />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <h3 className="font-bold text-gray-900 text-sm truncate flex items-center gap-1.5 group-hover:text-brand-orange transition">
+                      {ad.seller_shop_name || ad.seller_name}
+                      {ad.seller_verified && (
+                        <BadgeCheck className="w-4 h-4 text-blue-500 shrink-0" />
+                      )}
+                    </h3>
+                    <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                      <span
+                        suppressHydrationWarning
+                        className={`inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full border ${
+                          isSellerOnline
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-gray-50 text-gray-600 border-gray-200'
+                        }`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            isSellerOnline ? 'bg-emerald-500 animate-pulse' : 'bg-gray-400'
+                          }`}
+                        />
+                        {presenceLabel}
+                      </span>
+                      {ad.ji_trust_enabled && (
+                        <span className="inline-flex items-center gap-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold px-1.5 py-0.5 rounded">
+                          <ShieldCheck className="w-2.5 h-2.5" /> JI Trust
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center justify-between gap-2 mt-1">
+                      <span className="text-[11px] text-gray-500 truncate">
+                        {ad.shop_address || 'Nigeria'}
+                      </span>
+                      <span className="text-[11px] font-semibold text-brand-orange shrink-0">
+                        View shop &rarr;
+                      </span>
+                    </div>
+                  </div>
+                </Link>
+
+                {/* Seller Response Speed & Engagement Trust Strip */}
+                <div className="rounded-xl bg-gray-50/90 border border-gray-100 p-2.5 space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-gray-700">
+                      <Clock className="w-3.5 h-3.5 text-brand-orange shrink-0" />
+                      {replyLabel ? replyLabel : 'Responds via in-app chat'}
                     </span>
+                    {sellerMetrics?.responseRatePct !== null &&
+                      sellerMetrics?.responseRatePct !== undefined && (
+                        <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded shrink-0">
+                          {sellerMetrics.responseRatePct}% reply rate
+                        </span>
+                      )}
+                  </div>
+                  {sellerMetrics && (
+                    <div className="grid grid-cols-3 gap-1.5 pt-1.5 border-t border-gray-200/70 text-center">
+                      <div className="bg-white rounded-lg py-1 px-1.5 border border-gray-100">
+                        <p className="text-xs font-black text-gray-900">
+                          {sellerMetrics.activeListings ?? 1}
+                        </p>
+                        <p className="text-[9px] font-semibold text-gray-500 uppercase tracking-wide">
+                          Active Ads
+                        </p>
+                      </div>
+                      <div className="bg-white rounded-lg py-1 px-1.5 border border-gray-100">
+                        <p className="text-xs font-black text-gray-900">
+                          {(sellerMetrics.totalViews ?? viewsCount).toLocaleString()}
+                        </p>
+                        <p className="text-[9px] font-semibold text-gray-500 uppercase tracking-wide">
+                          Shop Views
+                        </p>
+                      </div>
+                      <div className="bg-white rounded-lg py-1 px-1.5 border border-gray-100">
+                        <p className="text-xs font-black text-gray-900">
+                          {sellerMetrics.completedTrustOrders && sellerMetrics.completedTrustOrders > 0
+                            ? sellerMetrics.completedTrustOrders
+                            : sellerMetrics.totalSaves ?? 0}
+                        </p>
+                        <p className="text-[9px] font-semibold text-gray-500 uppercase tracking-wide">
+                          {sellerMetrics.completedTrustOrders && sellerMetrics.completedTrustOrders > 0
+                            ? 'Trust Deals'
+                            : 'Buyer Saves'}
+                        </p>
+                      </div>
+                    </div>
                   )}
-                  <span className="text-[11px] text-gray-500 truncate">
-                    {ad.shop_address || 'Nigeria'}
-                  </span>
                 </div>
-                <span className="text-[11px] font-semibold text-brand-orange mt-1 inline-block">
-                  View shop &amp; reviews &rarr;
-                </span>
+
+                <div className="hidden lg:block space-y-2.5 pt-0.5">
+                  {showPhone && formattedPhone ? (
+                    <a
+                      href={`tel:${formattedPhone}`}
+                      className="w-full py-3 rounded-xl bg-brand-orange text-white font-black text-sm flex items-center justify-center gap-2 shadow-xs"
+                    >
+                      <Phone className="w-4 h-4" /> {formattedPhone}
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={isUnavailable || loadingContact}
+                      onClick={handleShowContact}
+                      className="w-full py-3 rounded-xl bg-brand-orange hover:bg-orange-700 text-white font-black text-sm flex items-center justify-center gap-2 shadow-xs transition disabled:opacity-50"
+                    >
+                      <PhoneCall className="w-4 h-4" /> {loadingContact ? 'Loading Contact...' : 'Show Contact'}
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={isUnavailable || loadingContact}
+                    onClick={handleOpenWhatsApp}
+                    className="w-full py-2.5 rounded-xl border border-[#25D366] text-[#128C7E] hover:bg-[#25D366]/10 font-bold text-xs flex items-center justify-center gap-2 transition disabled:opacity-50"
+                  >
+                    <MessageCircle className="w-4 h-4" /> Chat on WhatsApp
+                  </button>
+
+                  {!isUnavailable && !isOwner && (
+                    <button
+                      type="button"
+                      disabled={startingChat}
+                      onClick={handleStartInAppChat}
+                      className="w-full py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-bold flex items-center justify-center gap-2 transition"
+                    >
+                      <MessageCircle className="w-4 h-4 text-brand-orange" />
+                      {startingChat ? 'Opening Chat...' : 'Start Chat / Custom Quote'}
+                    </button>
+                  )}
+                </div>
               </div>
-            </Link>
-
-            <div className="hidden lg:block space-y-2.5 pt-1">
-              {showPhone && formattedPhone ? (
-                <a
-                  href={`tel:${formattedPhone}`}
-                  className="w-full py-3 rounded-xl bg-brand-orange text-white font-black text-sm flex items-center justify-center gap-2 shadow-xs"
-                >
-                  <Phone className="w-4 h-4" /> {formattedPhone}
-                </a>
-              ) : (
-                <button
-                  type="button"
-                  disabled={isUnavailable || loadingContact}
-                  onClick={handleShowContact}
-                  className="w-full py-3 rounded-xl bg-brand-orange hover:bg-orange-700 text-white font-black text-sm flex items-center justify-center gap-2 shadow-xs transition disabled:opacity-50"
-                >
-                  <PhoneCall className="w-4 h-4" /> {loadingContact ? 'Loading Contact...' : 'Show Contact'}
-                </button>
-              )}
-
-              <button
-                type="button"
-                disabled={isUnavailable || loadingContact}
-                onClick={handleOpenWhatsApp}
-                className="w-full py-2.5 rounded-xl border border-[#25D366] text-[#128C7E] hover:bg-[#25D366]/10 font-bold text-xs flex items-center justify-center gap-2 transition disabled:opacity-50"
-              >
-                <MessageCircle className="w-4 h-4" /> Chat on WhatsApp
-              </button>
-
-              {!isUnavailable && !isOwner && (
-                <button
-                  type="button"
-                  disabled={startingChat}
-                  onClick={handleStartInAppChat}
-                  className="w-full py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-bold flex items-center justify-center gap-2 transition"
-                >
-                  <MessageCircle className="w-4 h-4 text-brand-orange" />
-                  {startingChat ? 'Opening Chat...' : 'Start Chat / Custom Quote'}
-                </button>
-              )}
-            </div>
-          </div>
+            );
+          })()}
 
           {/* CARD 3: JI Trust Escrow & Make an Offer (Desktop) */}
           {!isUnavailable && (ad.ji_trust_enabled || !isOwner) && (

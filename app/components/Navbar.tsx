@@ -485,11 +485,7 @@ function NavbarContent() {
             : 'bg-white border-b border-gray-200/90 text-gray-900 shadow-xs'
         }`}
       >
-        <div
-          className={`mx-auto px-3 sm:px-5 lg:px-6 transition-all duration-200 ${
-            isScrolled ? 'max-w-7xl' : 'max-w-6xl'
-          }`}
-        >
+        <div className="max-w-6xl mx-auto px-3 sm:px-5 lg:px-6">
           <div
             className={`flex flex-wrap lg:flex-nowrap items-center justify-between lg:gap-x-3.5 transition-all duration-200 ${
               isScrolled
@@ -512,12 +508,8 @@ function NavbarContent() {
               </Link>
             </div>
 
-            {/* Live Search & Location Filter Box (wider & slightly taller when scrolled for easy reach) */}
-            <div
-              className={`order-3 lg:order-2 w-full lg:w-auto lg:flex-1 flex items-center gap-1.5 sm:gap-2 transition-all duration-200 ${
-                isScrolled ? 'lg:max-w-2xl' : 'lg:max-w-xl'
-              }`}
-            >
+            {/* Live Search & Location Filter Box (aligned within content width, taller when scrolled) */}
+            <div className="order-3 lg:order-2 w-full lg:w-auto lg:flex-1 lg:max-w-xl flex items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onClick={() => setShowLocationModal(true)}

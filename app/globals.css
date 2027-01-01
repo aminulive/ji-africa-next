@@ -112,7 +112,7 @@ html.dark .ji-spec-label {
 .border-brand-orange { border-color: #C2410C !important; }
 html.dark .text-brand-orange { color: #FB923C !important; }
 
-/* Scrolled Brand-Orange Sticky Navbar Input & Action Harmony (Light + Dark) */
+/* Scrolled Brand-Orange Sticky Navbar Input & Action Harmony (Identical in Light + Dark Mode) */
 .ji-scrolled-search {
   background-color: #ffffff !important;
   color: #111827 !important;
@@ -120,14 +120,6 @@ html.dark .text-brand-orange { color: #FB923C !important; }
 }
 .ji-scrolled-search::placeholder {
   color: #6b7280 !important;
-}
-html.dark .ji-scrolled-search {
-  background-color: #18181b !important;
-  color: #f4f4f5 !important;
-  border-color: rgba(255, 255, 255, 0.25) !important;
-}
-html.dark .ji-scrolled-search::placeholder {
-  color: #a1a1aa !important;
 }
 .ji-scrolled-signin {
   background-color: #ffffff !important;

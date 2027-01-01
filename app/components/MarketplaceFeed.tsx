@@ -2,6 +2,7 @@
 
 import { getAdPath } from '../lib/adUrl';
 import { getCategoryPath } from '../lib/categoryUrl';
+import { compareLowestPriceSafe } from '../lib/priceGuard';
 import { useState, useEffect, useCallback, useMemo, useRef, Suspense } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -542,7 +543,7 @@ function FeedContent({
     });
 
     if (sortBy === 'price_asc') {
-      return [...filtered].sort((a, b) => (Number(a.price) || 0) - (Number(b.price) || 0));
+      return [...filtered].sort(compareLowestPriceSafe);
     }
     if (sortBy === 'price_desc') {
       return [...filtered].sort((a, b) => (Number(b.price) || 0) - (Number(a.price) || 0));
