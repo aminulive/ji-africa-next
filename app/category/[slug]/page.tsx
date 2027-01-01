@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { Suspense } from "react";
 import { Loader2 } from "lucide-react";
 import CategoryPageClient from "../../components/CategoryPageClient";
@@ -67,6 +67,11 @@ async function CategoryContent({ params }: Props) {
   const categories = await fetchCategories();
   const category = resolveCategoryFromSlug(categories, slug);
   if (!category) notFound();
+
+  const canonicalSlug = slugifyCategoryName(category.name);
+  if (canonicalSlug && slugifyCategoryName(decodeURIComponent(slug)) !== canonicalSlug) {
+    permanentRedirect(getCategoryPath(category));
+  }
 
   let initialAds: any[] = [];
   let initialTotal = 0;

@@ -41,16 +41,42 @@ export function getCategoryPath(
   return base;
 }
 
+const CATEGORY_SLUG_ALIASES: Record<string, string[]> = {
+  'phones-and-tablets': ['phones-tablets-and-smart-watches', 'mobile-phones-and-tablets', 'phones'],
+  'phones-tablets': ['phones-tablets-and-smart-watches'],
+  'mobile-phones': ['phones-tablets-and-smart-watches', 'phones-and-tablets'],
+  'cars': ['vehicles'],
+  'real-estate': ['property'],
+  'home-and-garden': ['home-furniture-and-appliances'],
+};
+
 export function resolveCategoryFromSlug(categories: any[], slug: string): any | null {
   const clean = slugifyCategoryName(decodeURIComponent(String(slug || '')));
   if (!clean) return null;
-  return (
-    (categories || []).find(
-      (c: any) =>
-        slugifyCategoryName(c.name) === clean ||
-        String(c.id) === String(slug)
-    ) || null
+  const list = categories || [];
+  const exact = list.find(
+    (c: any) => slugifyCategoryName(c.name) === clean || String(c.id) === String(slug)
   );
+  if (exact) return exact;
+
+  // Match known legacy slug aliases (e.g. phones-and-tablets -> phones-tablets-and-smart-watches)
+  const aliasTargets = CATEGORY_SLUG_ALIASES[clean] || [];
+  for (const target of aliasTargets) {
+    const aliasMatch = list.find((c: any) => slugifyCategoryName(c.name) === target);
+    if (aliasMatch) return aliasMatch;
+  }
+
+  // Soft prefix / token fallback (e.g. phones-and-tablets matching phones-tablets-and-smart-watches)
+  const cleanTokens = clean.split('-').filter((t) => t && t !== 'and');
+  if (cleanTokens.length > 0) {
+    const tokenMatch = list.find((c: any) => {
+      const catSlug = slugifyCategoryName(c.name);
+      return cleanTokens.every((tok) => catSlug.includes(tok));
+    });
+    if (tokenMatch) return tokenMatch;
+  }
+
+  return null;
 }
 
 export function extractCategoryTree(cat: any): { name: string; children: any[] }[] {

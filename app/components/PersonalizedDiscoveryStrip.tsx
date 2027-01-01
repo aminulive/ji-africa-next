@@ -137,7 +137,9 @@ export default function PersonalizedDiscoveryStrip({
         };
         if (cancelled) return;
 
-        const list = Array.isArray(data?.ads) ? data.ads : [];
+        const list = (Array.isArray(data?.ads) ? data.ads : []).filter(
+          (item) => Number(item?.price || 0) >= 500
+        );
         setNearbyHidden(false);
         setNearbyAds(list);
         setDisplayLocation(data.location || resolved.label);
@@ -431,7 +433,7 @@ export default function PersonalizedDiscoveryStrip({
       {/* Tab Content */}
       {currentTab === "recommended" && (
         <div>
-          {matchedSignals.length > 0 && (
+          {matchedSignals.length > 0 && hasUserSearchBehavior(getUserSearchBehavior()) && (
             <p className="text-[10.5px] text-gray-500 dark:text-neutral-400 truncate mb-2">
               Based on your activity:{" "}
               <span className="font-bold text-gray-700 dark:text-neutral-200">
@@ -440,9 +442,12 @@ export default function PersonalizedDiscoveryStrip({
             </p>
           )}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            {recAds.slice(0, 4).map((ad) => (
-              <ProductCard key={`rec-${ad.id}`} ad={ad} />
-            ))}
+            {recAds
+              .filter((ad) => Number(ad?.price || 0) >= 500)
+              .slice(0, 4)
+              .map((ad) => (
+                <ProductCard key={`rec-${ad.id}`} ad={ad} />
+              ))}
           </div>
         </div>
       )}

@@ -1342,8 +1342,8 @@ function FeedContent({
           />
         )}
 
-        {/* Feed Header (single horizontal line on both mobile and desktop) */}
-        <div className="mb-3 flex flex-nowrap sm:flex-wrap items-center justify-between gap-1.5 sm:gap-2.5 overflow-x-auto sm:overflow-visible [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+        {/* Feed Header (wraps cleanly on narrow mobile viewports so All Nigeria never clips) */}
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 sm:min-w-0">
             <h2 className="text-xs sm:text-base font-bold text-gray-900 whitespace-nowrap sm:min-w-0 sm:truncate">
               {searchQuery

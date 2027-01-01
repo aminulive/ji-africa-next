@@ -39,7 +39,7 @@ function getContextualCta(post: any) {
       query: "samsung a57",
       buttonLabel: "Compare Live Samsung Galaxy A57 Deals on ji.africa",
       subtext: "Filter by city and storage variant from verified Nigerian phone vendors.",
-      categoryHref: "/category/phones-and-tablets",
+      categoryHref: "/category/phones-tablets-and-smart-watches",
       categoryLabel: "Phones & Tablets",
     };
   }
@@ -48,7 +48,7 @@ function getContextualCta(post: any) {
       query: "tecno spark 50",
       buttonLabel: "Browse Live Tecno Spark 50 Listings on ji.africa",
       subtext: "Compare brand-new and UK-used Tecno phones across Lagos, Abuja & nationwide.",
-      categoryHref: "/category/phones-and-tablets",
+      categoryHref: "/category/phones-tablets-and-smart-watches",
       categoryLabel: "Phones & Tablets",
     };
   }
@@ -412,7 +412,7 @@ export default function BlogArticleClient({
           <Link href="/category/electronics" className="px-3 py-1.5 bg-white border border-gray-200 rounded-lg text-xs font-bold text-gray-800 hover:border-brand-orange transition">
             Electronics &amp; Appliances
           </Link>
-          <Link href="/category/phones-and-tablets" className="px-3 py-1.5 bg-white border border-gray-200 rounded-lg text-xs font-bold text-gray-800 hover:border-brand-orange transition">
+          <Link href="/category/phones-tablets-and-smart-watches" className="px-3 py-1.5 bg-white border border-gray-200 rounded-lg text-xs font-bold text-gray-800 hover:border-brand-orange transition">
             Phones &amp; Tablets
           </Link>
           <Link href="/category/vehicles" className="px-3 py-1.5 bg-white border border-gray-200 rounded-lg text-xs font-bold text-gray-800 hover:border-brand-orange transition">

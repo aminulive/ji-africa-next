@@ -460,8 +460,8 @@ export default function Footer() {
                   </Link>
                 </li>
                 <li>
-                  <Link href="/category/phones-and-tablets" className="hover:text-brand-orange transition">
-                    Phones &amp; Tablets
+                  <Link href="/category/phones-tablets-and-smart-watches" className="hover:text-brand-orange transition">
+                    Phones, Tablets &amp; Smart Watches
                   </Link>
                 </li>
                 <li>

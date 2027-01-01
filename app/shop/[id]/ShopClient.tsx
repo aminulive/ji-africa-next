@@ -8,7 +8,7 @@ import {
   type SellerEngagementMetrics,
 } from "../../lib/sellerPresence";
 import { useState, useEffect, useRef, useMemo, Suspense } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   ChevronRight,
@@ -49,6 +49,7 @@ interface ShopProfileUser {
   username?: string | null;
   shop_name?: string | null;
   phone?: string | null;
+  has_contact?: boolean;
   shop_address?: string | null;
   shop_description?: string | null;
   is_verified?: boolean;
@@ -167,6 +168,7 @@ interface ShopClientProps {
 
 function ShopContent({ initialShopData, initialIdentifier }: ShopClientProps) {
   const params = useParams();
+  const router = useRouter();
   const sellerIdentifier = decodeURIComponent(String(params?.id || initialIdentifier || ""));
   const hasMatchingInitial = Boolean(
     initialShopData?.user &&
@@ -270,7 +272,10 @@ function ShopContent({ initialShopData, initialIdentifier }: ShopClientProps) {
 
     async function fetchShop() {
       try {
-        const res = await fetch(`${API_URL}/users/${encodeURIComponent(sellerIdentifier)}/shop`);
+        const token = typeof window !== "undefined" ? localStorage.getItem("ji_token") : null;
+        const res = await fetch(`${API_URL}/users/${encodeURIComponent(sellerIdentifier)}/shop`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        });
         if (res.ok) {
           const data = await res.json();
           if (!cancelled) {
@@ -336,6 +341,37 @@ function ShopContent({ initialShopData, initialIdentifier }: ShopClientProps) {
       window.history.replaceState(window.history.state, "", `${targetPath}${suffix}`);
     }
   }, [shopUser?.username]);
+
+  // Hydrate seller contact details for authenticated viewers when SSR returned redacted guest payload
+  useEffect(() => {
+    if (!currentUser || !shopUser || !sellerIdentifier) return;
+    if (shopUser.phone || shopUser.whatsapp_link || shopUser.has_contact === false) return;
+    const token = typeof window !== "undefined" ? localStorage.getItem("ji_token") : null;
+    if (!token) return;
+    let cancelled = false;
+    fetch(`${API_URL}/users/${encodeURIComponent(sellerIdentifier)}/shop`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.user) {
+          setShopUser((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  phone: data.user.phone ?? prev.phone,
+                  whatsapp_link: data.user.whatsapp_link ?? prev.whatsapp_link,
+                }
+              : prev
+          );
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser, shopUser?.id, shopUser?.phone, shopUser?.whatsapp_link, shopUser?.has_contact, sellerIdentifier]);
 
   const isOwner = Boolean(
     currentUser &&
@@ -758,12 +794,26 @@ function ShopContent({ initialShopData, initialIdentifier }: ShopClientProps) {
     ? new Date(shopUser.created_at).getFullYear()
     : 2026;
 
-  const formattedPhone = formatPhoneNG(shopUser.phone || "");
-  const whatsappHref = shopUser.whatsapp_link
-    ? ensureUrl(shopUser.whatsapp_link)
-    : formattedPhone
-    ? `https://wa.me/${formattedPhone.replace("+", "")}`
+  const formattedPhone = currentUser ? formatPhoneNG(shopUser.phone || "") : "";
+  const whatsappHref = currentUser
+    ? shopUser.whatsapp_link
+      ? ensureUrl(shopUser.whatsapp_link)
+      : formattedPhone
+      ? `https://wa.me/${formattedPhone.replace("+", "")}`
+      : ""
     : "";
+  const hasShopContact = Boolean(
+    shopUser.has_contact || shopUser.phone || shopUser.whatsapp_link
+  );
+
+  const redirectShopGuestToLogin = () => {
+    const canonicalSlug = String(shopUser.username || shopUser.id || sellerIdentifier || "").trim();
+    const targetPath = `/shop/${encodeURIComponent(canonicalSlug)}`;
+    try {
+      localStorage.setItem("ji_redirect_after_login", targetPath);
+    } catch {}
+    router.push(`/login?redirect=${encodeURIComponent(targetPath)}`);
+  };
 
   const socialLinks = [
     shopUser.instagram ? { label: "Instagram", href: ensureUrl(shopUser.instagram) } : null,
@@ -967,37 +1017,55 @@ function ShopContent({ initialShopData, initialIdentifier }: ShopClientProps) {
               </div>
             </div>
 
-            {/* Clean Compact Action Buttons */}
+            {/* Clean Compact Action Buttons (Guest-gated consistently with Ad Pages & >= 42px touch targets) */}
             <div className="flex flex-wrap items-center gap-2 shrink-0 md:pb-0.5">
-              {whatsappHref && (
-                <a
-                  href={whatsappHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#25D366] hover:bg-[#128C7E] text-white text-xs font-bold shadow-xs transition"
-                >
-                  <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
-                </a>
-              )}
-              {formattedPhone && (
-                <a
-                  href={`tel:${formattedPhone}`}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-gray-900 hover:bg-gray-800 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-white text-xs font-bold shadow-xs transition"
-                >
-                  <Phone className="w-3.5 h-3.5" /> Call
-                </a>
-              )}
+              {hasShopContact &&
+                (currentUser && whatsappHref ? (
+                  <a
+                    href={whatsappHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 rounded-xl bg-[#25D366] hover:bg-[#128C7E] text-white text-xs font-bold shadow-xs transition"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={redirectShopGuestToLogin}
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 rounded-xl bg-[#25D366] hover:bg-[#128C7E] text-white text-xs font-bold shadow-xs transition cursor-pointer"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
+                  </button>
+                ))}
+              {hasShopContact &&
+                (currentUser && formattedPhone ? (
+                  <a
+                    href={`tel:${formattedPhone}`}
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 rounded-xl bg-gray-900 hover:bg-gray-800 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-white text-xs font-bold shadow-xs transition"
+                  >
+                    <Phone className="w-3.5 h-3.5" /> Call
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={redirectShopGuestToLogin}
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 rounded-xl bg-gray-900 hover:bg-gray-800 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+                  >
+                    <Phone className="w-3.5 h-3.5" /> Call
+                  </button>
+                ))}
               <button
                 type="button"
                 onClick={() => handleShareShop(displayName)}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-gray-800 dark:text-neutral-200 text-xs font-bold transition cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3.5 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-gray-800 dark:text-neutral-200 text-xs font-bold transition cursor-pointer"
               >
                 <Share2 className="w-3.5 h-3.5" /> Share
               </button>
               {isOwner && (
                 <Link
                   href="/profile"
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-orange-50 hover:bg-orange-100 dark:bg-brand-orange/15 text-brand-orange border border-orange-200/80 dark:border-brand-orange/30 text-xs font-bold transition"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3.5 py-2 rounded-xl bg-orange-50 hover:bg-orange-100 dark:bg-brand-orange/15 text-brand-orange border border-orange-200/80 dark:border-brand-orange/30 text-xs font-bold transition"
                 >
                   <Settings className="w-3.5 h-3.5" /> Settings
                 </Link>
@@ -1104,7 +1172,7 @@ function ShopContent({ initialShopData, initialIdentifier }: ShopClientProps) {
                   {(sellerMetrics.totalViews ?? 0).toLocaleString()}
                 </p>
                 <p className="text-[10px] text-gray-500 dark:text-neutral-400">
-                  Across {sellerMetrics.activeListings ?? visibleAds.length} active ads
+                  Across {visibleAds.length} active {visibleAds.length === 1 ? "ad" : "ads"}
                 </p>
               </div>
               <div className="rounded-xl bg-gray-50 dark:bg-neutral-800/70 border border-gray-200/70 dark:border-neutral-700/70 px-3 py-2">
@@ -1190,7 +1258,7 @@ function ShopContent({ initialShopData, initialIdentifier }: ShopClientProps) {
           <button
             type="button"
             onClick={() => setActiveTab("products")}
-            className={`px-4 py-1.5 rounded-lg text-xs font-black transition cursor-pointer inline-flex items-center gap-1.5 ${
+            className={`min-h-[40px] px-4 py-2 rounded-lg text-xs font-black transition cursor-pointer inline-flex items-center gap-1.5 ${
               activeTab === "products"
                 ? "bg-gray-900 dark:bg-brand-orange text-white shadow-xs"
                 : "text-gray-600 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white"
@@ -1202,7 +1270,7 @@ function ShopContent({ initialShopData, initialIdentifier }: ShopClientProps) {
           <button
             type="button"
             onClick={() => setActiveTab("reviews")}
-            className={`px-4 py-1.5 rounded-lg text-xs font-black transition cursor-pointer inline-flex items-center gap-1.5 ${
+            className={`min-h-[40px] px-4 py-2 rounded-lg text-xs font-black transition cursor-pointer inline-flex items-center gap-1.5 ${
               activeTab === "reviews"
                 ? "bg-gray-900 dark:bg-brand-orange text-white shadow-xs"
                 : "text-gray-600 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white"

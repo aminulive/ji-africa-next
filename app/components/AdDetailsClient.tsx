@@ -131,7 +131,8 @@ export default function AdDetailsClient({
               (a: any) =>
                 String(a.id) !== String(initialAd.id) &&
                 a.status !== 'Unavailable' &&
-                a.status !== 'unavailable'
+                a.status !== 'unavailable' &&
+                Number(a.price || 0) >= 500
             )
             .map((a: any) => {
               let score = 1;
@@ -153,6 +154,7 @@ export default function AdDetailsClient({
     };
   }, [initialAd?.id, initialAd?.category_id, initialAd?.subcategory, initialAd?.brand, initialAd?.region_id, initialSimilarAds]);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
+  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const touchStartXRef = useRef<number | null>(null);
   const [showPhone, setShowPhone] = useState(false);
@@ -386,7 +388,15 @@ export default function AdDetailsClient({
     }
   }
 
+  const rawImages = images;
+  const healthyImages = rawImages.filter((url) => !brokenImages[url]);
+  images = healthyImages.length > 0 ? healthyImages : ['https://placehold.co/800x600/f8fafc/94a3b8?text=Photo+Unavailable'];
   const safeImageIndex = currentImageIndex < images.length ? currentImageIndex : 0;
+
+  const markImageBroken = (url: string) => {
+    if (!url || url.includes('placehold.co')) return;
+    setBrokenImages((prev) => (prev[url] ? prev : { ...prev, [url]: true }));
+  };
 
   useEffect(() => {
     if (!lightboxOpen) return;
@@ -1003,7 +1013,10 @@ export default function AdDetailsClient({
     ad.subcategory ? { label: 'Subcategory', value: ad.subcategory } : null,
     ad.sub_subcategory ? { label: 'Category Detail', value: ad.sub_subcategory } : null,
     deliverySpecLabel ? { label: 'Delivery', value: deliverySpecLabel } : null,
-    { label: 'Negotiable', value: ad.is_negotiable ? 'Yes (Open to offers)' : 'Fixed price' },
+    {
+      label: 'Pricing',
+      value: !isDropshipIntl && ad.is_negotiable ? 'Negotiable (Open to offers)' : 'Fixed price',
+    },
   ].filter(Boolean) as { label: string; value: string }[];
 
   const adPath = getAdPath(ad);
@@ -1084,7 +1097,7 @@ export default function AdDetailsClient({
           {/* Image Gallery (touch swipe + tap-to-zoom lightbox) */}
           <div className="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-xs">
             <div
-              className="relative bg-gray-950 aspect-[4/3] flex items-center justify-center group select-none touch-pan-y"
+              className="relative bg-slate-50 dark:bg-zinc-900 aspect-[4/3] flex items-center justify-center group select-none touch-pan-y"
               onTouchStart={(e) => {
                 touchStartXRef.current = e.touches[0]?.clientX ?? null;
               }}
@@ -1107,6 +1120,7 @@ export default function AdDetailsClient({
                 loading="eager"
                 fetchPriority="high"
                 decoding="async"
+                onError={() => markImageBroken(images[safeImageIndex])}
                 onClick={() => setLightboxOpen(true)}
                 className="w-full h-full object-contain cursor-zoom-in"
               />
@@ -1151,11 +1165,12 @@ export default function AdDetailsClient({
               <div className="flex gap-2 p-3 overflow-x-auto bg-gray-50 border-t border-gray-100">
                 {images.map((img: string, idx: number) => (
                   <img
-                    key={idx}
+                    key={img}
                     src={resolveThumbImg(img)}
                     alt={`${ad.title} ${idx + 1}`}
                     loading="lazy"
                     decoding="async"
+                    onError={() => markImageBroken(img)}
                     onClick={() => setCurrentImageIndex(idx)}
                     className={`w-16 h-16 object-cover rounded-lg bg-gray-100 dark:bg-neutral-800 cursor-pointer border-2 transition shrink-0 ${
                       idx === safeImageIndex
@@ -1176,7 +1191,7 @@ export default function AdDetailsClient({
                   {formatNaira(ad.price)}
                 </span>
                 <span className="text-[11px] font-semibold text-gray-500 whitespace-nowrap">
-                  {ad.is_negotiable ? 'Negotiable' : 'Fixed price'}
+                  {!isDropshipIntl && ad.is_negotiable ? 'Negotiable' : 'Fixed price'}
                 </span>
               </div>
 
@@ -1240,11 +1255,11 @@ export default function AdDetailsClient({
             )}
 
             {!isAffiliateDeal && (
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className="grid grid-cols-2 gap-2">
               {showPhone && formattedPhone ? (
                 <a
                   href={`tel:${formattedPhone}`}
-                  className="py-2 px-1.5 rounded-lg text-[11px] font-bold bg-brand-orange text-white flex items-center justify-center gap-1 truncate"
+                  className="min-h-[42px] py-2.5 px-3 rounded-xl text-xs font-bold bg-brand-orange text-white flex items-center justify-center gap-1.5 truncate"
                 >
                   <Phone className="w-3.5 h-3.5 shrink-0" />
                   <span className="truncate">{formattedPhone}</span>
@@ -1254,98 +1269,57 @@ export default function AdDetailsClient({
                   type="button"
                   disabled={isUnavailable || loadingContact}
                   onClick={handleShowContact}
-                  className="py-2 px-1.5 rounded-lg text-[11px] font-bold bg-brand-orange hover:bg-orange-700 text-white flex items-center justify-center gap-1 transition disabled:opacity-50"
+                  className="min-h-[42px] py-2.5 px-3 rounded-xl text-xs font-bold bg-brand-orange hover:bg-orange-700 text-white flex items-center justify-center gap-1.5 transition disabled:opacity-50"
                 >
                   <PhoneCall className="w-3.5 h-3.5 shrink-0" />
                   <span className="truncate">
-                    {loadingContact ? (
-                      'Loading...'
-                    ) : (
-                      <>
-                        <span className="sm:hidden">Contact</span>
-                        <span className="hidden sm:inline">Show Contact</span>
-                      </>
-                    )}
+                    {loadingContact ? 'Loading...' : 'Show Contact'}
                   </span>
                 </button>
               )}
 
-              <button
-                type="button"
-                disabled={isUnavailable || loadingContact}
-                onClick={handleOpenWhatsApp}
-                className="py-2 px-1.5 rounded-lg text-[11px] font-bold border border-[#25D366] text-[#128C7E] bg-[#25D366]/10 flex items-center justify-center gap-1 transition disabled:opacity-50"
-              >
-                <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">WhatsApp</span>
-              </button>
-
               {isDropshipIntl ? (
                 <button
                   type="button"
-                  disabled={isUnavailable}
-                  onClick={openTrustCheckout}
-                  className="py-2 px-1.5 rounded-lg text-[11px] font-bold border border-emerald-200 bg-emerald-50 text-emerald-800 flex items-center justify-center gap-1 transition disabled:opacity-50"
+                  disabled={startingChat}
+                  onClick={handleStartInAppChat}
+                  className="min-h-[42px] py-2.5 px-3 rounded-xl text-xs font-bold border border-gray-200 bg-gray-50 text-gray-800 flex items-center justify-center gap-1.5 transition disabled:opacity-50"
                 >
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  <span className="truncate">Order Now</span>
+                  <MessageCircle className="w-3.5 h-3.5 text-brand-orange shrink-0" />
+                  <span className="truncate">{startingChat ? 'Opening...' : 'Ask JI Global'}</span>
                 </button>
               ) : (
                 <button
                   type="button"
                   disabled={isUnavailable}
                   onClick={() => setShowCallbackModal(true)}
-                  className="py-2 px-1.5 rounded-lg text-[11px] font-bold border border-gray-200 bg-gray-50 text-gray-800 flex items-center justify-center gap-1 transition disabled:opacity-50"
+                  className="min-h-[42px] py-2.5 px-3 rounded-xl text-xs font-bold border border-gray-200 bg-gray-50 text-gray-800 flex items-center justify-center gap-1.5 transition disabled:opacity-50"
                 >
                   <PhoneCall className="w-3.5 h-3.5 text-brand-orange shrink-0" />
-                  <span className="truncate">Call Back</span>
+                  <span className="truncate">Request Call Back</span>
                 </button>
               )}
             </div>
             )}
 
-            {!isUnavailable && !isOwner && !isAffiliateDeal && (
-              <div className="space-y-1.5">
-                {ad.ji_trust_enabled && (
-                  <button
-                    type="button"
-                    onClick={openTrustCheckout}
-                    className="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-black flex items-center justify-center gap-1.5 transition"
-                  >
-                    <ShieldCheck className="w-4 h-4 shrink-0" />
-                    {isDropshipIntl ? 'Order Safely with JI Trust Escrow' : 'Buy Safely with JI Trust Escrow'}
-                  </button>
-                )}
-                {isDropshipIntl ? (
-                  <button
-                    type="button"
-                    disabled={startingChat}
-                    onClick={handleStartInAppChat}
-                    className="w-full py-2 px-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition"
-                  >
-                    <MessageCircle className="w-3.5 h-3.5 text-brand-orange" />
-                    {startingChat ? 'Opening...' : 'Ask JI Global Support'}
-                  </button>
-                ) : (
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button
-                      type="button"
-                      disabled={startingChat}
-                      onClick={handleStartInAppChat}
-                      className="py-2 px-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5 text-brand-orange" />
-                      {startingChat ? 'Opening...' : 'Chat / Quote'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleOpenOfferModal}
-                      className="py-2 px-2 bg-orange-50 text-brand-orange border border-orange-200 rounded-lg text-[11px] font-black"
-                    >
-                      Make an Offer
-                    </button>
-                  </div>
-                )}
+            {!isUnavailable && !isOwner && !isAffiliateDeal && !isDropshipIntl && (
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={startingChat}
+                  onClick={handleStartInAppChat}
+                  className="min-h-[42px] py-2.5 px-3 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition"
+                >
+                  <MessageCircle className="w-3.5 h-3.5 text-brand-orange shrink-0" />
+                  {startingChat ? 'Opening...' : 'Chat / Quote'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleOpenOfferModal}
+                  className="min-h-[42px] py-2.5 px-3 bg-orange-50 text-brand-orange border border-orange-200 rounded-xl text-xs font-black"
+                >
+                  Make an Offer
+                </button>
               </div>
             )}
           </div>
@@ -1742,38 +1716,49 @@ export default function AdDetailsClient({
                         </span>
                       )}
                   </div>
-                  {sellerMetrics && (
-                    <div className="grid grid-cols-3 gap-1.5 pt-1.5 border-t border-gray-200/70 text-center">
-                      <div className="bg-white rounded-lg py-1 px-1.5 border border-gray-100">
-                        <p className="text-xs font-black text-gray-900">
-                          {sellerMetrics.activeListings ?? 1}
-                        </p>
-                        <p className="text-[9px] font-semibold text-gray-500 uppercase tracking-wide">
-                          Active Ads
-                        </p>
+                  {sellerMetrics && (() => {
+                    const hasThirdMetric =
+                      Number(sellerMetrics.completedTrustOrders || 0) > 0 ||
+                      Number(sellerMetrics.totalSaves || 0) > 0;
+                    return (
+                      <div
+                        className={`grid ${
+                          hasThirdMetric ? 'grid-cols-3' : 'grid-cols-2'
+                        } gap-1.5 pt-1.5 border-t border-gray-200/70 text-center`}
+                      >
+                        <div className="bg-white rounded-lg py-1 px-1.5 border border-gray-100">
+                          <p className="text-xs font-black text-gray-900">
+                            {sellerMetrics.activeListings ?? 1}
+                          </p>
+                          <p className="text-[9px] font-semibold text-gray-500 uppercase tracking-wide">
+                            Active Ads
+                          </p>
+                        </div>
+                        <div className="bg-white rounded-lg py-1 px-1.5 border border-gray-100">
+                          <p className="text-xs font-black text-gray-900">
+                            {(sellerMetrics.totalViews ?? viewsCount).toLocaleString()}
+                          </p>
+                          <p className="text-[9px] font-semibold text-gray-500 uppercase tracking-wide">
+                            Shop Views
+                          </p>
+                        </div>
+                        {hasThirdMetric && (
+                          <div className="bg-white rounded-lg py-1 px-1.5 border border-gray-100">
+                            <p className="text-xs font-black text-gray-900">
+                              {sellerMetrics.completedTrustOrders && sellerMetrics.completedTrustOrders > 0
+                                ? sellerMetrics.completedTrustOrders
+                                : sellerMetrics.totalSaves ?? 0}
+                            </p>
+                            <p className="text-[9px] font-semibold text-gray-500 uppercase tracking-wide">
+                              {sellerMetrics.completedTrustOrders && sellerMetrics.completedTrustOrders > 0
+                                ? 'Trust Deals'
+                                : 'Buyer Saves'}
+                            </p>
+                          </div>
+                        )}
                       </div>
-                      <div className="bg-white rounded-lg py-1 px-1.5 border border-gray-100">
-                        <p className="text-xs font-black text-gray-900">
-                          {(sellerMetrics.totalViews ?? viewsCount).toLocaleString()}
-                        </p>
-                        <p className="text-[9px] font-semibold text-gray-500 uppercase tracking-wide">
-                          Shop Views
-                        </p>
-                      </div>
-                      <div className="bg-white rounded-lg py-1 px-1.5 border border-gray-100">
-                        <p className="text-xs font-black text-gray-900">
-                          {sellerMetrics.completedTrustOrders && sellerMetrics.completedTrustOrders > 0
-                            ? sellerMetrics.completedTrustOrders
-                            : sellerMetrics.totalSaves ?? 0}
-                        </p>
-                        <p className="text-[9px] font-semibold text-gray-500 uppercase tracking-wide">
-                          {sellerMetrics.completedTrustOrders && sellerMetrics.completedTrustOrders > 0
-                            ? 'Trust Deals'
-                            : 'Buyer Saves'}
-                        </p>
-                      </div>
-                    </div>
-                  )}
+                    );
+                  })()}
                 </div>
 
                 <div className="hidden lg:block space-y-2.5 pt-0.5">
@@ -1928,14 +1913,35 @@ export default function AdDetailsClient({
             </div>
           </div>
 
-          {/* CARD 5: Clean Safety Tips (CMS-driven, editable by Super Admin) */}
+          {/* CARD 5: Context-Aware Safety Tips (Cross-Border Escrow for JI Global, CMS Tips for Local Ads) */}
           <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-xs space-y-2">
             <h3 className="text-xs font-black text-gray-900 flex items-center gap-1.5">
-              <ShieldAlert className="w-4 h-4 text-amber-500 shrink-0" />{' '}
-              {cms.modals.safetyTitle || 'Safety tips'}
+              {isDropshipIntl ? (
+                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+              ) : (
+                <ShieldAlert className="w-4 h-4 text-amber-500 shrink-0" />
+              )}{' '}
+              {isDropshipIntl
+                ? 'JI Global Buyer Protection'
+                : cms.modals.safetyTitle || 'Safety tips'}
             </h3>
             <ul className="text-[11px] text-gray-600 space-y-1.5 list-disc pl-4 marker:text-gray-400">
-              {(cms.modals.safetyTips && cms.modals.safetyTips.length > 0
+              {(isDropshipIntl
+                ? [
+                    {
+                      title: '100% JI Trust Escrow:',
+                      body: 'Your payment stays protected by ji.africa — never transfer cash outside checkout.',
+                    },
+                    {
+                      title: 'Tracked Air Cargo & Customs:',
+                      body: 'International air freight & Lagos clearing are included, with email alerts at every milestone.',
+                    },
+                    {
+                      title: '48-Hour Delivery Inspection:',
+                      body: 'Your inspection window only starts AFTER the item is delivered to your address in Nigeria.',
+                    },
+                  ]
+                : cms.modals.safetyTips && cms.modals.safetyTips.length > 0
                 ? cms.modals.safetyTips
                 : [
                     { title: 'Inspect before paying:', body: 'Avoid sending money upfront before inspecting your item.' },

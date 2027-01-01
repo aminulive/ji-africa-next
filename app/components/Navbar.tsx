@@ -539,7 +539,7 @@ function NavbarContent() {
                       setSearchQuery(e.target.value);
                       setShowSuggestions(true);
                     }}
-                    placeholder="Search phones, cars, fashion..."
+                    placeholder="Search phones, cars..."
                     className={`w-full pl-8 sm:pl-9 ${
                       searchQuery ? 'pr-24 sm:pr-28' : 'pr-[4.5rem] sm:pr-20'
                     } rounded-lg focus:outline-none transition ${
@@ -642,7 +642,7 @@ function NavbarContent() {
                 type="button"
                 onClick={toggleDarkMode}
                 aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-                className={`p-2 -m-1 transition flex items-center justify-center rounded-lg cursor-pointer ${
+                className={`p-2 -m-1 transition flex items-center justify-center rounded-lg cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange/50 ${
                   isScrolled
                     ? 'text-white/90 hover:text-white hover:bg-white/15'
                     : 'text-gray-500 hover:text-brand-orange'

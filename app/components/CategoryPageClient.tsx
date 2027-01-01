@@ -312,6 +312,15 @@ export default function CategoryPageClient({
         const k = String(ad.subcategory).toLowerCase();
         subCounts[k] = (subCounts[k] || 0) + 1;
       }
+      if (
+        ad.secondary_subcategory &&
+        Number(ad.secondary_category_id) === Number(activeCategory.id)
+      ) {
+        const sk = String(ad.secondary_subcategory).toLowerCase();
+        if (sk !== String(ad.subcategory || "").toLowerCase()) {
+          subCounts[sk] = (subCounts[sk] || 0) + 1;
+        }
+      }
       const adBrand = String(ad.brand || "").toLowerCase();
       const adTitle = String(ad.title || "").toLowerCase();
       for (const b of specConfig.brands) {
@@ -1010,50 +1019,63 @@ export default function CategoryPageClient({
               })}
             </div>
 
-            {/* Visual Brand Cards Strip */}
-            {specConfig.brands.length > 0 && (
-              <div className="flex items-center gap-2.5 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-                {specConfig.brands.map((b) => {
-                  const isBrandActive = brandFilter.toLowerCase() === b.name.toLowerCase();
-                  return (
-                    <button
-                      key={b.name}
-                      type="button"
-                      onClick={() => {
-                        setBrandFilter(isBrandActive ? "all" : b.name);
-                        setModelFilter("");
-                      }}
-                      className={
-                        "flex flex-col items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border transition shrink-0 min-w-[82px] " +
-                        (isBrandActive
-                          ? "border-brand-orange bg-orange-50 dark:bg-brand-orange/15 shadow-xs"
-                          : "border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 hover:border-brand-orange")
-                      }
-                    >
-                      <span
+            {/* Visual Brand Cards Strip (hide 0-ad brands so subcategories stay clean & relevant) */}
+            {(() => {
+              const relevantBrands = specConfig.brands.filter((b) => {
+                const isBrandActive = brandFilter.toLowerCase() === b.name.toLowerCase();
+                return isBrandActive || (facetStats.brandCounts[b.name] || 0) > 0;
+              });
+              if (relevantBrands.length === 0) return null;
+              return (
+                <div className="flex items-center gap-2.5 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+                  {relevantBrands.map((b) => {
+                    const isBrandActive = brandFilter.toLowerCase() === b.name.toLowerCase();
+                    const brandCount = facetStats.brandCounts[b.name] || 0;
+                    return (
+                      <button
+                        key={b.name}
+                        type="button"
+                        onClick={() => {
+                          setBrandFilter(isBrandActive ? "all" : b.name);
+                          setModelFilter("");
+                        }}
                         className={
-                          "w-8 h-8 rounded-full " +
-                          b.bg +
-                          " " +
-                          b.text +
-                          " flex items-center justify-center font-black text-[10px] tracking-tight shadow-xs"
+                          "flex flex-col items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border transition shrink-0 min-w-[92px] " +
+                          (isBrandActive
+                            ? "border-brand-orange bg-orange-50 dark:bg-brand-orange/15 shadow-xs"
+                            : "border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 hover:border-brand-orange")
                         }
                       >
-                        {b.code}
-                      </span>
-                      <span
-                        className={
-                          "text-[11px] font-bold truncate max-w-[74px] " +
-                          (isBrandActive ? "text-brand-orange" : "text-gray-700 dark:text-neutral-200")
-                        }
-                      >
-                        {b.name}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+                        <span
+                          className={
+                            "w-8 h-8 rounded-full " +
+                            b.bg +
+                            " " +
+                            b.text +
+                            " flex items-center justify-center font-black text-[10px] tracking-tight shadow-xs"
+                          }
+                        >
+                          {b.code}
+                        </span>
+                        <span
+                          className={
+                            "text-[11px] font-bold whitespace-nowrap " +
+                            (isBrandActive ? "text-brand-orange" : "text-gray-700 dark:text-neutral-200")
+                          }
+                        >
+                          {b.name}
+                        </span>
+                        {brandCount > 0 && (
+                          <span className="text-[9.5px] font-semibold text-gray-400 leading-none">
+                            {brandCount} {brandCount === 1 ? "ad" : "ads"}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })()}
 
             {/* Deeper Level-3 Subcategory Pills if inside a Subcategory */}
             {activeSubNode && activeSubNode.children && activeSubNode.children.length > 0 && (
