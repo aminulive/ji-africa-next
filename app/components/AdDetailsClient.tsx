@@ -69,6 +69,20 @@ function buildHeroImgSrcSet(resolvedUrl: string): string | undefined {
   return `${mobileUrl} 640w, ${resolvedUrl} 1200w`;
 }
 
+function cleanDisplayDescription(raw: unknown): string {
+  return String(raw || '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/\b(?:Product\s*Image|Size\s*Information|Packing\s*List)\s*:?\s*$/gi, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 function resolveImg(path: string, width = 1200) {
   if (!path) return '';
   const safeWidth = typeof width === 'number' && width >= 60 ? width : 1200;
@@ -1303,7 +1317,7 @@ export default function AdDetailsClient({
             )}
 
             {!isUnavailable && !isOwner && !isAffiliateDeal && !isDropshipIntl && (
-              <div className="grid grid-cols-2 gap-2">
+              <div className={`grid ${ad.is_negotiable ? 'grid-cols-2' : 'grid-cols-1'} gap-2`}>
                 <button
                   type="button"
                   disabled={startingChat}
@@ -1313,13 +1327,15 @@ export default function AdDetailsClient({
                   <MessageCircle className="w-3.5 h-3.5 text-brand-orange shrink-0" />
                   {startingChat ? 'Opening...' : 'Chat / Quote'}
                 </button>
-                <button
-                  type="button"
-                  onClick={handleOpenOfferModal}
-                  className="min-h-[42px] py-2.5 px-3 bg-orange-50 text-brand-orange border border-orange-200 rounded-xl text-xs font-black"
-                >
-                  Make an Offer
-                </button>
+                {ad.is_negotiable && (
+                  <button
+                    type="button"
+                    onClick={handleOpenOfferModal}
+                    className="min-h-[42px] py-2.5 px-3 bg-orange-50 text-brand-orange border border-orange-200 rounded-xl text-xs font-black"
+                  >
+                    Make an Offer
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -1410,7 +1426,7 @@ export default function AdDetailsClient({
             <div className="pt-5">
               <h3 className="text-sm font-bold text-gray-800 mb-2">Description</h3>
               <p className="text-sm text-gray-600 whitespace-pre-wrap leading-relaxed">
-                {ad.description}
+                {cleanDisplayDescription(ad.description)}
               </p>
             </div>
 
@@ -1710,7 +1726,8 @@ export default function AdDetailsClient({
                       {replyLabel ? replyLabel : 'Responds via in-app chat'}
                     </span>
                     {sellerMetrics?.responseRatePct !== null &&
-                      sellerMetrics?.responseRatePct !== undefined && (
+                      sellerMetrics?.responseRatePct !== undefined &&
+                      Number(sellerMetrics.responseRatePct) > 0 && (
                         <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded shrink-0">
                           {sellerMetrics.responseRatePct}% reply rate
                         </span>
@@ -1806,7 +1823,7 @@ export default function AdDetailsClient({
           })()}
 
           {/* CARD 3: JI Trust Escrow & Make an Offer (Desktop — hidden on JI Global since Card 1 already hosts primary Order Safely button) */}
-          {!isUnavailable && !isAffiliateDeal && !isDropshipIntl && (ad.ji_trust_enabled || !isOwner) && (
+          {!isUnavailable && !isAffiliateDeal && !isDropshipIntl && (ad.ji_trust_enabled || (!isOwner && ad.is_negotiable)) && (
             <div className="hidden lg:block bg-white rounded-xl border border-gray-200 p-4 shadow-xs space-y-2.5">
               {ad.ji_trust_enabled && (
                 <div className="space-y-1.5">
@@ -1836,7 +1853,7 @@ export default function AdDetailsClient({
                 </div>
               )}
 
-              {!isOwner && !isDropshipIntl && (
+              {!isOwner && !isDropshipIntl && ad.is_negotiable && (
                 <button
                   type="button"
                   onClick={handleOpenOfferModal}
@@ -1863,7 +1880,7 @@ export default function AdDetailsClient({
               <button
                 type="button"
                 onClick={handleToggleSave}
-                className="py-2 bg-gray-50 hover:bg-gray-100 border border-gray-200 text-gray-700 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition"
+                className="min-h-[40px] py-2 bg-gray-50 hover:bg-gray-100 border border-gray-200 text-gray-700 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition"
               >
                 <Heart
                   className={`w-3.5 h-3.5 ${
@@ -1876,14 +1893,14 @@ export default function AdDetailsClient({
                 href={whatsappShareLink}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="py-2 bg-gray-50 hover:bg-gray-100 border border-gray-200 text-[#128C7E] rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition"
+                className="min-h-[40px] py-2 bg-gray-50 hover:bg-gray-100 border border-gray-200 text-[#128C7E] rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition"
               >
                 <MessageCircle className="w-3.5 h-3.5" /> Forward
               </a>
               <button
                 type="button"
                 onClick={handleTriggerShare}
-                className="py-2 bg-gray-50 hover:bg-gray-100 border border-gray-200 text-gray-700 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition"
+                className="min-h-[40px] py-2 bg-gray-50 hover:bg-gray-100 border border-gray-200 text-gray-700 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition"
               >
                 <Share2 className="w-3.5 h-3.5" /> Share
               </button>
@@ -1896,7 +1913,7 @@ export default function AdDetailsClient({
                   setReportReason('Item is Out of Stock / Unavailable');
                   setShowReportModal(true);
                 }}
-                className="py-2 px-2 bg-white hover:bg-amber-50 text-amber-800 border border-gray-200 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition"
+                className="min-h-[40px] py-2 px-2 bg-white hover:bg-amber-50 text-amber-800 border border-gray-200 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition"
               >
                 <Flag className="w-3 h-3 text-amber-600 shrink-0" /> Out of Stock
               </button>
@@ -1906,7 +1923,7 @@ export default function AdDetailsClient({
                   setReportReason('Suspected scam or fraud');
                   setShowReportModal(true);
                 }}
-                className="py-2 px-2 bg-white hover:bg-red-50 text-red-600 border border-gray-200 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition"
+                className="min-h-[40px] py-2 px-2 bg-white hover:bg-red-50 text-red-600 border border-gray-200 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition"
               >
                 <Flag className="w-3 h-3 shrink-0" /> Report Abuse
               </button>
@@ -2660,26 +2677,26 @@ export default function AdDetailsClient({
                 href={affiliateUrl}
                 target="_blank"
                 rel="noopener noreferrer sponsored"
-                className="flex-1 py-2.5 px-3 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-sm"
+                className="flex-1 min-h-[42px] py-2.5 px-3 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-sm whitespace-nowrap"
               >
                 <ExternalLink className="w-4 h-4 shrink-0" />
-                <span>Shop on {affiliatePartner}</span>
+                <span className="truncate">Shop on {affiliatePartner}</span>
               </a>
             ) : ad.ji_trust_enabled ? (
               <button
                 type="button"
                 onClick={openTrustCheckout}
-                className="flex-1 py-2.5 px-3 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-sm"
+                className="flex-1 min-h-[42px] py-2.5 px-3 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-sm whitespace-nowrap"
               >
                 <ShieldCheck className="w-4 h-4 shrink-0" />
-                <span>{isDropshipIntl ? 'Order with JI Trust' : 'JI Trust'}</span>
+                <span>{isDropshipIntl ? 'Order Safe' : 'JI Trust'}</span>
               </button>
             ) : (
               hasSellerContact && (
                 currentUser && formattedPhone ? (
                   <a
                     href={`tel:${formattedPhone}`}
-                    className="flex-1 py-2.5 px-3 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-sm"
+                    className="flex-1 min-h-[42px] py-2.5 px-3 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-sm whitespace-nowrap"
                   >
                     <Phone className="w-3.5 h-3.5 shrink-0" />
                     <span>Call</span>
@@ -2689,7 +2706,7 @@ export default function AdDetailsClient({
                     type="button"
                     disabled={loadingContact}
                     onClick={handleShowContact}
-                    className="flex-1 py-2.5 px-3 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50"
+                    className="flex-1 min-h-[42px] py-2.5 px-3 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-sm whitespace-nowrap disabled:opacity-50"
                   >
                     <Phone className="w-3.5 h-3.5 shrink-0" />
                     <span>Call</span>
@@ -2702,7 +2719,7 @@ export default function AdDetailsClient({
                 type="button"
                 disabled={loadingContact}
                 onClick={handleOpenWhatsApp}
-                className="flex-1 py-2.5 px-3 bg-[#25D366] hover:bg-[#128C7E] text-white rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50"
+                className="flex-1 min-h-[42px] py-2.5 px-3 bg-[#25D366] hover:bg-[#128C7E] text-white rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-sm whitespace-nowrap disabled:opacity-50"
               >
                 <MessageCircle className="w-4 h-4 shrink-0" />
                 <span>WhatsApp</span>

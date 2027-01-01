@@ -663,7 +663,9 @@ export default function CategoryPageClient({
                   </span>
                   <span className={checked ? "font-bold text-brand-orange" : ""}>{pr.label}</span>
                 </span>
-                <span className="text-[11px] text-gray-400">• {count} ads</span>
+                <span className="text-[11px] text-gray-400">
+                  • {count} {count === 1 ? "ad" : "ads"}
+                </span>
               </label>
             );
           })}
@@ -716,8 +718,17 @@ export default function CategoryPageClient({
         </label>
       </div>
 
-      {/* 5. Brand / Make Panel (Jiji-Style Search + Radio List) */}
-      {specConfig.brands.length > 0 && (
+      {/* 5. Brand / Make Panel (Hide 0-count brands unless actively searched or selected) */}
+      {specConfig.brands.length > 0 && (() => {
+        const visibleSidebarBrands = filteredSidebarBrands.filter((b) => {
+          const isSelected = brandFilter.toLowerCase() === b.name.toLowerCase();
+          const count = facetStats.brandCounts[b.name] || 0;
+          return isSelected || count > 0 || brandSearch.trim().length > 0;
+        });
+        if (visibleSidebarBrands.length === 0 && !brandSearch.trim() && brandFilter === "all") {
+          return null;
+        }
+        return (
         <div className="bg-white dark:bg-neutral-900 rounded-xl border border-gray-200 dark:border-neutral-800 p-3.5 shadow-2xs space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-black text-gray-900 dark:text-neutral-100">
@@ -769,7 +780,7 @@ export default function CategoryPageClient({
               </span>
             </label>
 
-            {filteredSidebarBrands.map((b) => {
+            {visibleSidebarBrands.map((b) => {
               const isSelected = brandFilter.toLowerCase() === b.name.toLowerCase();
               const count = facetStats.brandCounts[b.name] || 0;
               return (
@@ -798,7 +809,8 @@ export default function CategoryPageClient({
             })}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* 6. Model Panel (appears when a Brand is selected) */}
       {selectedBrandObj && selectedBrandObj.models.length > 0 && (
@@ -842,8 +854,14 @@ export default function CategoryPageClient({
         </div>
       )}
 
-      {/* 7. Type / Style Panel */}
-      {specConfig.types.length > 0 && (
+      {/* 7. Type / Style Panel (hide 0-count types unless selected) */}
+      {specConfig.types.length > 0 && (() => {
+        const visibleTypes = specConfig.types.filter((t) => {
+          const checked = typeFilter.toLowerCase() === t.toLowerCase();
+          return checked || (facetStats.typeCounts[t] || 0) > 0;
+        });
+        if (visibleTypes.length === 0) return null;
+        return (
         <div className="bg-white dark:bg-neutral-900 rounded-xl border border-gray-200 dark:border-neutral-800 p-3.5 shadow-2xs space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-black text-gray-900 dark:text-neutral-100">Type</span>
@@ -858,7 +876,7 @@ export default function CategoryPageClient({
             )}
           </div>
           <div className="space-y-1.5 max-h-48 overflow-y-auto">
-            {specConfig.types.map((t) => {
+            {visibleTypes.map((t) => {
               const checked = typeFilter.toLowerCase() === t.toLowerCase();
               const count = facetStats.typeCounts[t] || 0;
               return (
@@ -881,9 +899,17 @@ export default function CategoryPageClient({
             })}
           </div>
         </div>
-      )}
+        );
+      })()}
 
-      {/* 8. Condition Panel */}
+      {/* 8. Condition Panel (hide 0-count conditions unless selected) */}
+      {(() => {
+        const visibleConditions = specConfig.conditions.filter((c) => {
+          const checked = conditionFilter.toLowerCase() === c.toLowerCase();
+          return checked || (facetStats.conditionCounts[c] || 0) > 0;
+        });
+        if (visibleConditions.length === 0) return null;
+        return (
       <div className="bg-white dark:bg-neutral-900 rounded-xl border border-gray-200 dark:border-neutral-800 p-3.5 shadow-2xs space-y-2">
         <div className="flex items-center justify-between">
           <span className="text-xs font-black text-gray-900 dark:text-neutral-100">Condition</span>
@@ -898,7 +924,7 @@ export default function CategoryPageClient({
           )}
         </div>
         <div className="space-y-1.5">
-          {specConfig.conditions.map((c) => {
+          {visibleConditions.map((c) => {
             const checked = conditionFilter.toLowerCase() === c.toLowerCase();
             const count = facetStats.conditionCounts[c] || 0;
             return (
@@ -921,6 +947,8 @@ export default function CategoryPageClient({
           })}
         </div>
       </div>
+        );
+      })()}
     </div>
   );
 

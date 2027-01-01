@@ -1006,7 +1006,8 @@ function ShopContent({ initialShopData, initialIdentifier }: ShopClientProps) {
                       <Clock className="w-3 h-3 text-brand-orange shrink-0" />
                       {replySpeedLabel}
                       {sellerMetrics?.responseRatePct !== null &&
-                        sellerMetrics?.responseRatePct !== undefined && (
+                        sellerMetrics?.responseRatePct !== undefined &&
+                        Number(sellerMetrics.responseRatePct) > 0 && (
                           <span className="text-emerald-600 dark:text-emerald-400">
                             ({sellerMetrics.responseRatePct}% reply rate)
                           </span>
@@ -1159,9 +1160,10 @@ function ShopContent({ initialShopData, initialIdentifier }: ShopClientProps) {
                 </p>
                 <p className="text-[10px] text-gray-500 dark:text-neutral-400">
                   {sellerMetrics.responseRatePct !== null &&
-                  sellerMetrics.responseRatePct !== undefined
+                  sellerMetrics.responseRatePct !== undefined &&
+                  Number(sellerMetrics.responseRatePct) > 0
                     ? `${sellerMetrics.responseRatePct}% reply rate`
-                    : `${sellerMetrics.totalThreads ?? 0} chat threads`}
+                    : "In-app chat enabled"}
                 </p>
               </div>
               <div className="rounded-xl bg-gray-50 dark:bg-neutral-800/70 border border-gray-200/70 dark:border-neutral-700/70 px-3 py-2">

@@ -219,7 +219,7 @@ export default function LocationModal({
               placeholder={
                 selectedState
                   ? `Search LGAs in ${selectedState.name}...`
-                  : 'Search state or LGA (e.g., Ikeja, Kaduna, Wuse)...'
+                  : 'Search state or LGA (e.g. Ikeja, Wuse)...'
               }
               className="w-full pl-10 pr-4 py-2.5 bg-white border border-brand-orange rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-orange/20 transition"
             />

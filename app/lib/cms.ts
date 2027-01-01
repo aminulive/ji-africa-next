@@ -236,7 +236,7 @@ export const DEFAULT_SITE_CMS: SiteCmsConfig = {
     newsletterTitle: "Get Weekly Hot Deals & Price Drops",
     newsletterSubtitle:
       "Join verified Nigerian buyers & sellers receiving Friday deal alerts.",
-    copyrightText: "© 2026 JI AFRICA LIMITED. Built for Nigeria & Africa. 🇳🇬",
+    copyrightText: "© 2027 JI AFRICA LIMITED. Built for Nigeria & Africa. 🇳🇬",
     bottomTagline: "Lightweight • Ultra-Fast • WhatsApp Direct • JI Trust Escrow",
     showSkyline: true,
     showFlags: true,

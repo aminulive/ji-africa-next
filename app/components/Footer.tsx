@@ -516,7 +516,7 @@ export default function Footer() {
 
           {/* Bottom Legal & Brand Strip */}
           <div className="mt-6 pt-5 border-t border-gray-800/80 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-gray-400">
-            <p>{cms.footer.copyrightText}</p>
+            <p>{(cms.footer.copyrightText || '').replace(/©\s*2026\b/, '© 2027')}</p>
             <p className="text-gray-300 font-medium">
               {cms.footer.bottomTagline}
             </p>
