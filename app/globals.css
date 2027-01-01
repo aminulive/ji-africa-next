@@ -4,7 +4,7 @@
 @theme {
   --color-brand-orange: #C2410C;
   --color-brand-dark: #111827;
-  --color-brand-bg: #F9FAFB;
+  --color-brand-bg: #F1F2F4;
 }
 
 body {
@@ -111,6 +111,32 @@ html.dark .ji-spec-label {
 .text-brand-orange { color: #C2410C !important; }
 .border-brand-orange { border-color: #C2410C !important; }
 html.dark .text-brand-orange { color: #FB923C !important; }
+
+/* Scrolled Brand-Orange Sticky Navbar Input & Action Harmony (Light + Dark) */
+.ji-scrolled-search {
+  background-color: #ffffff !important;
+  color: #111827 !important;
+  border-color: rgba(255, 255, 255, 0.92) !important;
+}
+.ji-scrolled-search::placeholder {
+  color: #6b7280 !important;
+}
+html.dark .ji-scrolled-search {
+  background-color: #18181b !important;
+  color: #f4f4f5 !important;
+  border-color: rgba(255, 255, 255, 0.25) !important;
+}
+html.dark .ji-scrolled-search::placeholder {
+  color: #a1a1aa !important;
+}
+.ji-scrolled-signin {
+  background-color: #ffffff !important;
+  color: #C2410C !important;
+  border-color: #ffffff !important;
+}
+.ji-scrolled-signin:hover {
+  background-color: #fff7ed !important;
+}
 
 /* Light Mode Clean Surface Polish */
 html:not(.dark) .ji-light-pill {

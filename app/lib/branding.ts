@@ -2,9 +2,11 @@ export interface SiteBranding {
   siteName: string;
   logoLightUrl: string | null;
   logoDarkUrl: string | null;
+  logoScrolledUrl: string | null;
   faviconUrl: string | null;
   faviconMime: string | null;
   logoMaxHeight: number;
+  footerLogoMaxHeight: number;
   version: string;
   updatedAt: string | null;
 }
@@ -19,9 +21,11 @@ export const DEFAULT_BRANDING: SiteBranding = {
   siteName: 'ji.africa',
   logoLightUrl: null,
   logoDarkUrl: null,
+  logoScrolledUrl: null,
   faviconUrl: null,
   faviconMime: null,
   logoMaxHeight: 32,
+  footerLogoMaxHeight: 44,
   version: '0',
   updatedAt: null,
 };
@@ -30,6 +34,12 @@ export function clampLogoHeight(raw: unknown): number {
   const n = Number(raw);
   if (!Number.isFinite(n)) return 32;
   return Math.max(20, Math.min(64, Math.round(n)));
+}
+
+export function clampFooterLogoHeight(raw: unknown): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return 44;
+  return Math.max(24, Math.min(96, Math.round(n)));
 }
 
 export function normalizeBranding(raw: unknown): SiteBranding {
@@ -48,9 +58,11 @@ export function normalizeBranding(raw: unknown): SiteBranding {
     siteName,
     logoLightUrl: cleanUrl(src.logoLightUrl),
     logoDarkUrl: cleanUrl(src.logoDarkUrl),
+    logoScrolledUrl: cleanUrl(src.logoScrolledUrl),
     faviconUrl: cleanUrl(src.faviconUrl),
     faviconMime: typeof src.faviconMime === 'string' && src.faviconMime.trim() ? src.faviconMime.trim() : null,
     logoMaxHeight: clampLogoHeight(src.logoMaxHeight),
+    footerLogoMaxHeight: clampFooterLogoHeight(src.footerLogoMaxHeight),
     version: typeof src.version === 'string' && src.version.trim() ? src.version.trim() : '0',
     updatedAt: typeof src.updatedAt === 'string' ? src.updatedAt : null,
   };

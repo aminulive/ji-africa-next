@@ -24,7 +24,7 @@ import {
   withAssetVersion,
 } from '../../lib/branding';
 
-type AssetSlot = 'logo_light' | 'logo_dark' | 'favicon';
+type AssetSlot = 'logo_light' | 'logo_dark' | 'logo_scrolled' | 'favicon';
 
 interface BrandingSettingsPanelProps {
   apiUrl: string;
@@ -42,8 +42,8 @@ const SLOT_META: {
   title: string;
   desc: string;
   maxMb: number;
-  previewBg: 'light' | 'dark' | 'checker';
-  field: 'logoLightUrl' | 'logoDarkUrl' | 'faviconUrl';
+  previewBg: 'light' | 'dark' | 'orange' | 'checker';
+  field: 'logoLightUrl' | 'logoDarkUrl' | 'logoScrolledUrl' | 'faviconUrl';
 }[] = [
   {
     slot: 'logo_light',
@@ -56,10 +56,18 @@ const SLOT_META: {
   {
     slot: 'logo_dark',
     title: 'Dark Mode Logo',
-    desc: 'Shown in Navbar and Login in dark mode, and always used in the dark Footer.',
+    desc: 'Shown in Dark Navbar, Footer, and as the default logo on the orange scrolled Navbar.',
     maxMb: 5,
     previewBg: 'dark',
     field: 'logoDarkUrl',
+  },
+  {
+    slot: 'logo_scrolled',
+    title: 'Scrolled Orange Navbar Logo',
+    desc: 'Optional custom logo shown when the sticky Navbar turns brand orange on scroll. Falls back to your Dark Mode Logo if empty.',
+    maxMb: 5,
+    previewBg: 'orange',
+    field: 'logoScrolledUrl',
   },
   {
     slot: 'favicon',
@@ -99,6 +107,7 @@ export default function BrandingSettingsPanel({
   const [branding, setBranding] = useState<SiteBranding>(DEFAULT_BRANDING);
   const [siteNameInput, setSiteNameInput] = useState(DEFAULT_BRANDING.siteName);
   const [heightInput, setHeightInput] = useState(DEFAULT_BRANDING.logoMaxHeight);
+  const [footerHeightInput, setFooterHeightInput] = useState(DEFAULT_BRANDING.footerLogoMaxHeight);
   const [error, setError] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
   const [lastRevalidated, setLastRevalidated] = useState<boolean | null>(null);
@@ -106,6 +115,7 @@ export default function BrandingSettingsPanel({
   const fileInputRefs = useRef<Record<AssetSlot, HTMLInputElement | null>>({
     logo_light: null,
     logo_dark: null,
+    logo_scrolled: null,
     favicon: null,
   });
 
@@ -114,6 +124,7 @@ export default function BrandingSettingsPanel({
     setBranding(next);
     setSiteNameInput(next.siteName);
     setHeightInput(next.logoMaxHeight);
+    setFooterHeightInput(next.footerLogoMaxHeight);
     setGlobalBranding(next);
     if (typeof revalidated === 'boolean') setLastRevalidated(revalidated);
   };
@@ -270,6 +281,7 @@ export default function BrandingSettingsPanel({
         body: JSON.stringify({
           siteName: siteNameInput.trim() || 'ji.africa',
           logoMaxHeight: heightInput,
+          footerLogoMaxHeight: footerHeightInput,
         }),
       });
       const data = await res.json();
@@ -318,6 +330,7 @@ export default function BrandingSettingsPanel({
     ...branding,
     siteName: siteNameInput.trim() || 'ji.africa',
     logoMaxHeight: heightInput,
+    footerLogoMaxHeight: footerHeightInput,
   };
 
   const faviconPreviewSrc = withAssetVersion(branding.faviconUrl, branding.version);
@@ -407,23 +420,33 @@ export default function BrandingSettingsPanel({
       )}
 
       {/* Live Preview Strip */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
         <div className="rounded-xl border border-gray-200 bg-white p-4 flex flex-col justify-between gap-3">
           <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-gray-500">
             <Sun className="w-3.5 h-3.5 text-amber-500" />
-            Light Navbar / Login Preview
+            Light Navbar Preview
           </div>
-          <div className="min-h-[58px] rounded-lg border border-gray-100 bg-gray-50/70 px-4 flex items-center">
+          <div className="min-h-[66px] rounded-lg border border-gray-100 bg-gray-50/70 px-4 flex items-center">
             <BrandLogo placement="navbar" surface="light" overrideBranding={previewOverride} />
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-orange-700/40 bg-brand-orange p-4 flex flex-col justify-between gap-3">
+          <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-white/90">
+            <Sun className="w-3.5 h-3.5 text-amber-300" />
+            Orange Scrolled Navbar
+          </div>
+          <div className="min-h-[66px] rounded-lg border border-white/20 bg-black/10 px-4 flex items-center">
+            <BrandLogo placement="navbar" surface="scrolled" overrideBranding={previewOverride} />
           </div>
         </div>
 
         <div className="rounded-xl border border-neutral-800 bg-neutral-950 p-4 flex flex-col justify-between gap-3">
           <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-neutral-400">
             <Moon className="w-3.5 h-3.5 text-orange-400" />
-            Dark Navbar &amp; Footer Preview
+            Footer Preview ({footerHeightInput}px)
           </div>
-          <div className="min-h-[58px] rounded-lg border border-neutral-800 bg-neutral-900 px-4 flex items-center">
+          <div className="min-h-[66px] rounded-lg border border-neutral-800 bg-neutral-900 px-4 py-2 flex items-center">
             <BrandLogo placement="footer" surface="dark" overrideBranding={previewOverride} />
           </div>
         </div>
@@ -431,9 +454,9 @@ export default function BrandingSettingsPanel({
         <div className="rounded-xl border border-gray-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-4 flex flex-col justify-between gap-3">
           <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-gray-500 dark:text-neutral-400">
             <Globe className="w-3.5 h-3.5 text-brand-orange" />
-            Browser Tab Favicon Preview
+            Browser Tab Favicon
           </div>
-          <div className="min-h-[58px] rounded-lg bg-gray-100 dark:bg-neutral-800 px-3 flex items-center">
+          <div className="min-h-[66px] rounded-lg bg-gray-100 dark:bg-neutral-800 px-3 flex items-center">
             <div className="inline-flex items-center gap-2 bg-white dark:bg-neutral-950 border border-gray-200 dark:border-neutral-700 rounded-t-lg px-3 py-2 shadow-xs max-w-full">
               {faviconPreviewSrc ? (
                 <img
@@ -455,7 +478,7 @@ export default function BrandingSettingsPanel({
       </div>
 
       {/* Upload Cards */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         {SLOT_META.map(({ slot, title, desc, maxMb, previewBg, field }) => {
           const currentUrl = withAssetVersion(branding[field], branding.version);
           const isBusy = busySlot === slot;
@@ -496,7 +519,11 @@ export default function BrandingSettingsPanel({
               </div>
 
               <div
-                style={checkerStyle(previewBg === 'dark')}
+                style={
+                  previewBg === 'orange'
+                    ? { backgroundColor: '#C2410C' }
+                    : checkerStyle(previewBg === 'dark')
+                }
                 className="h-28 rounded-xl border border-gray-200 dark:border-neutral-700 flex items-center justify-center p-3 overflow-hidden relative"
               >
                 {currentUrl ? (
@@ -510,8 +537,12 @@ export default function BrandingSettingsPanel({
                     }
                   />
                 ) : (
-                  <span className="text-[11px] font-bold text-gray-500 dark:text-neutral-400 bg-white/80 dark:bg-neutral-900/80 px-2.5 py-1 rounded-full">
-                    {slot === 'favicon' ? 'Using default icon' : 'Using text wordmark'}
+                  <span className="text-[11px] font-bold text-gray-500 dark:text-neutral-400 bg-white/85 dark:bg-neutral-900/85 px-2.5 py-1 rounded-full">
+                    {slot === 'favicon'
+                      ? 'Using default icon'
+                      : slot === 'logo_scrolled'
+                      ? 'Using Dark Mode logo'
+                      : 'Using text wordmark'}
                   </span>
                 )}
               </div>
@@ -581,7 +612,7 @@ export default function BrandingSettingsPanel({
       {/* Site Name & Logo Height Controls */}
       <form
         onSubmit={handleSaveMeta}
-        className="bg-white dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 rounded-2xl p-5 grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-4 items-end"
+        className="bg-white dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 rounded-2xl p-5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-[1.1fr_1fr_1fr_auto] gap-4 items-end"
       >
         <div>
           <label className="block text-[11px] font-extrabold uppercase tracking-wider text-gray-500 dark:text-neutral-400 mb-1.5">
@@ -607,10 +638,28 @@ export default function BrandingSettingsPanel({
           <input
             type="range"
             min={24}
-            max={48}
+            max={64}
             step={1}
             value={heightInput}
             onChange={(e) => setHeightInput(Number(e.target.value))}
+            className="w-full accent-brand-orange cursor-pointer"
+          />
+        </div>
+
+        <div>
+          <div className="flex items-center justify-between mb-1.5">
+            <label className="text-[11px] font-extrabold uppercase tracking-wider text-gray-500 dark:text-neutral-400">
+              Footer Logo Height
+            </label>
+            <span className="text-xs font-black text-brand-orange">{footerHeightInput}px</span>
+          </div>
+          <input
+            type="range"
+            min={24}
+            max={88}
+            step={1}
+            value={footerHeightInput}
+            onChange={(e) => setFooterHeightInput(Number(e.target.value))}
             className="w-full accent-brand-orange cursor-pointer"
           />
         </div>
@@ -634,6 +683,8 @@ export default function BrandingSettingsPanel({
             ? 'Choose Light Mode Logo from Media Library'
             : pickerSlot === 'logo_dark'
             ? 'Choose Dark Mode Logo from Media Library'
+            : pickerSlot === 'logo_scrolled'
+            ? 'Choose Scrolled Orange Navbar Logo from Media Library'
             : 'Choose Site Favicon from Media Library'
         }
         apiUrl={apiUrl}

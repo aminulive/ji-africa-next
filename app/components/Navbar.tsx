@@ -59,6 +59,44 @@ function NavbarContent() {
 
   const [menuOpen, setMenuOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
+  const [isScrolled, setIsScrolled] = useState(false);
+
+  useEffect(() => {
+    let rafId: number | null = null;
+    const evaluateScroll = () => {
+      rafId = null;
+      const heroEl = document.getElementById('ji-hero-section');
+      if (heroEl) {
+        const bottom = heroEl.getBoundingClientRect().bottom;
+        setIsScrolled((prev) => {
+          if (!prev && bottom <= 72) return true;
+          if (prev && bottom >= 150) return false;
+          return prev;
+        });
+      } else {
+        const y = window.scrollY;
+        setIsScrolled((prev) => {
+          if (!prev && y > 240) return true;
+          if (prev && y < 145) return false;
+          return prev;
+        });
+      }
+    };
+
+    const onScroll = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(evaluateScroll);
+    };
+
+    evaluateScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, [pathname]);
 
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent | TouchEvent) => {
@@ -440,28 +478,60 @@ function NavbarContent() {
 
   return (
     <>
-      <header className="bg-white border-b border-gray-200 sticky top-0 z-50 text-gray-900 shadow-sm">
-        <div className="max-w-6xl mx-auto px-3 sm:px-5 lg:px-6">
-          <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-y-2 lg:gap-x-3 py-2 lg:py-2.5">
-            {/* Logo (slightly scaled down on mobile for visual balance) */}
+      <header
+        className={`sticky top-0 z-50 transition-all duration-200 ${
+          isScrolled
+            ? 'bg-brand-orange border-b border-orange-900/30 text-white shadow-lg'
+            : 'bg-white border-b border-gray-200/90 text-gray-900 shadow-xs'
+        }`}
+      >
+        <div
+          className={`mx-auto px-3 sm:px-5 lg:px-6 transition-all duration-200 ${
+            isScrolled ? 'max-w-7xl' : 'max-w-6xl'
+          }`}
+        >
+          <div
+            className={`flex flex-wrap lg:flex-nowrap items-center justify-between lg:gap-x-3.5 transition-all duration-200 ${
+              isScrolled
+                ? 'gap-y-2.5 pt-3 pb-4 sm:pt-3.5 sm:pb-4 lg:py-4'
+                : 'gap-y-2 py-2 lg:py-2.5'
+            }`}
+          >
+            {/* Logo (switches to dark-mode / custom scrolled logo when navbar turns brand orange) */}
             <div className="order-1 flex items-center shrink-0 min-w-0">
               <Link
                 href="/"
-                className="flex items-center shrink-0 origin-left scale-[0.78] sm:scale-100"
+                className="flex items-center shrink-0 origin-left scale-[0.82] sm:scale-100"
                 aria-label="Home"
               >
-                <BrandLogo placement="navbar" surface="auto" priority />
+                <BrandLogo
+                  placement="navbar"
+                  surface={isScrolled ? 'scrolled' : 'auto'}
+                  priority
+                />
               </Link>
             </div>
 
-            {/* Live Search & Location Filter Box (full row under navbar on portrait & landscape phones; inline at lg+) */}
-            <div className="order-3 lg:order-2 w-full lg:w-auto lg:flex-1 lg:max-w-xl flex items-center gap-1.5 sm:gap-2">
+            {/* Live Search & Location Filter Box (wider & slightly taller when scrolled for easy reach) */}
+            <div
+              className={`order-3 lg:order-2 w-full lg:w-auto lg:flex-1 flex items-center gap-1.5 sm:gap-2 transition-all duration-200 ${
+                isScrolled ? 'lg:max-w-2xl' : 'lg:max-w-xl'
+              }`}
+            >
               <button
                 type="button"
                 onClick={() => setShowLocationModal(true)}
-                className="flex items-center gap-1 text-xs font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 px-2.5 sm:px-3 py-2 rounded-lg transition whitespace-nowrap max-w-[125px] sm:max-w-[148px] shrink-0"
+                className={`flex items-center gap-1 text-xs font-semibold px-2.5 sm:px-3 rounded-lg transition whitespace-nowrap max-w-[125px] sm:max-w-[148px] shrink-0 cursor-pointer ${
+                  isScrolled
+                    ? 'py-2.5 sm:py-3 bg-white/15 hover:bg-white/25 text-white border border-white/25'
+                    : 'py-2 text-gray-600 bg-gray-100 hover:bg-gray-200'
+                }`}
               >
-                <MapPin className="w-3.5 h-3.5 text-brand-orange shrink-0" />
+                <MapPin
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    isScrolled ? 'text-amber-300' : 'text-brand-orange'
+                  }`}
+                />
                 <span className="truncate">{locationLabel}</span>
               </button>
 
@@ -480,9 +550,15 @@ function NavbarContent() {
                     placeholder="Search phones, cars, fashion..."
                     className={`w-full pl-8 sm:pl-9 ${
                       searchQuery ? 'pr-24 sm:pr-28' : 'pr-[4.5rem] sm:pr-20'
-                    } py-2 bg-white border-[1.5px] border-brand-orange rounded-lg text-xs sm:text-[13px] focus:outline-none focus:ring-2 focus:ring-brand-orange/20 transition`}
+                    } rounded-lg focus:outline-none transition ${
+                      isScrolled
+                        ? 'py-2.5 sm:py-3 text-xs sm:text-sm ji-scrolled-search border-[1.5px] shadow-md focus:ring-2 focus:ring-white/40'
+                        : 'py-2 text-xs sm:text-[13px] bg-white border-[1.5px] border-brand-orange focus:ring-2 focus:ring-brand-orange/20'
+                    }`}
                   />
-                  <Search className="w-3.5 h-3.5 text-brand-orange absolute left-3 top-2.5" />
+                  <Search
+                    className={`w-3.5 h-3.5 text-brand-orange absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none`}
+                  />
                   {searchQuery && (
                     <button
                       type="button"
@@ -500,7 +576,11 @@ function NavbarContent() {
                   )}
                   <button
                     type="submit"
-                    className="absolute right-1 top-1 bottom-1 bg-brand-orange hover:bg-orange-700 text-white px-3 sm:px-4 rounded text-xs font-bold transition"
+                    className={`absolute right-1 top-1 bottom-1 px-3 sm:px-4 rounded text-xs font-bold transition cursor-pointer ${
+                      isScrolled
+                        ? 'bg-gray-900 hover:bg-black text-white shadow-xs'
+                        : 'bg-brand-orange hover:bg-orange-700 text-white'
+                    }`}
                   >
                     Search
                   </button>
@@ -570,11 +650,15 @@ function NavbarContent() {
                 type="button"
                 onClick={toggleDarkMode}
                 aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-                className="p-2 -m-1 text-gray-500 hover:text-brand-orange transition flex items-center justify-center rounded-lg cursor-pointer"
+                className={`p-2 -m-1 transition flex items-center justify-center rounded-lg cursor-pointer ${
+                  isScrolled
+                    ? 'text-white/90 hover:text-white hover:bg-white/15'
+                    : 'text-gray-500 hover:text-brand-orange'
+                }`}
                 title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
               >
                 {isDark ? (
-                  <Sun className="w-[1.05rem] h-[1.05rem] sm:w-[1.15rem] sm:h-[1.15rem] text-amber-400" />
+                  <Sun className="w-[1.05rem] h-[1.05rem] sm:w-[1.15rem] sm:h-[1.15rem] text-amber-300" />
                 ) : (
                   <Moon className="w-[1.05rem] h-[1.05rem] sm:w-[1.15rem] sm:h-[1.15rem]" />
                 )}
@@ -582,7 +666,11 @@ function NavbarContent() {
 
               <Link
                 href="/blog"
-                className="hidden md:flex text-gray-500 hover:text-brand-orange transition items-center gap-1 text-xs font-bold"
+                className={`hidden md:flex transition items-center gap-1 text-xs font-bold ${
+                  isScrolled
+                    ? 'text-white/90 hover:text-white'
+                    : 'text-gray-500 hover:text-brand-orange'
+                }`}
                 title="ji.africa Blog"
               >
                 <BookOpen className="w-[1.05rem] h-[1.05rem] sm:w-[1.15rem] sm:h-[1.15rem]" />
@@ -591,12 +679,22 @@ function NavbarContent() {
 
               <Link
                 href="/wishlist"
-                className="hidden md:flex text-gray-500 hover:text-brand-orange transition relative items-center"
+                className={`hidden md:flex transition relative items-center ${
+                  isScrolled
+                    ? 'text-white/90 hover:text-white'
+                    : 'text-gray-500 hover:text-brand-orange'
+                }`}
                 title="Saved Ads"
               >
                 <Heart className="w-[1.05rem] h-[1.05rem] sm:w-[1.15rem] sm:h-[1.15rem]" />
                 {wishlistCount > 0 && (
-                  <span className="absolute -top-1.5 -right-1.5 bg-brand-orange text-white text-[8px] font-bold min-w-[14px] h-3.5 px-1 rounded-full flex items-center justify-center border border-white">
+                  <span
+                    className={`absolute -top-1.5 -right-1.5 text-[8px] font-bold min-w-[14px] h-3.5 px-1 rounded-full flex items-center justify-center border ${
+                      isScrolled
+                        ? 'bg-amber-400 text-gray-950 border-brand-orange'
+                        : 'bg-brand-orange text-white border-white'
+                    }`}
+                  >
                     {wishlistCount > 9 ? "9+" : wishlistCount}
                   </span>
                 )}
@@ -604,12 +702,22 @@ function NavbarContent() {
 
               <Link
                 href="/messages"
-                className="hidden md:flex text-gray-500 hover:text-brand-orange transition relative items-center"
+                className={`hidden md:flex transition relative items-center ${
+                  isScrolled
+                    ? 'text-white/90 hover:text-white'
+                    : 'text-gray-500 hover:text-brand-orange'
+                }`}
                 title="Messages & Custom Order Quotes"
               >
                 <MessageSquare className="w-[1.05rem] h-[1.05rem] sm:w-[1.15rem] sm:h-[1.15rem]" />
                 {chatUnreadCount > 0 && (
-                  <span className="absolute -top-1.5 -right-1.5 bg-brand-orange text-white text-[8px] font-bold min-w-[14px] h-3.5 px-1 rounded-full flex items-center justify-center border border-white">
+                  <span
+                    className={`absolute -top-1.5 -right-1.5 text-[8px] font-bold min-w-[14px] h-3.5 px-1 rounded-full flex items-center justify-center border ${
+                      isScrolled
+                        ? 'bg-amber-400 text-gray-950 border-brand-orange'
+                        : 'bg-brand-orange text-white border-white'
+                    }`}
+                  >
                     {chatUnreadCount > 9 ? "9+" : chatUnreadCount}
                   </span>
                 )}
@@ -636,12 +744,22 @@ function NavbarContent() {
                     setMenuOpen(false);
                   }}
                   aria-label="Notifications"
-                  className="p-2 -m-1 text-gray-500 hover:text-brand-orange transition relative flex items-center justify-center rounded-lg cursor-pointer"
+                  className={`p-2 -m-1 transition relative flex items-center justify-center rounded-lg cursor-pointer ${
+                    isScrolled
+                      ? 'text-white/90 hover:text-white hover:bg-white/15'
+                      : 'text-gray-500 hover:text-brand-orange'
+                  }`}
                   title="Notifications"
                 >
                   <Bell className="w-[1.05rem] h-[1.05rem] sm:w-[1.15rem] sm:h-[1.15rem]" />
                   {unreadCount > 0 && (
-                    <span className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[8px] font-bold min-w-[14px] h-3.5 px-1 rounded-full flex items-center justify-center border border-white">
+                    <span
+                      className={`absolute top-0.5 right-0.5 text-[8px] font-bold min-w-[14px] h-3.5 px-1 rounded-full flex items-center justify-center border ${
+                        isScrolled
+                          ? 'bg-gray-950 text-white border-white/80'
+                          : 'bg-red-500 text-white border-white'
+                      }`}
+                    >
                       {unreadCount > 9 ? '9+' : unreadCount}
                     </span>
                   )}
@@ -697,7 +815,12 @@ function NavbarContent() {
               </div>
 
               {/* Tap & Click Profile Dropdown */}
-              <div ref={profileMenuRef} className="relative pl-1.5 sm:pl-2 border-l border-gray-200 flex items-center">
+              <div
+                ref={profileMenuRef}
+                className={`relative pl-1.5 sm:pl-2 border-l flex items-center ${
+                  isScrolled ? 'border-white/25' : 'border-gray-200'
+                }`}
+              >
                 {user ? (
                   <div>
                     <button
@@ -709,7 +832,11 @@ function NavbarContent() {
                       aria-expanded={menuOpen}
                       className="flex items-center gap-2 transition cursor-pointer py-0.5 focus:outline-none"
                     >
-                      <div className="w-7 h-7 rounded-full bg-orange-100 text-orange-700 font-bold flex items-center justify-center text-xs overflow-hidden border border-orange-200 shrink-0">
+                      <div
+                        className={`w-7 h-7 rounded-full bg-orange-100 text-orange-700 font-bold flex items-center justify-center text-xs overflow-hidden border shrink-0 ${
+                          isScrolled ? 'border-white/60 ring-1 ring-white/25' : 'border-orange-200'
+                        }`}
+                      >
                         {avatarSrc ? (
                           <img
                             src={avatarSrc}
@@ -720,7 +847,13 @@ function NavbarContent() {
                           user.full_name.charAt(0).toUpperCase()
                         )}
                       </div>
-                      <span className="text-xs font-bold hidden lg:block text-gray-700 hover:text-brand-orange transition-colors">
+                      <span
+                        className={`text-xs font-bold hidden lg:block transition-colors ${
+                          isScrolled
+                            ? 'text-white hover:text-amber-200'
+                            : 'text-gray-700 hover:text-brand-orange'
+                        }`}
+                      >
                         {user.full_name.split(' ')[0]}
                       </span>
                     </button>
@@ -797,7 +930,11 @@ function NavbarContent() {
                 ) : (
                   <Link
                     href="/login"
-                    className="inline-flex items-center justify-center px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg border border-orange-200 bg-orange-50 hover:bg-orange-100 text-brand-orange text-[10px] sm:text-xs font-extrabold whitespace-nowrap tracking-tight transition"
+                    className={`inline-flex items-center justify-center px-2.5 sm:px-3 py-1.5 rounded-lg border text-[10.5px] sm:text-xs font-extrabold whitespace-nowrap tracking-tight transition ${
+                      isScrolled
+                        ? 'ji-scrolled-signin shadow-xs'
+                        : 'border-orange-200 bg-orange-50 hover:bg-orange-100 text-brand-orange'
+                    }`}
                   >
                     <span className="sm:hidden">Sign In</span>
                     <span className="hidden sm:inline">Sign In / Sign Up</span>

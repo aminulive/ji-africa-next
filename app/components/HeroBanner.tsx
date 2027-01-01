@@ -93,6 +93,7 @@ export default function HeroBanner() {
     <>
       {hero.enabled && (
         <div
+          id="ji-hero-section"
           className={`${heroBg} rounded-2xl px-4 py-4 sm:px-6 sm:py-5 md:px-7 md:py-6 min-h-[108px] md:min-h-[124px] text-white mb-3 shadow-sm relative overflow-hidden flex flex-col md:flex-row items-center justify-between gap-4`}
           style={
             hero.backgroundImageUrl
