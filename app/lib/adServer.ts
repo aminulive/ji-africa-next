@@ -38,6 +38,7 @@ export interface PublicAdRecord {
   estimated_delivery_label?: string | null;
   external_affiliate_url?: string | null;
   affiliate_partner?: string | null;
+  extra_delivery_fee_ngn?: number;
   is_vip?: boolean;
   vip_type?: string | null;
   is_negotiable?: boolean;

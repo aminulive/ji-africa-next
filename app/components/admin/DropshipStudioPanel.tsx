@@ -34,6 +34,10 @@ import {
   Copy,
   Eye,
   EyeOff,
+  MapPin,
+  Warehouse,
+  Plane,
+  RotateCcw,
 } from 'lucide-react';
 import { AdminAccessInfo } from '../../lib/adminRbac';
 
@@ -144,6 +148,13 @@ export default function DropshipStudioPanel({
   const [config, setConfig] = useState<any>(null);
   const [storeAccount, setStoreAccount] = useState<any>(null);
   const [states, setStates] = useState<string[]>([]);
+  const [deliveryZones, setDeliveryZones] = useState<
+    Array<{ key: string; label: string; defaultFee: number; states: string[] }>
+  >([]);
+  const [defaultStateRates, setDefaultStateRates] = useState<Record<string, number>>({});
+  const [flatFeeInput, setFlatFeeInput] = useState('4000');
+  const [zoneFeeInputs, setZoneFeeInputs] = useState<Record<string, string>>({});
+  const [stateFilter, setStateFilter] = useState('');
   const [categories, setCategories] = useState<
     Array<{
       id: number;
@@ -236,6 +247,31 @@ export default function DropshipStudioPanel({
   const [orderDrafts, setOrderDrafts] = useState<Record<number, any>>({});
   const [savingOrderId, setSavingOrderId] = useState<number | null>(null);
 
+  // 1-Click CJdropshipping Order Dispatch & Tracking Sync State
+  const [cjModalOrder, setCjModalOrder] = useState<any | null>(null);
+  const [cjPrepLoading, setCjPrepLoading] = useState(false);
+  const [cjPrepError, setCjPrepError] = useState('');
+  const [cjPrepData, setCjPrepData] = useState<any | null>(null);
+  const [cjDestMode, setCjDestMode] = useState<'china_warehouse' | 'direct_nigeria'>('china_warehouse');
+  const [cjSelectedVid, setCjSelectedVid] = useState('');
+  const [cjSelectedLogistic, setCjSelectedLogistic] = useState('');
+  const [cjQuantity, setCjQuantity] = useState(1);
+  const [cjPayWithBalance, setCjPayWithBalance] = useState(false);
+  const [cjDestForm, setCjDestForm] = useState({
+    recipientName: '',
+    phone: '',
+    province: 'Guangdong',
+    city: 'Guangzhou',
+    address: '',
+    zip: '510000',
+    shippingMark: 'JI-GLOBAL',
+  });
+  const [submittingCj, setSubmittingCj] = useState(false);
+  const [syncingCjOrderId, setSyncingCjOrderId] = useState<number | null>(null);
+  const [cjTrackingEvents, setCjTrackingEvents] = useState<
+    Record<number, Array<{ acceptAddress: string; acceptTime: string; remark: string }>>
+  >({});
+
   // Settings Draft State (Super Admin)
   const [cfgDraft, setCfgDraft] = useState<any>(null);
   const [cjKeyInput, setCjKeyInput] = useState('');
@@ -270,6 +306,7 @@ export default function DropshipStudioPanel({
     weight_kg: string;
     freight_tier: string;
     manual_price_ngn: string;
+    extra_delivery_fee_ngn: string;
   }>({
     title: '',
     category_id: '',
@@ -279,6 +316,7 @@ export default function DropshipStudioPanel({
     weight_kg: '0.35',
     freight_tier: 'normal',
     manual_price_ngn: '',
+    extra_delivery_fee_ngn: '0',
   });
   const [savingCatalogEdit, setSavingCatalogEdit] = useState(false);
 
@@ -320,9 +358,25 @@ export default function DropshipStudioPanel({
             ? {
                 ...data.config,
                 state_delivery_rates: { ...(data.config.state_delivery_rates || {}) },
+                china_warehouse: { ...(data.config.china_warehouse || {}) },
               }
             : null
         );
+        if (Array.isArray(data.zones)) {
+          setDeliveryZones(data.zones);
+          setZoneFeeInputs((prev) => {
+            const next = { ...prev };
+            for (const z of data.zones) {
+              if (next[z.key] === undefined) {
+                next[z.key] = String(z.defaultFee ?? 4500);
+              }
+            }
+            return next;
+          });
+        }
+        if (data.defaultStateRates && typeof data.defaultStateRates === 'object') {
+          setDefaultStateRates(data.defaultStateRates);
+        }
         setStoreAccount(data.storeAccount || null);
         if (data.storeAccount) {
           setStoreDraft({
@@ -792,6 +846,7 @@ export default function DropshipStudioPanel({
         setCfgDraft({
           ...data.config,
           state_delivery_rates: { ...(data.config.state_delivery_rates || {}) },
+          china_warehouse: { ...(data.config.china_warehouse || {}) },
         });
         onNotify(data.message || 'Settings saved!');
         if (andSync) {
@@ -802,6 +857,178 @@ export default function DropshipStudioPanel({
       }
     } finally {
       setSavingConfig(false);
+    }
+  };
+
+  const handleApplyFlatDeliveryFee = () => {
+    const val = Math.max(0, Math.round(Number(flatFeeInput || 0)));
+    if (!Number.isFinite(val) || !cfgDraft) return;
+    const nextRates: Record<string, number> = { ...(cfgDraft.state_delivery_rates || {}) };
+    for (const st of states) {
+      nextRates[st] = val;
+    }
+    setCfgDraft((prev: any) => ({
+      ...prev,
+      default_delivery_fee_ngn: val,
+      state_delivery_rates: nextRates,
+    }));
+    onNotify(`Applied ${formatNaira(val)} to all ${states.length} states. Click "Save Delivery Fees" to publish.`);
+  };
+
+  const handleApplyZoneDeliveryFee = (zone: { key: string; label: string; states: string[] }) => {
+    const val = Math.max(0, Math.round(Number(zoneFeeInputs[zone.key] ?? 0)));
+    if (!Number.isFinite(val) || !cfgDraft) return;
+    const nextRates: Record<string, number> = { ...(cfgDraft.state_delivery_rates || {}) };
+    for (const st of zone.states) {
+      nextRates[st] = val;
+    }
+    setCfgDraft((prev: any) => ({
+      ...prev,
+      state_delivery_rates: nextRates,
+    }));
+    onNotify(
+      `Updated ${zone.label} (${zone.states.length} state${zone.states.length === 1 ? '' : 's'}) to ${formatNaira(val)}. Click Save to publish.`
+    );
+  };
+
+  const handleResetDefaultStateRates = () => {
+    if (!cfgDraft || Object.keys(defaultStateRates).length === 0) return;
+    setCfgDraft((prev: any) => ({
+      ...prev,
+      default_delivery_fee_ngn: 4500,
+      free_delivery_enabled: false,
+      state_delivery_rates: { ...defaultStateRates },
+    }));
+    onNotify('Restored recommended 37-state delivery rates. Click Save to publish.');
+  };
+
+  const fetchCjPrepareForOrder = async (
+    order: any,
+    destMode: 'china_warehouse' | 'direct_nigeria',
+    vidOverride?: string,
+    qtyOverride?: number,
+    preserveDestForm = false
+  ) => {
+    setCjPrepLoading(true);
+    setCjPrepError('');
+    try {
+      const res = await fetch(`${apiUrl}/dropship/orders/${order.id}/cj-prepare`, {
+        method: 'POST',
+        headers: getJsonHeaders(),
+        body: JSON.stringify({
+          destinationMode: destMode,
+          ...(vidOverride ? { vid: vidOverride } : {}),
+          quantity: qtyOverride ?? (Number(order.order_quantity) || 1),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setCjPrepError(data.error || 'Could not load CJ variants & live freight quotes.');
+        setCjPrepData(null);
+        return;
+      }
+      setCjPrepData(data);
+      if (data.selectedVid) setCjSelectedVid(String(data.selectedVid));
+      const opts = Array.isArray(data.freightOptions) ? data.freightOptions : [];
+      setCjSelectedLogistic(opts[0]?.logisticName || '');
+      if (!preserveDestForm) {
+        if (destMode === 'china_warehouse') {
+          const wh = data.chinaWarehouse || {};
+          setCjDestForm({
+            recipientName: wh.recipientName || '',
+            phone: wh.phone || '',
+            province: wh.province || 'Guangdong',
+            city: wh.city || 'Guangzhou',
+            address: wh.address || '',
+            zip: wh.zip || '510000',
+            shippingMark: wh.shippingMark || 'JI-GLOBAL',
+          });
+        } else {
+          const bd = data.buyerDestination || {};
+          setCjDestForm({
+            recipientName: bd.recipientName || order.buyer_name || '',
+            phone: bd.phone || order.buyer_phone || '',
+            province: bd.province || order.delivery_state || 'Lagos',
+            city: bd.city || order.delivery_state || 'Lagos',
+            address: bd.address || order.delivery_address || '',
+            zip: bd.zip || '100001',
+            shippingMark: '',
+          });
+        }
+      }
+    } catch {
+      setCjPrepError('Network error contacting CJdropshipping API.');
+    } finally {
+      setCjPrepLoading(false);
+    }
+  };
+
+  const handleOpenCjDispatch = (order: any) => {
+    const qty = Math.max(1, Number(order.order_quantity || 1));
+    setCjModalOrder(order);
+    setCjDestMode('china_warehouse');
+    setCjSelectedVid('');
+    setCjSelectedLogistic('');
+    setCjQuantity(qty);
+    setCjPayWithBalance(false);
+    setCjPrepData(null);
+    setCjPrepError('');
+    void fetchCjPrepareForOrder(order, 'china_warehouse', undefined, qty, false);
+  };
+
+  const handleSubmitOrderToCj = async () => {
+    if (!cjModalOrder) return;
+    const selectedQuote = (cjPrepData?.freightOptions || []).find(
+      (o: any) => o.logisticName === cjSelectedLogistic
+    );
+    setSubmittingCj(true);
+    try {
+      const res = await fetch(`${apiUrl}/dropship/orders/${cjModalOrder.id}/cj-submit`, {
+        method: 'POST',
+        headers: getJsonHeaders(),
+        body: JSON.stringify({
+          destinationMode: cjDestMode,
+          vid: cjSelectedVid,
+          logisticName: cjSelectedLogistic,
+          quantity: cjQuantity,
+          payWithBalance: isSuperAdmin && cjPayWithBalance,
+          shippingCostUsd: selectedQuote?.logisticPriceUsd ?? null,
+          destination: cjDestForm,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        onNotify(data.message || `Order sent to CJdropshipping (${data.cjOrderId})!`);
+        setCjModalOrder(null);
+        await Promise.all([loadOrders(), loadOverview()]);
+        onStatsChanged?.();
+      } else {
+        onNotify(data.error || 'Could not submit order to CJdropshipping.');
+      }
+    } finally {
+      setSubmittingCj(false);
+    }
+  };
+
+  const handleSyncCjTracking = async (orderId: number) => {
+    setSyncingCjOrderId(orderId);
+    try {
+      const res = await fetch(`${apiUrl}/dropship/orders/${orderId}/cj-sync`, {
+        method: 'POST',
+        headers: getJsonHeaders(),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        onNotify(data.message || 'Synced live status from CJdropshipping!');
+        if (Array.isArray(data.trackingEvents) && data.trackingEvents.length > 0) {
+          setCjTrackingEvents((prev) => ({ ...prev, [orderId]: data.trackingEvents }));
+        }
+        await loadOrders();
+      } else {
+        onNotify(data.error || 'Could not sync CJ order status.');
+      }
+    } finally {
+      setSyncingCjOrderId(null);
     }
   };
 
@@ -897,6 +1124,7 @@ export default function DropshipStudioPanel({
       weight_kg: String(item.weight_kg || 0.35),
       freight_tier: String(item.freight_tier || 'normal'),
       manual_price_ngn: '',
+      extra_delivery_fee_ngn: String(Number(item.extra_delivery_fee_ngn || 0)),
     });
   };
 
@@ -918,6 +1146,7 @@ export default function DropshipStudioPanel({
             : '',
           weight_kg: Number(catalogEditDraft.weight_kg) || 0.35,
           freight_tier: catalogEditDraft.freight_tier,
+          extra_delivery_fee_ngn: Math.max(0, Math.round(Number(catalogEditDraft.extra_delivery_fee_ngn || 0))),
           ...(catalogEditDraft.manual_price_ngn.trim()
             ? { manual_price_ngn: Number(catalogEditDraft.manual_price_ngn) }
             : {}),
@@ -1797,6 +2026,11 @@ export default function DropshipStudioPanel({
                                 Est. Profit: {formatNaira(item.estimated_net_profit_ngn)} ({item.actual_margin_pct}%)
                               </span>
                               <span>{item.weight_kg}kg</span>
+                              {Number(item.extra_delivery_fee_ngn || 0) > 0 && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold">
+                                  +{formatNaira(item.extra_delivery_fee_ngn)} bulky delivery
+                                </span>
+                              )}
                             </>
                           )}
                           {item.submitted_by_name && (
@@ -2028,6 +2262,22 @@ export default function DropshipStudioPanel({
                     className="w-full px-2.5 py-2 rounded-lg border border-gray-200 bg-white text-xs font-bold"
                   />
                 </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">
+                    Bulky Delivery Surcharge (₦)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={500}
+                    value={catalogEditDraft.extra_delivery_fee_ngn}
+                    onChange={(e) =>
+                      setCatalogEditDraft((p) => ({ ...p, extra_delivery_fee_ngn: e.target.value }))
+                    }
+                    placeholder="0 (e.g. 4000 for heavy items)"
+                    className="w-full px-2.5 py-2 rounded-lg border border-gray-200 bg-white text-xs font-bold"
+                  />
+                </div>
               </div>
               <div className="flex justify-end">
                 <button
@@ -2111,18 +2361,92 @@ export default function DropshipStudioPanel({
                         <p className="text-[10px] text-gray-500">
                           Item {formatNaira(ord.item_subtotal_ngn)} + Delivery {formatNaira(ord.delivery_fee_ngn)}
                         </p>
-                        {ord.external_url && (
-                          <a
-                            href={ord.external_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-[11px] font-bold text-brand-orange hover:underline inline-flex items-center gap-0.5 mt-0.5"
-                          >
-                            Open Supplier Product <ExternalLink className="w-3 h-3" />
-                          </a>
-                        )}
+                        <div className="flex flex-wrap items-center justify-start sm:justify-end gap-2 mt-1">
+                          {ord.external_url && (
+                            <a
+                              href={ord.external_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-[11px] font-bold text-brand-orange hover:underline inline-flex items-center gap-0.5"
+                            >
+                              Open Supplier Product <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                          {String(ord.supplier_code || '').toLowerCase() === 'cj' && !ord.cj_order_id && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenCjDispatch(ord)}
+                              className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-black inline-flex items-center gap-1 shadow-xs cursor-pointer"
+                            >
+                              <Send className="w-3 h-3" /> Send to CJdropshipping
+                            </button>
+                          )}
+                          {ord.cj_order_id && (
+                            <button
+                              type="button"
+                              disabled={syncingCjOrderId === ord.id}
+                              onClick={() => void handleSyncCjTracking(ord.id)}
+                              className="px-2.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-black inline-flex items-center gap-1 disabled:opacity-60 cursor-pointer"
+                            >
+                              <RefreshCw
+                                className={`w-3 h-3 ${syncingCjOrderId === ord.id ? 'animate-spin' : ''}`}
+                              />
+                              Sync CJ Tracking
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
+
+                    {ord.cj_order_id && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-indigo-50/80 border border-indigo-200 px-3 py-2 text-[11px] text-indigo-950">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-black text-indigo-800">CJ API Linked:</span>
+                          <span className="font-mono font-bold">{ord.cj_order_id}</span>
+                          {ord.cj_order_status && (
+                            <span className="px-2 py-0.5 rounded-full bg-white border border-indigo-200 font-black text-[10px] text-indigo-800">
+                              {ord.cj_order_status}
+                            </span>
+                          )}
+                          {ord.cj_logistic_name && (
+                            <span className="text-indigo-800/90 font-semibold">• {ord.cj_logistic_name}</span>
+                          )}
+                          {ord.cj_destination_mode && (
+                            <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-900 font-bold text-[10px]">
+                              {ord.cj_destination_mode === 'china_warehouse'
+                                ? 'China Consolidator Hub'
+                                : 'Direct to Nigeria'}
+                            </span>
+                          )}
+                        </div>
+                        {ord.cj_shipping_cost_usd !== null && ord.cj_shipping_cost_usd !== undefined && (
+                          <span className="font-bold text-indigo-900">
+                            CJ Postage: ${Number(ord.cj_shipping_cost_usd).toFixed(2)}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {Array.isArray(cjTrackingEvents[ord.id]) && cjTrackingEvents[ord.id].length > 0 && (
+                      <div className="rounded-lg bg-white border border-gray-200 p-3 space-y-1.5">
+                        <p className="text-[10px] font-black uppercase text-gray-500">
+                          Latest CJ Tracking Checkpoints
+                        </p>
+                        <div className="space-y-1 max-h-36 overflow-y-auto">
+                          {cjTrackingEvents[ord.id].slice(0, 6).map((ev, idx) => (
+                            <div key={idx} className="text-[11px] text-gray-700 flex flex-wrap gap-x-2">
+                              <span className="font-mono text-[10px] text-gray-400 shrink-0">
+                                {ev.acceptTime || '—'}
+                              </span>
+                              <span className="font-semibold text-gray-900">{ev.remark}</span>
+                              {ev.acceptAddress && (
+                                <span className="text-gray-500">({ev.acceptAddress})</span>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-2 border-t border-gray-200/80">
                       <div>
@@ -2737,6 +3061,73 @@ export default function DropshipStudioPanel({
             )}
           </div>
 
+          {/* China Air-Cargo Consolidator Warehouse (for 1-Click CJ Order Dispatch) */}
+          <div className="p-4 rounded-xl bg-indigo-50/40 border border-indigo-200/80 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-xs font-black text-gray-900 flex items-center gap-1.5">
+                  <Warehouse className="w-4 h-4 text-indigo-700" /> China Consolidator Warehouse (For 1-Click CJ Shipping)
+                </h3>
+                <p className="text-[11px] text-gray-600">
+                  Save your Nigeria freight forwarder&apos;s Guangzhou / Yiwu warehouse address once. When you click <strong>Send to CJdropshipping</strong> in Fulfillment Queue, you can route orders straight here for low-cost China air cargo consolidation.
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {[
+                ['recipientName', 'Warehouse Recipient / Contact Name', 'e.g. Chrisvicmall / Your Agent'],
+                ['phone', 'China Warehouse Phone', 'e.g. +86 13800138000'],
+                ['shippingMark', 'Shipping Mark / Customer Code', 'e.g. JI-GLOBAL'],
+                ['province', 'China Province', 'Guangdong'],
+                ['city', 'China City', 'Guangzhou'],
+                ['zip', 'Postal / ZIP Code', '510000'],
+              ].map(([key, label, placeholder]) => (
+                <div key={key}>
+                  <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">
+                    {label}
+                  </label>
+                  <input
+                    type="text"
+                    disabled={!isSuperAdmin}
+                    value={cfgDraft.china_warehouse?.[key] ?? ''}
+                    onChange={(e) =>
+                      setCfgDraft((prev: any) => ({
+                        ...prev,
+                        china_warehouse: {
+                          ...(prev.china_warehouse || {}),
+                          [key]: e.target.value,
+                        },
+                      }))
+                    }
+                    placeholder={placeholder}
+                    className="w-full px-3 py-2 rounded-lg border border-gray-200 bg-white text-xs font-bold text-gray-900 disabled:bg-gray-100 outline-none focus:border-indigo-600"
+                  />
+                </div>
+              ))}
+              <div className="sm:col-span-2 lg:col-span-3">
+                <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">
+                  Full China Warehouse Street Address
+                </label>
+                <input
+                  type="text"
+                  disabled={!isSuperAdmin}
+                  value={cfgDraft.china_warehouse?.address ?? ''}
+                  onChange={(e) =>
+                    setCfgDraft((prev: any) => ({
+                      ...prev,
+                      china_warehouse: {
+                        ...(prev.china_warehouse || {}),
+                        address: e.target.value,
+                      },
+                    }))
+                  }
+                  placeholder="e.g. Room 204, Building B, Baiyun District Cargo Warehouse, Guangzhou, China"
+                  className="w-full px-3 py-2 rounded-lg border border-gray-200 bg-white text-xs font-bold text-gray-900 disabled:bg-gray-100 outline-none focus:border-indigo-600"
+                />
+              </div>
+            </div>
+          </div>
+
           {/* FX, International Cargo & Margin Settings */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {[
@@ -2776,58 +3167,202 @@ export default function DropshipStudioPanel({
             ))}
           </div>
 
-          {/* State-Based Nigeria Checkout Delivery Rate Table */}
-          <div className="p-4 rounded-xl bg-orange-50/40 border border-orange-200/80 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* State-Based Nigeria Checkout Delivery Rate Table + Quick Bulk Controls */}
+          <div className="p-4 rounded-xl bg-orange-50/40 border border-orange-200/80 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h4 className="text-xs font-black text-gray-900">
-                  Nigeria State-Based Delivery Fees (Added at JI Trust Checkout)
-                </h4>
-                <p className="text-[11px] text-gray-600">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h4 className="text-xs font-black text-gray-900 flex items-center gap-1.5">
+                    <MapPin className="w-4 h-4 text-brand-orange" />
+                    Nigeria State-Based Delivery Fees (Added at JI Trust Checkout)
+                  </h4>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                      cfgDraft.free_delivery_enabled
+                        ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                        : 'bg-orange-100 text-brand-orange border border-orange-200'
+                    }`}
+                  >
+                    {cfgDraft.free_delivery_enabled ? 'Free Delivery Promo ON' : 'State Rates Active'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-gray-600 mt-0.5">
                   Kept separate from listed product prices so shoppers see lower base prices first, then select their state at checkout.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowAllStates((v) => !v)}
-                className="px-3 py-1.5 rounded-lg bg-white border border-gray-200 text-xs font-bold text-gray-700 inline-flex items-center gap-1 cursor-pointer"
-              >
-                {showAllStates ? (
-                  <>
-                    Hide 37 States <ChevronUp className="w-3.5 h-3.5" />
-                  </>
-                ) : (
-                  <>
-                    Edit All 37 States <ChevronDown className="w-3.5 h-3.5" />
-                  </>
-                )}
-              </button>
+
+              {isSuperAdmin && (
+                <label className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-white border border-emerald-200 text-xs font-black text-emerald-900 cursor-pointer shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(cfgDraft.free_delivery_enabled)}
+                    onChange={(e) =>
+                      setCfgDraft((prev: any) => ({
+                        ...prev,
+                        free_delivery_enabled: e.target.checked,
+                      }))
+                    }
+                    className="w-4 h-4 accent-emerald-600"
+                  />
+                  Free Nationwide Delivery
+                </label>
+              )}
             </div>
 
-            {showAllStates && (
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 pt-2">
-                {states.map((st) => (
-                  <div key={st} className="bg-white rounded-lg border border-gray-200 px-2.5 py-1.5">
-                    <label className="block text-[10px] font-bold text-gray-500 truncate">{st}</label>
+            {cfgDraft.free_delivery_enabled && (
+              <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-[11px] text-emerald-900 font-semibold">
+                <strong>Free Delivery Promo active:</strong> Base state delivery fees show as <strong>FREE (₦0)</strong> at checkout while your custom 37-state rates stay saved below. Explicit per-product bulky item surcharges still apply if configured.
+              </div>
+            )}
+
+            {/* Quick Bulk Controls: Set Flat Fee for All 37 + Reset Defaults */}
+            {isSuperAdmin && (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-end bg-white p-3 rounded-xl border border-orange-200/70">
+                <div className="lg:col-span-5">
+                  <label className="block text-[10px] font-extrabold uppercase text-gray-500 mb-1">
+                    Set Flat Fee for All 37 States (₦)
+                  </label>
+                  <div className="flex gap-1.5">
                     <input
                       type="number"
                       min={0}
                       step={100}
-                      disabled={!isSuperAdmin}
-                      value={cfgDraft.state_delivery_rates?.[st] ?? cfgDraft.default_delivery_fee_ngn ?? 4500}
-                      onChange={(e) =>
-                        setCfgDraft((prev: any) => ({
-                          ...prev,
-                          state_delivery_rates: {
-                            ...(prev.state_delivery_rates || {}),
-                            [st]: Number(e.target.value),
-                          },
-                        }))
-                      }
-                      className="w-full text-xs font-black text-gray-900 outline-none mt-0.5 disabled:text-gray-500"
+                      value={flatFeeInput}
+                      onChange={(e) => setFlatFeeInput(e.target.value)}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-gray-200 text-xs font-black text-gray-900 outline-none focus:border-brand-orange"
                     />
+                    <button
+                      type="button"
+                      onClick={handleApplyFlatDeliveryFee}
+                      className="px-3 py-1.5 rounded-lg bg-gray-900 hover:bg-black text-white text-[11px] font-black whitespace-nowrap cursor-pointer"
+                    >
+                      Apply to All 37
+                    </button>
                   </div>
-                ))}
+                </div>
+                <div className="lg:col-span-7 flex flex-wrap items-center justify-start lg:justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={handleResetDefaultStateRates}
+                    className="px-3 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" /> Reset Defaults
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllStates((v) => !v)}
+                    className="px-3 py-1.5 rounded-lg bg-white border border-gray-200 hover:bg-gray-50 text-xs font-bold text-gray-700 inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    {showAllStates ? (
+                      <>
+                        Hide 37 States <ChevronUp className="w-3.5 h-3.5" />
+                      </>
+                    ) : (
+                      <>
+                        Edit Individual 37 States <ChevronDown className="w-3.5 h-3.5" />
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingConfig}
+                    onClick={() => void handleSaveConfig(false)}
+                    className="px-3.5 py-1.5 rounded-lg bg-brand-orange hover:bg-orange-700 text-white text-[11px] font-black inline-flex items-center gap-1 disabled:opacity-60 cursor-pointer"
+                  >
+                    {savingConfig && <Loader2 className="w-3 h-3 animate-spin" />}
+                    Save Delivery Fees
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Quick 7-Zone Presets */}
+            {isSuperAdmin && deliveryZones.length > 0 && (
+              <div className="space-y-1.5">
+                <p className="text-[10px] font-extrabold uppercase text-gray-500">
+                  Quick-Edit by Nigerian Zone (Sets every state in that zone at once)
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                  {deliveryZones.map((zone) => (
+                    <div
+                      key={zone.key}
+                      className="bg-white rounded-lg border border-gray-200 p-2.5 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[11px] font-black text-gray-900 truncate">
+                          {zone.label}
+                        </span>
+                        <span className="text-[9px] font-bold text-gray-400 shrink-0">
+                          {zone.states.length} {zone.states.length === 1 ? 'state' : 'states'}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="number"
+                          min={0}
+                          step={100}
+                          value={zoneFeeInputs[zone.key] ?? String(zone.defaultFee)}
+                          onChange={(e) =>
+                            setZoneFeeInputs((prev) => ({ ...prev, [zone.key]: e.target.value }))
+                          }
+                          className="w-full px-2 py-1 rounded border border-gray-200 text-xs font-black text-gray-900 outline-none focus:border-brand-orange"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleApplyZoneDeliveryFee(zone)}
+                          className="px-2.5 py-1 rounded bg-orange-50 hover:bg-orange-100 text-brand-orange border border-orange-200 text-[10px] font-black shrink-0 cursor-pointer"
+                        >
+                          Set
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {showAllStates && (
+              <div className="space-y-2.5 pt-1">
+                <div className="relative max-w-xs">
+                  <Search className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-2.5" />
+                  <input
+                    type="text"
+                    value={stateFilter}
+                    onChange={(e) => setStateFilter(e.target.value)}
+                    placeholder="Filter state (e.g. Lagos, Abuja, Kano)..."
+                    className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-gray-200 bg-white text-xs outline-none focus:border-brand-orange"
+                  />
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+                  {states
+                    .filter((st) =>
+                      !stateFilter.trim()
+                        ? true
+                        : st.toLowerCase().includes(stateFilter.trim().toLowerCase())
+                    )
+                    .map((st) => (
+                      <div key={st} className="bg-white rounded-lg border border-gray-200 px-2.5 py-1.5">
+                        <label className="block text-[10px] font-bold text-gray-500 truncate">{st}</label>
+                        <input
+                          type="number"
+                          min={0}
+                          step={100}
+                          disabled={!isSuperAdmin}
+                          value={cfgDraft.state_delivery_rates?.[st] ?? cfgDraft.default_delivery_fee_ngn ?? 4500}
+                          onChange={(e) =>
+                            setCfgDraft((prev: any) => ({
+                              ...prev,
+                              state_delivery_rates: {
+                                ...(prev.state_delivery_rates || {}),
+                                [st]: Number(e.target.value),
+                              },
+                            }))
+                          }
+                          className="w-full text-xs font-black text-gray-900 outline-none mt-0.5 disabled:text-gray-500"
+                        />
+                      </div>
+                    ))}
+                </div>
               </div>
             )}
           </div>
@@ -2854,6 +3389,310 @@ export default function DropshipStudioPanel({
               </button>
             </div>
           )}
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* 1-CLICK SEND ORDER TO CJDROPSHIPPING MODAL                        */}
+      {/* ================================================================= */}
+      {cjModalOrder && (
+        <div className="fixed inset-0 z-50 bg-gray-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-gray-200 shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto text-gray-900">
+            <div className="p-4 bg-indigo-900 text-white flex items-center justify-between gap-2 sticky top-0 z-10">
+              <div className="min-w-0">
+                <h3 className="text-sm font-black flex items-center gap-1.5">
+                  <Send className="w-4 h-4 text-amber-300" />
+                  1-Click Send Order to CJdropshipping
+                </h3>
+                <p className="text-[11px] text-indigo-200 truncate">
+                  {cjModalOrder.escrow_reference} • {cjModalOrder.ad_title}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCjModalOrder(null)}
+                className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-bold cursor-pointer"
+              >
+                Close ✕
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              {/* Destination Mode Selector */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCjDestMode('china_warehouse');
+                    void fetchCjPrepareForOrder(
+                      cjModalOrder,
+                      'china_warehouse',
+                      cjSelectedVid || undefined,
+                      cjQuantity,
+                      false
+                    );
+                  }}
+                  className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                    cjDestMode === 'china_warehouse'
+                      ? 'bg-indigo-50 border-indigo-500 ring-1 ring-indigo-500'
+                      : 'bg-gray-50 border-gray-200 hover:border-gray-300'
+                  }`}
+                >
+                  <p className="text-xs font-black text-gray-900 flex items-center gap-1.5">
+                    <Warehouse className="w-4 h-4 text-indigo-600" />
+                    China Consolidator Warehouse
+                  </p>
+                  <p className="text-[11px] text-gray-600 mt-0.5">
+                    Recommended for Nigeria. Cheap China domestic delivery to your Guangzhou/Yiwu air-cargo agent.
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCjDestMode('direct_nigeria');
+                    void fetchCjPrepareForOrder(
+                      cjModalOrder,
+                      'direct_nigeria',
+                      cjSelectedVid || undefined,
+                      cjQuantity,
+                      false
+                    );
+                  }}
+                  className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                    cjDestMode === 'direct_nigeria'
+                      ? 'bg-indigo-50 border-indigo-500 ring-1 ring-indigo-500'
+                      : 'bg-gray-50 border-gray-200 hover:border-gray-300'
+                  }`}
+                >
+                  <p className="text-xs font-black text-gray-900 flex items-center gap-1.5">
+                    <Plane className="w-4 h-4 text-brand-orange" />
+                    Direct to Customer in Nigeria
+                  </p>
+                  <p className="text-[11px] text-gray-600 mt-0.5">
+                    CJ ships directly to {cjModalOrder.buyer_name} ({cjModalOrder.delivery_state || 'Nigeria'}). Check live USD postage below first.
+                  </p>
+                </button>
+              </div>
+
+              {cjPrepLoading ? (
+                <div className="py-10 flex items-center justify-center gap-2 text-xs font-bold text-gray-500">
+                  <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
+                  Fetching live CJ product variants &amp; freight quotes...
+                </div>
+              ) : cjPrepError ? (
+                <div className="rounded-xl bg-red-50 border border-red-200 p-3.5 text-xs text-red-800 font-semibold flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{cjPrepError}</span>
+                </div>
+              ) : cjPrepData ? (
+                <>
+                  {/* Variant & Quantity Selector */}
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                    <div className="sm:col-span-3">
+                      <label className="block text-[10px] font-extrabold uppercase text-gray-500 mb-1">
+                        CJ Product Variant ({(cjPrepData.variants || []).length} available)
+                      </label>
+                      <select
+                        value={cjSelectedVid}
+                        onChange={(e) => {
+                          const nextVid = e.target.value;
+                          setCjSelectedVid(nextVid);
+                          void fetchCjPrepareForOrder(cjModalOrder, cjDestMode, nextVid, cjQuantity, true);
+                        }}
+                        className="w-full px-3 py-2 rounded-lg border border-gray-200 bg-white text-xs font-bold"
+                      >
+                        {(cjPrepData.variants || []).map((v: any) => (
+                          <option key={v.vid} value={v.vid}>
+                            {v.name || v.sku || v.vid}
+                            {v.priceUsd ? ` — $${Number(v.priceUsd).toFixed(2)}` : ''}
+                            {v.weightKg ? ` (${v.weightKg}kg)` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-extrabold uppercase text-gray-500 mb-1">
+                        Quantity
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={50}
+                        value={cjQuantity}
+                        onChange={(e) => {
+                          const nextQty = Math.max(1, Number(e.target.value) || 1);
+                          setCjQuantity(nextQty);
+                          void fetchCjPrepareForOrder(cjModalOrder, cjDestMode, cjSelectedVid, nextQty, true);
+                        }}
+                        className="w-full px-3 py-2 rounded-lg border border-gray-200 bg-white text-xs font-bold"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Live CJ Freight Quotes */}
+                  <div className="space-y-1.5">
+                    <label className="block text-[10px] font-extrabold uppercase text-gray-500">
+                      Select Live CJ Shipping Method ({cjDestMode === 'china_warehouse' ? 'CN → CN Warehouse' : 'CN → Nigeria'})
+                    </label>
+                    {cjPrepData.freightError && (
+                      <div className="rounded-lg bg-amber-50 border border-amber-200 p-2.5 text-[11px] text-amber-900 font-semibold">
+                        {cjPrepData.freightError}
+                      </div>
+                    )}
+                    {(cjPrepData.freightOptions || []).length === 0 ? (
+                      <div className="rounded-lg bg-gray-50 border border-gray-200 p-3 text-xs text-gray-600">
+                        CJ returned no automated shipping lines for this destination/variant. Try switching between China Consolidator Warehouse and Direct to Nigeria, or place the order directly on CJ.
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-44 overflow-y-auto pr-1">
+                        {(cjPrepData.freightOptions || []).map((opt: any) => {
+                          const active = cjSelectedLogistic === opt.logisticName;
+                          return (
+                            <button
+                              key={opt.logisticName}
+                              type="button"
+                              onClick={() => setCjSelectedLogistic(opt.logisticName)}
+                              className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
+                                active
+                                  ? 'bg-emerald-50 border-emerald-500 ring-1 ring-emerald-500'
+                                  : 'bg-white border-gray-200 hover:border-gray-300'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-black text-gray-900 truncate">
+                                  {opt.logisticName}
+                                </span>
+                                <span className="text-xs font-black text-emerald-700 shrink-0">
+                                  ${Number(opt.logisticPriceUsd || 0).toFixed(2)}
+                                </span>
+                              </div>
+                              <p className="text-[10px] text-gray-500 mt-0.5">
+                                ≈ {formatNaira(opt.estimatedNgn)}
+                                {opt.logisticAging ? ` • Est. ${opt.logisticAging} days` : ''}
+                              </p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Destination Address Confirmation */}
+                  <div className="p-3.5 rounded-xl bg-gray-50 border border-gray-200 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-[11px] font-black text-gray-900">
+                        {cjDestMode === 'china_warehouse'
+                          ? 'China Consolidator Warehouse Address'
+                          : 'Customer Delivery Address in Nigeria'}
+                      </p>
+                      {cjDestMode === 'china_warehouse' && !cjPrepData.chinaWarehouseReady && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCjModalOrder(null);
+                            setSubTab('settings');
+                          }}
+                          className="text-[11px] font-bold text-brand-orange hover:underline cursor-pointer"
+                        >
+                          Save permanently in Pricing &amp; API →
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={cjDestForm.recipientName}
+                        onChange={(e) => setCjDestForm((p) => ({ ...p, recipientName: e.target.value }))}
+                        placeholder="Recipient Name *"
+                        className="px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white text-xs font-semibold"
+                      />
+                      <input
+                        type="text"
+                        value={cjDestForm.phone}
+                        onChange={(e) => setCjDestForm((p) => ({ ...p, phone: e.target.value }))}
+                        placeholder="Phone Number *"
+                        className="px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white text-xs font-semibold"
+                      />
+                      <input
+                        type="text"
+                        value={cjDestForm.province}
+                        onChange={(e) => setCjDestForm((p) => ({ ...p, province: e.target.value }))}
+                        placeholder={cjDestMode === 'china_warehouse' ? 'Province (e.g. Guangdong)' : 'State (e.g. Lagos)'}
+                        className="px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white text-xs"
+                      />
+                      <input
+                        type="text"
+                        value={cjDestForm.city}
+                        onChange={(e) => setCjDestForm((p) => ({ ...p, city: e.target.value }))}
+                        placeholder={cjDestMode === 'china_warehouse' ? 'City (e.g. Guangzhou)' : 'City / Area'}
+                        className="px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white text-xs"
+                      />
+                      <input
+                        type="text"
+                        value={cjDestForm.address}
+                        onChange={(e) => setCjDestForm((p) => ({ ...p, address: e.target.value }))}
+                        placeholder="Full Street / Warehouse Address *"
+                        className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Safe Payment Option */}
+                  <div className="rounded-xl bg-amber-50/80 border border-amber-200 p-3 space-y-1.5">
+                    <label className="inline-flex items-start gap-2 text-xs font-bold text-amber-950 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        disabled={!isSuperAdmin}
+                        checked={isSuperAdmin && cjPayWithBalance}
+                        onChange={(e) => setCjPayWithBalance(e.target.checked)}
+                        className="w-4 h-4 mt-0.5 accent-amber-600"
+                      />
+                      <span>
+                        Auto-pay instantly using CJ Wallet Balance (Tier 1 Super Admin only)
+                        <span className="block text-[11px] font-medium text-amber-900/85 mt-0.5">
+                          {cjPayWithBalance
+                            ? 'CJ will immediately deduct the product + shipping cost from your CJ Wallet and dispatch.'
+                            : 'Safe Default (Recommended): Creates the order in MyCJ with zero automatic charge so you can review and pay in MyCJ.'}
+                        </span>
+                      </span>
+                    </label>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-gray-100">
+                    <button
+                      type="button"
+                      onClick={() => setCjModalOrder(null)}
+                      className="px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={
+                        submittingCj ||
+                        !cjSelectedVid ||
+                        !cjSelectedLogistic ||
+                        !cjDestForm.recipientName.trim() ||
+                        !cjDestForm.phone.trim() ||
+                        !cjDestForm.address.trim()
+                      }
+                      onClick={() => void handleSubmitOrderToCj()}
+                      className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black inline-flex items-center gap-1.5 shadow-sm disabled:opacity-50 cursor-pointer"
+                    >
+                      {submittingCj ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Send className="w-3.5 h-3.5" />
+                      )}
+                      {cjPayWithBalance
+                        ? 'Submit & Pay via CJ Wallet'
+                        : 'Confirm & Send Draft Order to CJ'}
+                    </button>
+                  </div>
+                </>
+              ) : null}
+            </div>
+          </div>
         </div>
       )}
     </div>

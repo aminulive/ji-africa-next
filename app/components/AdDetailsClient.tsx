@@ -210,6 +210,7 @@ export default function AdDetailsClient({
     'Sokoto', 'Taraba', 'Yobe', 'Zamfara',
   ]);
   const [defaultStateDeliveryFee, setDefaultStateDeliveryFee] = useState(4500);
+  const [freeDeliveryEnabled, setFreeDeliveryEnabled] = useState(false);
   const [startingTrust, setStartingTrust] = useState(false);
   const [trustCheckoutStep, setTrustCheckoutStep] = useState<'details' | 'receipt'>('details');
   const [trustOrderData, setTrustOrderData] = useState<any>(null);
@@ -863,13 +864,24 @@ export default function AdDetailsClient({
       ad.attributes?.estimated_delivery_label ||
       'Ships from Abroad • Est. 7–14 Working Days'
   );
-  const activeStateDeliveryFee = isDropshipIntl
-    ? Number(stateDeliveryRates[trustDeliveryState] ?? defaultStateDeliveryFee)
+  const extraBulkyDeliveryFee = isDropshipIntl
+    ? Math.max(
+        0,
+        Math.round(
+          Number(ad.extra_delivery_fee_ngn ?? ad.attributes?.extra_delivery_fee_ngn ?? 0)
+        )
+      )
     : 0;
+  const baseStateDeliveryFee = isDropshipIntl
+    ? freeDeliveryEnabled
+      ? 0
+      : Number(stateDeliveryRates[trustDeliveryState] ?? defaultStateDeliveryFee)
+    : 0;
+  const activeStateDeliveryFee = baseStateDeliveryFee + extraBulkyDeliveryFee;
   const escrowCheckoutTotal = Math.round(Number(ad.price || 0) + activeStateDeliveryFee);
 
   useEffect(() => {
-    if (!isDropshipIntl || !showTrustModal) return;
+    if (!isDropshipIntl) return;
     fetch(`${API_URL}/dropship/delivery-rates`, { signal: AbortSignal.timeout(8000) })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
@@ -881,6 +893,9 @@ export default function AdDetailsClient({
         }
         if (typeof data?.defaultDeliveryFeeNgn === 'number') {
           setDefaultStateDeliveryFee(data.defaultDeliveryFeeNgn);
+        }
+        if (typeof data?.freeDeliveryEnabled === 'boolean') {
+          setFreeDeliveryEnabled(data.freeDeliveryEnabled);
         }
       })
       .catch(() => {});
@@ -1205,7 +1220,10 @@ export default function AdDetailsClient({
                   <Globe className="w-3.5 h-3.5 shrink-0" /> {deliveryEtaLabel}
                 </p>
                 <p className="text-indigo-700/90 leading-snug">
-                  International air cargo &amp; customs included. Select your Nigerian state at JI Trust checkout for local delivery.
+                  International air cargo &amp; customs included.{' '}
+                  {freeDeliveryEnabled && extraBulkyDeliveryFee === 0
+                    ? 'Free local delivery nationwide!'
+                    : 'Select your Nigerian state at JI Trust checkout for local delivery.'}
                 </p>
               </div>
             )}
@@ -1579,7 +1597,9 @@ export default function AdDetailsClient({
               </div>
               <p className="text-xs font-medium text-gray-500 mt-0.5">
                 {isDropshipIntl
-                  ? 'Fixed JI Global price • + state delivery at checkout'
+                  ? freeDeliveryEnabled && extraBulkyDeliveryFee === 0
+                    ? 'Fixed JI Global price • Free nationwide delivery'
+                    : 'Fixed JI Global price • + state delivery at checkout'
                   : isAffiliateDeal
                   ? `Official ${affiliatePartner} partner price`
                   : ad.is_negotiable
@@ -2303,8 +2323,18 @@ export default function AdDetailsClient({
                       </div>
                       <div className="flex justify-between text-xs font-semibold text-emerald-900">
                         <span>Local Delivery ({trustDeliveryState})</span>
-                        <span>₦{activeStateDeliveryFee.toLocaleString('en-NG')}</span>
+                        {baseStateDeliveryFee === 0 ? (
+                          <span className="font-black text-emerald-700">FREE</span>
+                        ) : (
+                          <span>₦{baseStateDeliveryFee.toLocaleString('en-NG')}</span>
+                        )}
                       </div>
+                      {extraBulkyDeliveryFee > 0 && (
+                        <div className="flex justify-between text-xs font-semibold text-amber-900">
+                          <span>Heavy / Bulky Item Surcharge</span>
+                          <span>₦{extraBulkyDeliveryFee.toLocaleString('en-NG')}</span>
+                        </div>
+                      )}
                       <div className="flex justify-between font-black text-sm pt-1.5 border-t border-emerald-200">
                         <span>Total Escrow Payable</span>
                         <span className="text-emerald-700">₦{escrowCheckoutTotal.toLocaleString('en-NG')}</span>
@@ -2364,11 +2394,25 @@ export default function AdDetailsClient({
                       onChange={(e) => setTrustDeliveryState(e.target.value)}
                       className="w-full px-3 py-2 border border-gray-200 rounded-lg text-xs font-bold bg-white outline-none focus:border-emerald-600"
                     >
-                      {nigeriaStatesList.map((st) => (
-                        <option key={st} value={st}>
-                          {st} — ₦{Number(stateDeliveryRates[st] ?? defaultStateDeliveryFee).toLocaleString('en-NG')} delivery
-                        </option>
-                      ))}
+                      {nigeriaStatesList.map((st) => {
+                        const stBase = freeDeliveryEnabled
+                          ? 0
+                          : Number(stateDeliveryRates[st] ?? defaultStateDeliveryFee);
+                        const stTotal = stBase + extraBulkyDeliveryFee;
+                        const feeLabel =
+                          stTotal === 0
+                            ? 'FREE delivery'
+                            : extraBulkyDeliveryFee > 0 && stBase > 0
+                            ? `₦${stTotal.toLocaleString('en-NG')} delivery (₦${stBase.toLocaleString('en-NG')} + ₦${extraBulkyDeliveryFee.toLocaleString('en-NG')} bulky)`
+                            : extraBulkyDeliveryFee > 0
+                            ? `₦${stTotal.toLocaleString('en-NG')} bulky delivery`
+                            : `₦${stTotal.toLocaleString('en-NG')} delivery`;
+                        return (
+                          <option key={st} value={st}>
+                            {st} — {feeLabel}
+                          </option>
+                        );
+                      })}
                     </select>
                   </div>
                 )}
