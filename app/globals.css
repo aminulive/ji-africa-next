@@ -258,3 +258,17 @@ html.dark .ji-buyer-cta,
   background: linear-gradient(135deg, #181412 0%, #1c1613 100%) !important;
   border-color: rgba(234, 88, 12, 0.35) !important;
 }
+
+/* Ensure deep dark-950 / dark-900 accent KPI numerals stay high-contrast in Dark Mode */
+html.dark .text-blue-950,
+[data-theme="dark"] .text-blue-950 {
+  color: #dbeafe !important;
+}
+html.dark .text-purple-950,
+[data-theme="dark"] .text-purple-950 {
+  color: #f3e8ff !important;
+}
+html.dark .text-emerald-900,
+[data-theme="dark"] .text-emerald-900 {
+  color: #d1fae5 !important;
+}

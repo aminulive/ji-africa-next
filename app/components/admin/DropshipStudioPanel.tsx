@@ -1360,8 +1360,8 @@ export default function DropshipStudioPanel({
           </div>
         </div>
 
-        {/* Clean 4-Tab Bar */}
-        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-gray-100">
+        {/* Clean 5-Tab Bar (horizontally scrollable on mobile, wraps cleanly on desktop) */}
+        <div className="flex flex-nowrap overflow-x-auto sm:flex-wrap items-center gap-2 pt-2 pb-1 sm:pb-0 border-t border-gray-100 -mx-1 px-1">
           {[
             { key: 'import' as const, label: 'Import Products', icon: <Upload className="w-3.5 h-3.5" /> },
             {
@@ -1398,7 +1398,7 @@ export default function DropshipStudioPanel({
               key={tab.key}
               type="button"
               onClick={() => setSubTab(tab.key)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 transition cursor-pointer ${
+              className={`px-3.5 py-2 min-h-[38px] rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0 whitespace-nowrap ${
                 subTab === tab.key
                   ? 'bg-brand-orange text-white shadow-xs'
                   : 'bg-gray-100 hover:bg-gray-200 text-gray-700'
@@ -1417,7 +1417,7 @@ export default function DropshipStudioPanel({
         <div className="bg-white rounded-2xl border border-gray-200 p-5 shadow-xs space-y-5">
           {/* Source Selector */}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="inline-flex flex-wrap p-1 bg-gray-100 rounded-xl gap-1">
+            <div className="flex flex-nowrap overflow-x-auto sm:inline-flex sm:flex-wrap max-w-full p-1 bg-gray-100 rounded-xl gap-1">
               {[
                 { key: 'cj' as const, label: 'CJdropshipping API', icon: <Globe className="w-3.5 h-3.5" /> },
                 { key: 'bulk_csv' as const, label: 'Bulk CSV / JSON (1688 / Amazon / Ali)', icon: <Upload className="w-3.5 h-3.5" /> },
@@ -1432,7 +1432,7 @@ export default function DropshipStudioPanel({
                     setSelectedKeys({});
                     setCjError('');
                   }}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0 whitespace-nowrap ${
                     importSource === src.key
                       ? 'bg-white text-brand-orange shadow-2xs'
                       : 'text-gray-600 hover:text-gray-900'
@@ -1495,16 +1495,22 @@ export default function DropshipStudioPanel({
                   />
                 </div>
                 <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    min={1}
-                    max={500}
-                    value={cjMaxUsd}
-                    onChange={(e) => setCjMaxUsd(e.target.value)}
-                    placeholder="Max $"
-                    className="w-24 px-3 py-2.5 rounded-xl border border-gray-200 text-xs font-bold outline-none focus:border-brand-orange"
-                    title="Max supplier price in USD"
-                  />
+                  <div className="flex items-center rounded-xl border border-gray-200 bg-white overflow-hidden focus-within:border-brand-orange">
+                    <span className="pl-2.5 pr-1.5 text-[11px] font-extrabold text-gray-500 whitespace-nowrap select-none">
+                      Max $
+                    </span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={500}
+                      value={cjMaxUsd}
+                      onChange={(e) => setCjMaxUsd(e.target.value)}
+                      aria-label="Max supplier price in USD"
+                      placeholder="35"
+                      className="w-16 pr-2.5 py-2.5 text-xs font-bold outline-none bg-transparent"
+                      title="Max supplier price in USD"
+                    />
+                  </div>
                   <button
                     type="submit"
                     disabled={cjLoading}
@@ -3126,6 +3132,19 @@ export default function DropshipStudioPanel({
                 />
               </div>
             </div>
+            {isSuperAdmin && (
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  disabled={savingConfig}
+                  onClick={() => void handleSaveConfig(false)}
+                  className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+                >
+                  {savingConfig && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  Save Warehouse
+                </button>
+              </div>
+            )}
           </div>
 
           {/* FX, International Cargo & Margin Settings */}

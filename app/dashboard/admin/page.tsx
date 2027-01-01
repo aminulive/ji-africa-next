@@ -191,6 +191,7 @@ export default function AdminDashboardPage() {
     openChatReportsCount: number;
     pendingCollabCount: number;
     pendingKycCount: number;
+    categoriesCount?: number;
     dropshipPendingCount?: number;
     dropshipLiveCount?: number;
     dropshipActiveOrdersCount?: number;
@@ -243,6 +244,9 @@ export default function AdminDashboardPage() {
   const [savingKeywords, setSavingKeywords] = useState(false);
   const [restoringDefaultCats, setRestoringDefaultCats] = useState(false);
   const [adFilter, setAdFilter] = useState<'all' | 'Flagged' | 'Available' | 'Rejected'>('all');
+  const [adSearch, setAdSearch] = useState('');
+  const [adCategoryFilter, setAdCategoryFilter] = useState('all');
+  const [adPage, setAdPage] = useState(1);
   const [pendingTrustAction, setPendingTrustAction] = useState<{
     order: any;
     action: 'release_to_seller' | 'refund_buyer' | 'mark_paid_out' | 'mark_refund_sent';
@@ -1489,7 +1493,7 @@ export default function AdminDashboardPage() {
                 <span>Online Now (5m)</span>
                 <Activity className="w-3.5 h-3.5" />
               </div>
-              <p className="text-2xl font-black text-emerald-900 mt-1">
+              <p className="text-2xl font-black text-emerald-900 dark:text-emerald-100 mt-1">
                 {stats.engagement.onlineNow.toLocaleString()}
               </p>
               <p className="text-[11px] font-semibold text-emerald-700/90 mt-0.5">
@@ -1502,7 +1506,7 @@ export default function AdminDashboardPage() {
                 <span>Active Users (24h)</span>
                 <Users className="w-3.5 h-3.5" />
               </div>
-              <p className="text-2xl font-black text-blue-950 mt-1">
+              <p className="text-2xl font-black text-blue-950 dark:text-blue-100 mt-1">
                 {stats.engagement.activeUsers24h.toLocaleString()}
               </p>
               <p className="text-[11px] font-semibold text-blue-700/90 mt-0.5">
@@ -1528,7 +1532,7 @@ export default function AdminDashboardPage() {
                 <span>Avg Seller Reply</span>
                 <Clock className="w-3.5 h-3.5" />
               </div>
-              <p className="text-lg font-black text-purple-950 mt-1 truncate">
+              <p className="text-lg font-black text-purple-950 dark:text-purple-100 mt-1 truncate">
                 {stats.engagement.platformAvgResponseMinutes !== null
                   ? stats.engagement.platformAvgResponseMinutes <= 5
                     ? '<5 mins'
@@ -1799,7 +1803,7 @@ export default function AdminDashboardPage() {
                   key: 'categories' as const,
                   perm: 'categories.view',
                   label: 'Categories',
-                  value: categories.length || 'Tree',
+                  value: categories.length || stats.categoriesCount || 'Tree',
                   sub: 'Popularity & photos',
                   subAlert: false,
                   valueColor: 'text-brand-orange',
@@ -1872,10 +1876,12 @@ export default function AdminDashboardPage() {
                       type="button"
                       onClick={() => {
                         setActiveTab(tile.key);
-                        if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-                          document
-                            .getElementById('admin-section-panel')
-                            ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        if (typeof window !== 'undefined') {
+                          requestAnimationFrame(() => {
+                            document
+                              .getElementById('admin-section-panel')
+                              ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                          });
                         }
                       }}
                       className={`text-left p-3 rounded-xl border transition-all flex flex-col justify-between shadow-2xs cursor-pointer ${
@@ -2157,14 +2163,14 @@ export default function AdminDashboardPage() {
                 <button
                   type="submit"
                   disabled={savingKeywords}
-                  className="px-4 py-2 bg-gray-900 hover:bg-brand-orange text-white rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition disabled:opacity-50 cursor-pointer"
+                  className="px-4 py-2.5 min-h-[40px] bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black inline-flex items-center gap-1.5 shadow-xs transition disabled:opacity-50 cursor-pointer shrink-0"
                 >
                   {savingKeywords && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   Save Keywords
                 </button>
               </div>
               <textarea
-                rows={2}
+                rows={4}
                 value={moderationKeywordsText}
                 onChange={(e) => setModerationKeywordsText(e.target.value)}
                 placeholder="gun, pistol, rifle, weapon, ammunition, kill, murder, explosives..."
@@ -2173,34 +2179,106 @@ export default function AdminDashboardPage() {
             </form>
           )}
 
+          {(() => {
+            const adCategoryOptions = Array.from(
+              new Set(ads.map((a) => a.category?.name).filter(Boolean))
+            ).sort((a, b) => String(a).localeCompare(String(b)));
+            const q = adSearch.trim().toLowerCase();
+            const filteredAds = ads.filter((a) => {
+              if (adCategoryFilter !== 'all' && (a.category?.name || 'General') !== adCategoryFilter) {
+                return false;
+              }
+              if (!q) return true;
+              return (
+                String(a.title || '').toLowerCase().includes(q) ||
+                String(a.user?.shop_name || '').toLowerCase().includes(q) ||
+                String(a.user?.full_name || '').toLowerCase().includes(q) ||
+                String(a.user?.email || '').toLowerCase().includes(q) ||
+                String(a.category?.name || '').toLowerCase().includes(q)
+              );
+            });
+            const AD_PAGE_SIZE = 25;
+            const totalAdPages = Math.max(1, Math.ceil(filteredAds.length / AD_PAGE_SIZE));
+            const safeAdPage = Math.min(adPage, totalAdPages);
+            const pagedAds = filteredAds.slice(
+              (safeAdPage - 1) * AD_PAGE_SIZE,
+              safeAdPage * AD_PAGE_SIZE
+            );
+
+            return (
           <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-            <div className="p-5 border-b border-gray-100 flex flex-wrap items-center justify-between gap-3">
-              <h2 className="font-bold text-gray-900 text-base">Marketplace Listings Queue</h2>
-              <div className="flex gap-1.5">
-                {(['all', 'Flagged', 'Available', 'Rejected'] as const).map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => setAdFilter(st)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold capitalize transition ${
-                      adFilter === st
-                        ? 'bg-brand-orange text-white'
-                        : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                    }`}
-                  >
-                    {st}
-                  </button>
-                ))}
+            <div className="p-5 border-b border-gray-100 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-bold text-gray-900 text-base">
+                    Marketplace Listings Queue
+                  </h2>
+                  <p className="text-[11px] text-gray-500 mt-0.5">
+                    Showing {pagedAds.length} of {filteredAds.length} matching listings
+                    {totalAdPages > 1 ? ` (Page ${safeAdPage} of ${totalAdPages})` : ''}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['all', 'Flagged', 'Available', 'Rejected'] as const).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => {
+                        setAdFilter(st);
+                        setAdPage(1);
+                      }}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold capitalize transition cursor-pointer ${
+                        adFilter === st
+                          ? 'bg-brand-orange text-white'
+                          : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                      }`}
+                    >
+                      {st}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2">
+                <div className="relative flex-1">
+                  <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={adSearch}
+                    onChange={(e) => {
+                      setAdSearch(e.target.value);
+                      setAdPage(1);
+                    }}
+                    placeholder="Search listings by title, seller, email, or category..."
+                    className="w-full pl-8 pr-3 py-2 border border-gray-200 rounded-xl text-xs outline-none focus:border-brand-orange"
+                  />
+                </div>
+                <select
+                  value={adCategoryFilter}
+                  onChange={(e) => {
+                    setAdCategoryFilter(e.target.value);
+                    setAdPage(1);
+                  }}
+                  aria-label="Filter listings by category"
+                  className="px-3 py-2 border border-gray-200 rounded-xl text-xs font-semibold bg-white outline-none focus:border-brand-orange"
+                >
+                  <option value="all">All Categories ({ads.length})</option>
+                  {adCategoryOptions.map((catName) => (
+                    <option key={String(catName)} value={String(catName)}>
+                      {String(catName)}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 
             <div className="divide-y divide-gray-100">
-              {ads.length === 0 ? (
+              {pagedAds.length === 0 ? (
                 <div className="p-10 text-center text-xs text-gray-500 font-medium">
                   No listings match this filter.
                 </div>
               ) : (
-                ads.map((ad) => (
+                pagedAds.map((ad) => (
                   <div
                     key={ad.id}
                     className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-gray-50 transition"
@@ -2212,7 +2290,7 @@ export default function AdminDashboardPage() {
                         className="w-16 h-14 rounded-lg object-cover border border-gray-200 shrink-0"
                       />
                       <div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <Link
                             href={getAdPath(ad)}
                             target="_blank"
@@ -2252,25 +2330,29 @@ export default function AdminDashboardPage() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleModerateAd(ad.id, 'Available')}
-                        className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center gap-1"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Approve
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleModerateAd(ad.id, 'Rejected')}
-                        className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold flex items-center gap-1"
-                      >
-                        <XCircle className="w-3.5 h-3.5" /> Reject
-                      </button>
+                      {ad.status !== 'Available' && (
+                        <button
+                          type="button"
+                          onClick={() => handleModerateAd(ad.id, 'Available')}
+                          className="min-h-[40px] sm:min-h-0 px-3 py-2 sm:py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Approve
+                        </button>
+                      )}
+                      {ad.status !== 'Rejected' && (
+                        <button
+                          type="button"
+                          onClick={() => handleModerateAd(ad.id, 'Rejected')}
+                          className="min-h-[40px] sm:min-h-0 px-3 py-2 sm:py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer"
+                        >
+                          <XCircle className="w-3.5 h-3.5" /> Reject
+                        </button>
+                      )}
                       {canPerm(adminAccess, 'ads.delete') && (
                         <button
                           type="button"
                           onClick={() => handleDeleteAd(ad.id)}
-                          className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold flex items-center gap-1"
+                          className="min-h-[40px] sm:min-h-0 px-3 py-2 sm:py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" /> Delete
                         </button>
@@ -2280,7 +2362,33 @@ export default function AdminDashboardPage() {
                 ))
               )}
             </div>
+
+            {totalAdPages > 1 && (
+              <div className="px-5 py-3.5 border-t border-gray-100 bg-gray-50/70 flex items-center justify-between gap-2 text-xs">
+                <button
+                  type="button"
+                  disabled={safeAdPage <= 1}
+                  onClick={() => setAdPage((p) => Math.max(1, p - 1))}
+                  className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-white border border-gray-200 font-bold text-gray-700 hover:border-brand-orange disabled:opacity-40 cursor-pointer"
+                >
+                  &larr; Previous
+                </button>
+                <span className="font-bold text-gray-600">
+                  Page {safeAdPage} of {totalAdPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={safeAdPage >= totalAdPages}
+                  onClick={() => setAdPage((p) => Math.min(totalAdPages, p + 1))}
+                  className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-white border border-gray-200 font-bold text-gray-700 hover:border-brand-orange disabled:opacity-40 cursor-pointer"
+                >
+                  Next &rarr;
+                </button>
+              </div>
+            )}
           </div>
+            );
+          })()}
         </div>
       )}
 
@@ -2434,14 +2542,9 @@ export default function AdminDashboardPage() {
                         <p className="text-xs text-gray-700 font-medium mt-0.5 truncate">
                           {u.full_name}
                           {u.username ? (
-                            <a
-                              href={shopHref}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-brand-orange hover:underline font-bold ml-1.5"
-                            >
+                            <span className="text-gray-400 font-bold ml-1.5">
                               @{u.username}
-                            </a>
+                            </span>
                           ) : null}
                         </p>
 
@@ -2476,7 +2579,7 @@ export default function AdminDashboardPage() {
                         <select
                           value={u.role === 'country_manager' ? 'moderator' : u.role}
                           onChange={(e) => handleRoleChange(u.id, e.target.value)}
-                          className="px-2.5 py-1.5 border border-gray-200 rounded-lg text-xs font-semibold bg-white outline-none focus:border-brand-orange"
+                          className="min-h-[40px] sm:min-h-0 px-2.5 py-2 sm:py-1.5 border border-gray-200 rounded-lg text-xs font-semibold bg-white outline-none focus:border-brand-orange"
                         >
                           <option value="user">User (Standard)</option>
                           <option value="moderator">Tier 3 • Moderator</option>
@@ -2495,7 +2598,7 @@ export default function AdminDashboardPage() {
                         href={shopHref}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="px-3 py-1.5 bg-gray-100 hover:bg-orange-50 hover:text-brand-orange text-gray-700 border border-gray-200 rounded-lg text-xs font-bold inline-flex items-center gap-1 transition"
+                        className="min-h-[40px] sm:min-h-0 px-3 py-2 sm:py-1.5 bg-gray-100 hover:bg-orange-50 hover:text-brand-orange text-gray-700 border border-gray-200 rounded-lg text-xs font-bold inline-flex items-center gap-1 transition"
                       >
                         Shop <ExternalLink className="w-3 h-3" />
                       </a>
@@ -2507,7 +2610,7 @@ export default function AdminDashboardPage() {
                             setReviewUser({ ...u, kyc_doc_url: docHref });
                             setRejectReason(u.kyc_rejection_reason || '');
                           }}
-                          className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold transition cursor-pointer"
+                          className="min-h-[40px] sm:min-h-0 px-3 py-2 sm:py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold transition cursor-pointer"
                         >
                           Review Doc
                         </button>
@@ -2516,7 +2619,7 @@ export default function AdminDashboardPage() {
                       <button
                         type="button"
                         onClick={() => handleToggleVerifyUser(u)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                        className={`min-h-[40px] sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
                           u.is_verified
                             ? 'bg-gray-200 hover:bg-gray-300 text-gray-800'
                             : 'bg-blue-600 hover:bg-blue-700 text-white'
@@ -2529,7 +2632,7 @@ export default function AdminDashboardPage() {
                         <button
                           type="button"
                           onClick={() => handleToggleSuspendUser(u)}
-                          className={`px-2.5 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer ${
+                          className={`min-h-[40px] sm:min-h-0 px-2.5 py-2 sm:py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer ${
                             u.is_suspended
                               ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
                               : 'bg-red-50 hover:bg-red-100 text-red-700 border border-red-200'
@@ -3656,7 +3759,7 @@ export default function AdminDashboardPage() {
       {/* TAB 4: SEO BLOG CMS */}
       {activeTab === 'blog' && (
         <div className="space-y-6">
-          <div className="flex items-center justify-between bg-white p-5 rounded-2xl border border-gray-200 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-5 rounded-2xl border border-gray-200 shadow-sm">
             <div>
               <h2 className="font-bold text-gray-900 text-base">SEO Editorial &amp; Blog Publisher</h2>
               <p className="text-xs text-gray-500">
@@ -3666,9 +3769,9 @@ export default function AdminDashboardPage() {
             <button
               type="button"
               onClick={openNewPostEditor}
-              className="px-4 py-2.5 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition"
+              className="px-4 py-2.5 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Plus className="w-4 h-4" /> Write New Article
+              <Plus className="w-4 h-4 shrink-0" /> Write New Article
             </button>
           </div>
 
@@ -3736,12 +3839,22 @@ export default function AdminDashboardPage() {
                   <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
                     Cover Image (Cloudinary)
                   </label>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => setCoverFile(e.target.files?.[0] || null)}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-xs"
-                  />
+                  <div className="flex items-center gap-3">
+                    {!coverFile && editingPost?.cover_image && (
+                      <img
+                        src={editingPost.cover_image}
+                        alt={editingPost.title || 'Current cover'}
+                        className="w-14 h-11 rounded-lg object-cover border border-gray-200 shrink-0"
+                        title="Current cover image"
+                      />
+                    )}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => setCoverFile(e.target.files?.[0] || null)}
+                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-xs"
+                    />
+                  </div>
                 </div>
 
                 <div>
@@ -3781,12 +3894,12 @@ export default function AdminDashboardPage() {
                   <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
                     Short Excerpt
                   </label>
-                  <input
-                    type="text"
+                  <textarea
+                    rows={3}
                     value={blogForm.excerpt}
                     onChange={(e) => setBlogForm({ ...blogForm, excerpt: e.target.value })}
                     placeholder="Brief summary shown on the blog feed..."
-                    className="w-full px-3.5 py-2.5 border border-gray-200 rounded-lg text-sm outline-none focus:border-brand-orange"
+                    className="w-full px-3.5 py-2.5 border border-gray-200 rounded-lg text-sm outline-none focus:border-brand-orange resize-y"
                   />
                 </div>
 
@@ -3876,7 +3989,22 @@ export default function AdminDashboardPage() {
           )}
 
           <div className="bg-white rounded-2xl border border-gray-200 shadow-sm divide-y divide-gray-100">
-            {posts.length === 0 ? (
+            {tabLoading && posts.length === 0 ? (
+              <div className="p-4 space-y-3 animate-pulse">
+                {[1, 2, 3].map((n) => (
+                  <div key={n} className="flex items-center justify-between gap-4 py-2">
+                    <div className="flex items-center gap-3 flex-1">
+                      <div className="w-16 h-12 rounded-lg bg-gray-200 shrink-0" />
+                      <div className="space-y-2 flex-1 max-w-md">
+                        <div className="h-4 bg-gray-200 rounded w-3/4" />
+                        <div className="h-3 bg-gray-100 rounded w-1/2" />
+                      </div>
+                    </div>
+                    <div className="h-8 w-20 bg-gray-100 rounded-lg shrink-0" />
+                  </div>
+                ))}
+              </div>
+            ) : posts.length === 0 ? (
               <div className="p-10 text-center text-xs text-gray-500">
                 No blog articles yet. Click &ldquo;Write New Article&rdquo; to publish your first post.
               </div>

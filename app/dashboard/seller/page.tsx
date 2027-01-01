@@ -582,31 +582,31 @@ function SellerDashboardContent() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 shrink-0">
           <Link
             href="/sell"
-            className="px-4 py-2.5 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition"
+            className="px-3.5 py-2.5 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition whitespace-nowrap"
           >
-            <Plus className="w-4 h-4" /> Post New Ad
+            <Plus className="w-4 h-4 shrink-0" /> Post New Ad
           </Link>
           <Link
             href={`/shop/${shopSlug}`}
-            className="px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl text-xs font-bold flex items-center gap-1.5 transition"
+            className="px-3.5 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl text-xs font-bold flex items-center gap-1.5 transition whitespace-nowrap"
           >
-            <Store className="w-4 h-4" /> View My Shop
+            <Store className="w-4 h-4 shrink-0" /> View My Shop
           </Link>
           <Link
             href="/profile"
-            className="px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl text-xs font-bold flex items-center gap-1.5 transition"
+            className="px-3.5 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl text-xs font-bold flex items-center gap-1.5 transition whitespace-nowrap"
           >
-            <UserCog className="w-4 h-4" /> Edit Profile
+            <UserCog className="w-4 h-4 shrink-0" /> Edit Profile
           </Link>
           {isAdmin && (
             <Link
               href="/dashboard/admin"
-              className="px-4 py-2.5 bg-gray-900 hover:bg-gray-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition"
+              className="px-3.5 py-2.5 bg-gray-900 hover:bg-gray-800 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition whitespace-nowrap"
             >
-              <ShieldCheck className="w-4 h-4 text-brand-orange" /> Super Admin
+              <ShieldCheck className="w-4 h-4 text-brand-orange shrink-0" /> Super Admin
             </Link>
           )}
         </div>
@@ -917,11 +917,13 @@ function SellerDashboardContent() {
                         >
                           {ad.status === 'Paused' ? 'Auto-Paused' : ad.status}
                         </span>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">
-                          {ad.stock_quantity !== null && ad.stock_quantity !== undefined
-                            ? `Stock: ${ad.stock_quantity} left`
-                            : 'Unlimited / Manual Stock'}
-                        </span>
+                        {!['Sold', 'Out of Stock', 'Unavailable'].includes(ad.status) && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">
+                            {ad.stock_quantity !== null && ad.stock_quantity !== undefined
+                              ? `Stock: ${ad.stock_quantity} left`
+                              : 'Unlimited / Manual Stock'}
+                          </span>
+                        )}
                         {Number(ad.out_of_stock_reports || 0) > 0 && (
                           <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-red-100 text-red-700">
                             {ad.out_of_stock_reports} Out-of-Stock Report(s)

@@ -38,6 +38,8 @@ import {
   Building2,
   Clock,
   Globe,
+  Pencil,
+  LayoutDashboard,
 } from 'lucide-react';
 import ProductCard from './ProductCard';
 import { useSiteCms } from './SiteCmsProvider';
@@ -1220,18 +1222,20 @@ export default function AdDetailsClient({
                   <Sparkles className="w-3.5 h-3.5 shrink-0" />
                   <span>Flyer</span>
                 </Link>
-                <button
-                  type="button"
-                  onClick={handleToggleSave}
-                  aria-label="Save Ad"
-                  className="p-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition"
-                >
-                  <Heart
-                    className={`w-4 h-4 ${
-                      isSaved ? 'fill-brand-orange text-brand-orange' : ''
-                    }`}
-                  />
-                </button>
+                {!isOwner && (
+                  <button
+                    type="button"
+                    onClick={handleToggleSave}
+                    aria-label="Save Ad"
+                    className="p-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition"
+                  >
+                    <Heart
+                      className={`w-4 h-4 ${
+                        isSaved ? 'fill-brand-orange text-brand-orange' : ''
+                      }`}
+                    />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handleTriggerShare}
@@ -1268,7 +1272,26 @@ export default function AdDetailsClient({
               </a>
             )}
 
-            {!isAffiliateDeal && (
+            {!isAffiliateDeal && isOwner && (
+              <div className="grid grid-cols-2 gap-2">
+                <Link
+                  href={`/sell?edit=${ad.id}`}
+                  className="min-h-[42px] py-2.5 px-3 rounded-xl text-xs font-black bg-brand-orange hover:bg-orange-700 text-white flex items-center justify-center gap-1.5 shadow-xs transition"
+                >
+                  <Pencil className="w-3.5 h-3.5 shrink-0" />
+                  <span>Edit Listing</span>
+                </Link>
+                <Link
+                  href="/dashboard/seller"
+                  className="min-h-[42px] py-2.5 px-3 rounded-xl text-xs font-bold border border-gray-200 bg-gray-50 hover:bg-gray-100 text-gray-800 flex items-center justify-center gap-1.5 transition"
+                >
+                  <LayoutDashboard className="w-3.5 h-3.5 text-brand-orange shrink-0" />
+                  <span>Seller Dashboard</span>
+                </Link>
+              </div>
+            )}
+
+            {!isAffiliateDeal && !isOwner && (
             <div className="grid grid-cols-2 gap-2">
               {showPhone && formattedPhone ? (
                 <a
@@ -1627,6 +1650,26 @@ export default function AdDetailsClient({
               >
                 <ShieldCheck className="w-4 h-4" /> Order Safely with JI Trust
               </button>
+            ) : isOwner ? (
+              <div className="space-y-2">
+                <p className="text-[10px] font-black uppercase tracking-wider text-gray-400">
+                  Your Listing · Owner Quick Actions
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <Link
+                    href={`/sell?edit=${ad.id}`}
+                    className="py-2.5 px-3 rounded-xl bg-brand-orange hover:bg-orange-700 text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-xs transition"
+                  >
+                    <Pencil className="w-3.5 h-3.5 shrink-0" /> Edit Listing
+                  </Link>
+                  <Link
+                    href="/dashboard/seller"
+                    className="py-2.5 px-3 rounded-xl border border-gray-200 bg-gray-50 hover:bg-gray-100 text-gray-800 text-xs font-bold flex items-center justify-center gap-1.5 transition"
+                  >
+                    <LayoutDashboard className="w-3.5 h-3.5 text-brand-orange shrink-0" /> Dashboard
+                  </Link>
+                </div>
+              </div>
             ) : (
               <button
                 type="button"
@@ -1876,19 +1919,21 @@ export default function AdDetailsClient({
               <span>Create Flyer for This Item</span>
             </Link>
 
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={handleToggleSave}
-                className="min-h-[40px] py-2 bg-gray-50 hover:bg-gray-100 border border-gray-200 text-gray-700 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition"
-              >
-                <Heart
-                  className={`w-3.5 h-3.5 ${
-                    isSaved ? 'fill-brand-orange text-brand-orange' : ''
-                  }`}
-                />{' '}
-                {isSaved ? 'Saved' : 'Save'}
-              </button>
+            <div className={`grid ${isOwner ? 'grid-cols-2' : 'grid-cols-3'} gap-2`}>
+              {!isOwner && (
+                <button
+                  type="button"
+                  onClick={handleToggleSave}
+                  className="min-h-[40px] py-2 bg-gray-50 hover:bg-gray-100 border border-gray-200 text-gray-700 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition"
+                >
+                  <Heart
+                    className={`w-3.5 h-3.5 ${
+                      isSaved ? 'fill-brand-orange text-brand-orange' : ''
+                    }`}
+                  />{' '}
+                  {isSaved ? 'Saved' : 'Save'}
+                </button>
+              )}
               <a
                 href={whatsappShareLink}
                 target="_blank"
@@ -1906,28 +1951,30 @@ export default function AdDetailsClient({
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 pt-0.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setReportReason('Item is Out of Stock / Unavailable');
-                  setShowReportModal(true);
-                }}
-                className="min-h-[40px] py-2 px-2 bg-white hover:bg-amber-50 text-amber-800 border border-gray-200 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition"
-              >
-                <Flag className="w-3 h-3 text-amber-600 shrink-0" /> Out of Stock
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setReportReason('Suspected scam or fraud');
-                  setShowReportModal(true);
-                }}
-                className="min-h-[40px] py-2 px-2 bg-white hover:bg-red-50 text-red-600 border border-gray-200 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition"
-              >
-                <Flag className="w-3 h-3 shrink-0" /> Report Abuse
-              </button>
-            </div>
+            {!isOwner && (
+              <div className="grid grid-cols-2 gap-2 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReportReason('Item is Out of Stock / Unavailable');
+                    setShowReportModal(true);
+                  }}
+                  className="min-h-[40px] py-2 px-2 bg-white hover:bg-amber-50 text-amber-800 border border-gray-200 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition"
+                >
+                  <Flag className="w-3 h-3 text-amber-600 shrink-0" /> Out of Stock
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReportReason('Suspected scam or fraud');
+                    setShowReportModal(true);
+                  }}
+                  className="min-h-[40px] py-2 px-2 bg-white hover:bg-red-50 text-red-600 border border-gray-200 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition"
+                >
+                  <Flag className="w-3 h-3 shrink-0" /> Report Abuse
+                </button>
+              </div>
+            )}
           </div>
 
           {/* CARD 5: Context-Aware Safety Tips (Cross-Border Escrow for JI Global, CMS Tips for Local Ads) */}

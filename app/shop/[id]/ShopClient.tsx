@@ -716,7 +716,10 @@ function ShopContent({ initialShopData, initialIdentifier }: ShopClientProps) {
 
   const visibleAds = useMemo(() => {
     const filtered = ads.filter((a) => {
-      if (a.status === "Unavailable" || a.status === "unavailable") return false;
+      const normalizedStatus = String(a.status || "").trim().toLowerCase();
+      if (["unavailable", "out of stock", "sold", "paused", "deleted", "rejected"].includes(normalizedStatus)) {
+        return false;
+      }
       if (!shopSearch.trim()) return true;
       const q = shopSearch.toLowerCase();
       return (
@@ -1130,9 +1133,10 @@ function ShopContent({ initialShopData, initialIdentifier }: ShopClientProps) {
                       type="button"
                       onClick={handleStartEditDesc}
                       title="Edit shop description"
-                      className="shrink-0 p-1.5 rounded-lg text-gray-400 hover:text-brand-orange hover:bg-orange-50 dark:hover:bg-brand-orange/15 transition cursor-pointer"
+                      aria-label="Edit shop description"
+                      className="shrink-0 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-gray-400 hover:text-brand-orange hover:bg-orange-50 dark:hover:bg-brand-orange/15 transition cursor-pointer"
                     >
-                      <Pencil className="w-3.5 h-3.5" />
+                      <Pencil className="w-4 h-4" />
                     </button>
                   )}
                 </div>
@@ -1358,20 +1362,22 @@ function ShopContent({ initialShopData, initialIdentifier }: ShopClientProps) {
                     key={ad.id}
                     className="bg-white dark:bg-neutral-900 rounded-xl overflow-hidden border border-gray-200/90 dark:border-neutral-800 hover:shadow-md hover:border-brand-orange/70 transition-all duration-200 flex flex-col group relative"
                   >
-                    <button
-                      type="button"
-                      onClick={() => handleToggleWishlist(ad.id)}
-                      className="absolute top-2 right-2 p-1.5 bg-white/90 dark:bg-neutral-900/90 backdrop-blur rounded-full shadow-xs hover:scale-110 transition z-10 cursor-pointer"
-                      title={isSaved ? "Remove from Saved" : "Save Ad"}
-                    >
-                      <Heart
-                        className={`w-3.5 h-3.5 transition ${
-                          isSaved
-                            ? "text-red-500 fill-current"
-                            : "text-gray-500 hover:text-brand-orange"
-                        }`}
-                      />
-                    </button>
+                    {!isOwner && (
+                      <button
+                        type="button"
+                        onClick={() => handleToggleWishlist(ad.id)}
+                        className="absolute top-2 right-2 p-1.5 bg-white/90 dark:bg-neutral-900/90 backdrop-blur rounded-full shadow-xs hover:scale-110 transition z-10 cursor-pointer"
+                        title={isSaved ? "Remove from Saved" : "Save Ad"}
+                      >
+                        <Heart
+                          className={`w-3.5 h-3.5 transition ${
+                            isSaved
+                              ? "text-red-500 fill-current"
+                              : "text-gray-500 hover:text-brand-orange"
+                          }`}
+                        />
+                      </button>
+                    )}
                     <Link
                       href={adPath}
                       prefetch={false}

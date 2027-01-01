@@ -859,7 +859,11 @@ function MessagesWorkspace() {
   );
 
   return (
-    <div className="max-w-7xl mx-auto pb-24 md:pb-10">
+    <div
+      className={`max-w-7xl mx-auto ${
+        activeThreadId ? "pb-2 md:pb-10" : "pb-24 md:pb-10"
+      }`}
+    >
       {toast && (
         <div className="fixed bottom-20 md:bottom-5 right-4 md:right-5 z-50 flex items-center gap-2 bg-gray-900 text-white px-4 py-3 rounded-xl shadow-xl text-xs font-bold">
           <CheckCircle2 className="w-4 h-4 text-brand-orange shrink-0" />
@@ -867,7 +871,11 @@ function MessagesWorkspace() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+      <div
+        className={`${
+          activeThreadId ? "hidden lg:flex" : "flex"
+        } flex-wrap items-center justify-between gap-2 mb-3`}
+      >
         <div>
           <h1 className="text-lg sm:text-xl font-black text-gray-900 dark:text-neutral-100 flex items-center gap-2">
             <MessageSquare className="w-5 h-5 text-brand-orange" /> Messages
@@ -884,7 +892,11 @@ function MessagesWorkspace() {
         </Link>
       </div>
 
-      <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-gray-200 dark:border-neutral-800 shadow-sm overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[72vh]">
+      <div
+        className={`bg-white dark:bg-neutral-900 rounded-2xl border border-gray-200 dark:border-neutral-800 shadow-sm overflow-hidden grid grid-cols-1 lg:grid-cols-12 ${
+          activeThreadId ? "h-[calc(100dvh-144px)]" : "min-h-[72vh]"
+        } lg:h-[76vh] lg:min-h-[580px]`}
+      >
         {/* LEFT PANE: CONVERSATIONS LIST */}
         <div
           className={`lg:col-span-4 border-r border-gray-200 dark:border-neutral-800 flex flex-col ${
@@ -1013,7 +1025,7 @@ function MessagesWorkspace() {
 
         {/* RIGHT PANE: ACTIVE CHAT WORKSPACE */}
         <div
-          className={`lg:col-span-8 flex flex-col ${
+          className={`lg:col-span-8 flex flex-col min-h-0 overflow-hidden ${
             !activeThreadId ? "hidden lg:flex" : "flex"
           }`}
         >
@@ -1183,7 +1195,7 @@ function MessagesWorkspace() {
               {/* Messages Stream */}
               <div
                 ref={messagesContainerRef}
-                className="flex-1 overflow-y-auto p-4 space-y-2.5 bg-gray-50/50 dark:bg-neutral-950 max-h-[52vh] md:max-h-[60vh]"
+                className="flex-1 min-h-0 overflow-y-auto p-3.5 sm:p-4 space-y-2.5 bg-gray-50/50 dark:bg-neutral-950"
               >
                 {hasMoreMessages && !loadingMessages && (
                   <div className="text-center pb-2">

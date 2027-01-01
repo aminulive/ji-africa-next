@@ -371,7 +371,7 @@ export default function SiteCmsPanel({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-nowrap overflow-x-auto sm:flex-wrap items-center gap-1.5 pb-1 sm:pb-0 -mx-1 px-1">
           {(
             [
               { key: "home", label: "Hero & Homepage", icon: <LayoutTemplate className="w-3.5 h-3.5" /> },
@@ -384,7 +384,7 @@ export default function SiteCmsPanel({
               key={t.key}
               type="button"
               onClick={() => setSubTab(t.key)}
-              className={`px-3 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+              className={`px-3 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0 whitespace-nowrap ${
                 subTab === t.key
                   ? "bg-brand-orange text-white shadow-sm"
                   : "bg-gray-100 text-gray-700 hover:bg-gray-200"
@@ -407,6 +407,11 @@ export default function SiteCmsPanel({
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="font-black text-gray-900 text-sm">Top Announcement / Promo Bar</h3>
+                  {!siteForm.announcement.enabled && (
+                    <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 border border-gray-200 text-[10px] font-black uppercase">
+                      Disabled
+                    </span>
+                  )}
                   {annSchedule.status === "active" && (
                     <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-black uppercase">
                       Live
@@ -1843,7 +1848,7 @@ export default function SiteCmsPanel({
                 <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1">
                   Default Social Share Image (Open Graph URL)
                 </label>
-                <div className="flex gap-2">
+                <div className="flex flex-col sm:flex-row gap-2">
                   <input
                     type="text"
                     value={siteForm.global.ogImageUrl}
@@ -1854,34 +1859,36 @@ export default function SiteCmsPanel({
                       })
                     }
                     placeholder="https://res.cloudinary.com/..."
-                    className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-xs"
+                    className="w-full sm:flex-1 min-w-0 px-3 py-2 border border-gray-200 rounded-lg text-xs"
                   />
-                  <button
-                    type="button"
-                    onClick={() => setMediaPickerTarget("og_image")}
-                    className="px-3 py-2 bg-orange-50 hover:bg-orange-100 text-brand-orange border border-orange-200 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
-                  >
-                    <ImageIcon className="w-3.5 h-3.5" /> Library
-                  </button>
-                  <label className="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0">
-                    <Upload className="w-3.5 h-3.5" /> Upload
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) {
-                          void handleImageUpload(f, (url) =>
-                            setSiteForm((prev) => ({
-                              ...prev,
-                              global: { ...prev.global, ogImageUrl: url },
-                            }))
-                          );
-                        }
-                      }}
-                    />
-                  </label>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setMediaPickerTarget("og_image")}
+                      className="flex-1 sm:flex-none justify-center min-h-[38px] px-3 py-2 bg-orange-50 hover:bg-orange-100 text-brand-orange border border-orange-200 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                    >
+                      <ImageIcon className="w-3.5 h-3.5" /> Library
+                    </button>
+                    <label className="flex-1 sm:flex-none justify-center min-h-[38px] px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0">
+                      <Upload className="w-3.5 h-3.5" /> Upload
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) {
+                            void handleImageUpload(f, (url) =>
+                              setSiteForm((prev) => ({
+                                ...prev,
+                                global: { ...prev.global, ogImageUrl: url },
+                              }))
+                            );
+                          }
+                        }}
+                      />
+                    </label>
+                  </div>
                 </div>
               </div>
             </div>
