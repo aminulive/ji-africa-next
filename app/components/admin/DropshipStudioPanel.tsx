@@ -25,6 +25,9 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Pencil,
+  Camera,
+  Store,
 } from 'lucide-react';
 import { AdminAccessInfo } from '../../lib/adminRbac';
 
@@ -191,6 +194,33 @@ export default function DropshipStudioPanel({
   const [testingCj, setTestingCj] = useState(false);
   const [showAllStates, setShowAllStates] = useState(false);
 
+  // JI Global Storefront Branding State (Super Admin)
+  const [storeDraft, setStoreDraft] = useState({
+    shop_name: 'JI Global',
+    shop_address: 'Lagos Hub • Nationwide Delivery',
+    shop_description: '',
+    phone: '',
+    whatsapp_link: '',
+    instagram: '',
+    facebook: '',
+  });
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [bannerFile, setBannerFile] = useState<File | null>(null);
+  const [logoPreview, setLogoPreview] = useState<string>('');
+  const [bannerPreview, setBannerPreview] = useState<string>('');
+  const [savingStorefront, setSavingStorefront] = useState(false);
+
+  // Inline Catalog Product Quick Edit State (Super Admin)
+  const [editingCatalogId, setEditingCatalogId] = useState<number | null>(null);
+  const [catalogEditDraft, setCatalogEditDraft] = useState<{
+    title: string;
+    category_id: string;
+    weight_kg: string;
+    freight_tier: string;
+    manual_price_ngn: string;
+  }>({ title: '', category_id: '', weight_kg: '0.35', freight_tier: 'normal', manual_price_ngn: '' });
+  const [savingCatalogEdit, setSavingCatalogEdit] = useState(false);
+
   const getJsonHeaders = useCallback(
     () => ({
       'Content-Type': 'application/json',
@@ -216,11 +246,21 @@ export default function DropshipStudioPanel({
             : null
         );
         setStoreAccount(data.storeAccount || null);
+        if (data.storeAccount) {
+          setStoreDraft({
+            shop_name: data.storeAccount.shop_name || data.storeAccount.full_name || 'JI Global',
+            shop_address: data.storeAccount.shop_address || 'Lagos Hub • Nationwide Delivery',
+            shop_description: data.storeAccount.shop_description || '',
+            phone: data.storeAccount.phone || '',
+            whatsapp_link: data.storeAccount.whatsapp_link || '',
+            instagram: data.storeAccount.instagram || '',
+            facebook: data.storeAccount.facebook || '',
+          });
+          setLogoPreview(data.storeAccount.profile_image || '');
+          setBannerPreview(data.storeAccount.shop_image || '');
+        }
         setStates(Array.isArray(data.states) ? data.states : []);
         setCategories(Array.isArray(data.categories) ? data.categories : []);
-        if (data.categories?.[0]?.id) {
-          setDefaultCategoryId((prev) => prev || String(data.categories[0].id));
-        }
         if (data.summary) setSummary(data.summary);
       } else {
         const msg = data.error || `Could not load Dropship Studio overview (HTTP ${res.status}).`;
@@ -673,6 +713,87 @@ export default function DropshipStudioPanel({
     }
   };
 
+  const handleSaveStorefrontBranding = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingStorefront(true);
+    try {
+      const formData = new FormData();
+      formData.append('shop_name', storeDraft.shop_name);
+      formData.append('shop_address', storeDraft.shop_address);
+      formData.append('shop_description', storeDraft.shop_description);
+      formData.append('phone', storeDraft.phone);
+      formData.append('whatsapp_link', storeDraft.whatsapp_link);
+      formData.append('instagram', storeDraft.instagram);
+      formData.append('facebook', storeDraft.facebook);
+      if (logoFile) formData.append('profile_image', logoFile);
+      if (bannerFile) formData.append('shop_image', bannerFile);
+
+      const res = await fetch(`${apiUrl}/dropship/storefront`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: formData,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setLogoFile(null);
+        setBannerFile(null);
+        if (data.storeAccount) {
+          setStoreAccount(data.storeAccount);
+          setLogoPreview(data.storeAccount.profile_image || '');
+          setBannerPreview(data.storeAccount.shop_image || '');
+        }
+        onNotify(data.message || 'JI Global storefront updated!');
+        await loadOverview();
+      } else {
+        onNotify(data.error || 'Could not update JI Global storefront.');
+      }
+    } catch {
+      onNotify('Network error saving JI Global storefront.');
+    } finally {
+      setSavingStorefront(false);
+    }
+  };
+
+  const handleStartEditCatalogItem = (item: any) => {
+    setEditingCatalogId(Number(item.id));
+    setCatalogEditDraft({
+      title: String(item.title || ''),
+      category_id: item.category_id ? String(item.category_id) : '',
+      weight_kg: String(item.weight_kg || 0.35),
+      freight_tier: String(item.freight_tier || 'normal'),
+      manual_price_ngn: '',
+    });
+  };
+
+  const handleSaveCatalogEdit = async (id: number) => {
+    setSavingCatalogEdit(true);
+    try {
+      const res = await fetch(`${apiUrl}/dropship/catalog/${id}`, {
+        method: 'PUT',
+        headers: getJsonHeaders(),
+        body: JSON.stringify({
+          title: catalogEditDraft.title.trim(),
+          category_id: catalogEditDraft.category_id ? Number(catalogEditDraft.category_id) : undefined,
+          weight_kg: Number(catalogEditDraft.weight_kg) || 0.35,
+          freight_tier: catalogEditDraft.freight_tier,
+          ...(catalogEditDraft.manual_price_ngn.trim()
+            ? { manual_price_ngn: Number(catalogEditDraft.manual_price_ngn) }
+            : {}),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setEditingCatalogId(null);
+        onNotify(data.message || 'Product updated & repriced!');
+        await loadCatalog();
+      } else {
+        onNotify(data.error || 'Could not update product.');
+      }
+    } finally {
+      setSavingCatalogEdit(false);
+    }
+  };
+
   const downloadCsvTemplate = (filename: string, content: string) => {
     const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -881,12 +1002,13 @@ export default function DropshipStudioPanel({
             </div>
 
             <div className="flex items-center gap-2">
-              <label className="text-[11px] font-bold text-gray-500">Default Category:</label>
+              <label className="text-[11px] font-bold text-gray-500">Category Override:</label>
               <select
                 value={defaultCategoryId}
                 onChange={(e) => setDefaultCategoryId(e.target.value)}
                 className="px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-bold text-gray-800 bg-white outline-none focus:border-brand-orange"
               >
+                <option value="">Auto-Detect per product (Recommended)</option>
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
@@ -1211,7 +1333,7 @@ export default function DropshipStudioPanel({
                                 Src: {p.sourceCurrency} {p.sourcePrice}
                               </span>
                               <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-700 font-semibold">
-                                {p.billableWeightKg}kg ({item.freight_tier || 'normal'})
+                                {p.weightEstimated ? `~${p.billableWeightKg}kg est.` : `${p.billableWeightKg}kg`} ({item.freight_tier || 'normal'})
                               </span>
                               <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold">
                                 Profit: {formatNaira(p.estimatedNetProfitNgn)} ({p.actualMarginPct}%)
@@ -1220,6 +1342,40 @@ export default function DropshipStudioPanel({
                           ) : (
                             <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-bold">
                               Mode A Affiliate ({item.supplier_code})
+                            </span>
+                          )}
+                        </div>
+                        <div
+                          className="flex flex-wrap items-center gap-2 pt-0.5"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <select
+                            value={item.category_id ? String(item.category_id) : ''}
+                            onChange={(e) => {
+                              const nextId = e.target.value ? Number(e.target.value) : undefined;
+                              const nextName =
+                                categories.find((c) => Number(c.id) === nextId)?.name || '';
+                              setCandidates((prev) =>
+                                prev.map((c) =>
+                                  c._key === item._key
+                                    ? { ...c, category_id: nextId, category_name: nextName }
+                                    : c
+                                )
+                              );
+                            }}
+                            className="px-2 py-0.5 rounded border border-gray-200 bg-white text-[10px] font-bold text-gray-700 outline-none focus:border-brand-orange"
+                            title="Target ji.africa category for this product"
+                          >
+                            <option value="">Auto Category</option>
+                            {categories.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.name}
+                              </option>
+                            ))}
+                          </select>
+                          {p.weightEstimated && item.supplier_code === 'cj' && (
+                            <span className="text-[10px] font-semibold text-indigo-600">
+                              Exact CJ weight &amp; full gallery auto-fetched on publish
                             </span>
                           )}
                         </div>
@@ -1372,6 +1528,11 @@ export default function DropshipStudioPanel({
                               ? `Mode A • ${item.supplier_code}`
                               : `Cross-Border • ${item.supplier_code}`}
                           </span>
+                          {item.category_name && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-orange-50 text-brand-orange border border-orange-200/70">
+                              {item.category_name}
+                            </span>
+                          )}
                         </div>
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-600">
                           <span className="font-black text-brand-orange">
@@ -1443,20 +1604,124 @@ export default function DropshipStudioPanel({
                       )}
 
                       {isSuperAdmin && (
-                        <button
-                          type="button"
-                          disabled={busyProductId === item.id}
-                          onClick={() => handleDeleteProduct(item.id)}
-                          className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
-                          title="Delete listing"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              editingCatalogId === Number(item.id)
+                                ? setEditingCatalogId(null)
+                                : handleStartEditCatalogItem(item)
+                            }
+                            className="px-2.5 py-1.5 rounded-lg bg-orange-50 hover:bg-orange-100 text-brand-orange border border-orange-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                            title="Edit category, weight, or price"
+                          >
+                            <Pencil className="w-3 h-3" /> Edit
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyProductId === item.id}
+                            onClick={() => handleDeleteProduct(item.id)}
+                            className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+                            title="Delete listing"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </>
                       )}
                     </div>
                   </div>
                 );
               })}
+            </div>
+          )}
+
+          {/* Inline Super Admin Quick-Edit Drawer for Selected Catalog Item */}
+          {isSuperAdmin && editingCatalogId && (
+            <div className="p-4 rounded-xl bg-orange-50/60 border border-orange-200 space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-black text-gray-900">
+                  Quick Edit JI Global Product #{editingCatalogId} (Auto-recalculates Naira price)
+                </h4>
+                <button
+                  type="button"
+                  onClick={() => setEditingCatalogId(null)}
+                  className="text-xs font-bold text-gray-500 hover:text-gray-800 cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                <div className="sm:col-span-2">
+                  <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Title</label>
+                  <input
+                    type="text"
+                    value={catalogEditDraft.title}
+                    onChange={(e) => setCatalogEditDraft((p) => ({ ...p, title: e.target.value }))}
+                    className="w-full px-2.5 py-2 rounded-lg border border-gray-200 bg-white text-xs font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Category</label>
+                  <select
+                    value={catalogEditDraft.category_id}
+                    onChange={(e) => setCatalogEditDraft((p) => ({ ...p, category_id: e.target.value }))}
+                    className="w-full px-2.5 py-2 rounded-lg border border-gray-200 bg-white text-xs font-bold"
+                  >
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Weight (kg) &amp; Tier</label>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="number"
+                      step="0.05"
+                      min="0.1"
+                      value={catalogEditDraft.weight_kg}
+                      onChange={(e) => setCatalogEditDraft((p) => ({ ...p, weight_kg: e.target.value }))}
+                      className="w-20 px-2 py-2 rounded-lg border border-gray-200 bg-white text-xs font-bold"
+                    />
+                    <select
+                      value={catalogEditDraft.freight_tier}
+                      onChange={(e) => setCatalogEditDraft((p) => ({ ...p, freight_tier: e.target.value }))}
+                      className="flex-1 px-2 py-2 rounded-lg border border-gray-200 bg-white text-xs font-bold"
+                    >
+                      <option value="normal">Normal</option>
+                      <option value="sensitive">Sensitive</option>
+                      <option value="us_air">US Air</option>
+                      <option value="sea">Sea</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">
+                    Manual Price ₦ (Blank = Auto)
+                  </label>
+                  <input
+                    type="number"
+                    min={500}
+                    value={catalogEditDraft.manual_price_ngn}
+                    onChange={(e) => setCatalogEditDraft((p) => ({ ...p, manual_price_ngn: e.target.value }))}
+                    placeholder="Leave blank to auto-price"
+                    className="w-full px-2.5 py-2 rounded-lg border border-gray-200 bg-white text-xs font-bold"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  disabled={savingCatalogEdit}
+                  onClick={() => void handleSaveCatalogEdit(editingCatalogId)}
+                  className="px-4 py-2 rounded-xl bg-brand-orange hover:bg-orange-700 text-white text-xs font-black inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+                >
+                  {savingCatalogEdit && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  Save &amp; Reprice Live Ad
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -1679,6 +1944,173 @@ export default function DropshipStudioPanel({
             <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs font-bold text-amber-900">
               Read-only view: Only a Tier 1 Super Admin can change FX rates, freight fees, state delivery pricing, or API keys.
             </div>
+          )}
+
+          {/* JI Global Storefront Branding (Logo, Banner, Bio & Contact) */}
+          {isSuperAdmin && (
+            <form
+              onSubmit={handleSaveStorefrontBranding}
+              className="p-4 rounded-xl bg-indigo-50/50 border border-indigo-200/80 space-y-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-black text-gray-900 flex items-center gap-1.5">
+                    <Store className="w-4 h-4 text-brand-orange" /> JI Global Storefront Profile &amp; Branding
+                  </h3>
+                  <p className="text-[11px] text-gray-600">
+                    Customize the banner, profile logo, description, and WhatsApp/phone shown on{' '}
+                    <Link
+                      href={`/shop/${storeAccount?.username || 'jiglobal'}`}
+                      target="_blank"
+                      className="font-bold text-brand-orange hover:underline"
+                    >
+                      /shop/{storeAccount?.username || 'jiglobal'}
+                    </Link>
+                    .
+                  </p>
+                </div>
+              </div>
+
+              {/* Banner & Logo Upload Preview */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-center">
+                <div className="md:col-span-2 space-y-1.5">
+                  <label className="block text-[10px] font-extrabold uppercase text-gray-500">
+                    Storefront Banner Image
+                  </label>
+                  <div className="relative h-24 rounded-xl overflow-hidden border border-gray-200 bg-gradient-to-r from-slate-900 via-gray-800 to-brand-orange/90 flex items-center justify-center">
+                    {bannerPreview && (
+                      <img src={bannerPreview} alt="JI Global banner" className="w-full h-full object-cover" />
+                    )}
+                    <label className="absolute bottom-2 right-2 px-2.5 py-1 rounded-lg bg-gray-950/80 hover:bg-black text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer">
+                      <Camera className="w-3.5 h-3.5" /> {bannerFile ? 'Banner Selected' : 'Upload Banner'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) {
+                            setBannerFile(f);
+                            setBannerPreview(URL.createObjectURL(f));
+                          }
+                        }}
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-[10px] font-extrabold uppercase text-gray-500">
+                    Profile / Shop Logo
+                  </label>
+                  <div className="flex items-center gap-3">
+                    <div className="w-16 h-16 rounded-full border-2 border-white shadow-sm overflow-hidden bg-white flex items-center justify-center text-brand-orange font-black text-xl shrink-0">
+                      {logoPreview ? (
+                        <img src={logoPreview} alt="JI Global logo" className="w-full h-full object-cover" />
+                      ) : (
+                        'JG'
+                      )}
+                    </div>
+                    <label className="px-3 py-1.5 rounded-lg bg-white hover:bg-gray-100 border border-gray-200 text-gray-800 text-xs font-bold inline-flex items-center gap-1 cursor-pointer">
+                      <Camera className="w-3.5 h-3.5" /> {logoFile ? 'Logo Selected' : 'Upload Logo'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) {
+                            setLogoFile(f);
+                            setLogoPreview(URL.createObjectURL(f));
+                          }
+                        }}
+                      />
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Storefront Name</label>
+                  <input
+                    type="text"
+                    value={storeDraft.shop_name}
+                    onChange={(e) => setStoreDraft((p) => ({ ...p, shop_name: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-lg border border-gray-200 bg-white text-xs font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Hub / Location Label</label>
+                  <input
+                    type="text"
+                    value={storeDraft.shop_address}
+                    onChange={(e) => setStoreDraft((p) => ({ ...p, shop_address: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-lg border border-gray-200 bg-white text-xs font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Support Phone Number</label>
+                  <input
+                    type="tel"
+                    value={storeDraft.phone}
+                    onChange={(e) => setStoreDraft((p) => ({ ...p, phone: e.target.value }))}
+                    placeholder="e.g. 08012345678"
+                    className="w-full px-3 py-2 rounded-lg border border-gray-200 bg-white text-xs font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">WhatsApp Link (Optional)</label>
+                  <input
+                    type="text"
+                    value={storeDraft.whatsapp_link}
+                    onChange={(e) => setStoreDraft((p) => ({ ...p, whatsapp_link: e.target.value }))}
+                    placeholder="https://wa.me/234..."
+                    className="w-full px-3 py-2 rounded-lg border border-gray-200 bg-white text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Instagram (Optional)</label>
+                  <input
+                    type="text"
+                    value={storeDraft.instagram}
+                    onChange={(e) => setStoreDraft((p) => ({ ...p, instagram: e.target.value }))}
+                    placeholder="https://instagram.com/..."
+                    className="w-full px-3 py-2 rounded-lg border border-gray-200 bg-white text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Facebook (Optional)</label>
+                  <input
+                    type="text"
+                    value={storeDraft.facebook}
+                    onChange={(e) => setStoreDraft((p) => ({ ...p, facebook: e.target.value }))}
+                    placeholder="https://facebook.com/..."
+                    className="w-full px-3 py-2 rounded-lg border border-gray-200 bg-white text-xs"
+                  />
+                </div>
+                <div className="sm:col-span-2 lg:col-span-3">
+                  <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Shop Description / Bio</label>
+                  <textarea
+                    rows={2}
+                    value={storeDraft.shop_description}
+                    onChange={(e) => setStoreDraft((p) => ({ ...p, shop_description: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-lg border border-gray-200 bg-white text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={savingStorefront}
+                  className="px-4 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-black inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+                >
+                  {savingStorefront && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  Save JI Global Storefront
+                </button>
+              </div>
+            </form>
           )}
 
           {/* CJdropshipping API Key */}

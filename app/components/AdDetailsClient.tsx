@@ -1798,8 +1798,8 @@ export default function AdDetailsClient({
             );
           })()}
 
-          {/* CARD 3: JI Trust Escrow & Make an Offer (Desktop) */}
-          {!isUnavailable && !isAffiliateDeal && (ad.ji_trust_enabled || (!isOwner && !isDropshipIntl)) && (
+          {/* CARD 3: JI Trust Escrow & Make an Offer (Desktop — hidden on JI Global since Card 1 already hosts primary Order Safely button) */}
+          {!isUnavailable && !isAffiliateDeal && !isDropshipIntl && (ad.ji_trust_enabled || !isOwner) && (
             <div className="hidden lg:block bg-white rounded-xl border border-gray-200 p-4 shadow-xs space-y-2.5">
               {ad.ji_trust_enabled && (
                 <div className="space-y-1.5">
