@@ -537,8 +537,40 @@ function SellerDashboardContent() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <Loader2 className="w-8 h-8 animate-spin text-brand-orange" />
+      <div className="max-w-7xl mx-auto pb-16 space-y-5 animate-pulse">
+        <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-gray-200 dark:border-neutral-800 p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="space-y-2.5 flex-1">
+            <div className="h-7 w-56 bg-gray-200 dark:bg-neutral-800 rounded-lg" />
+            <div className="h-3.5 w-72 max-w-full bg-gray-100 dark:bg-neutral-800/70 rounded" />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {[1, 2, 3].map((n) => (
+              <div key={n} className="h-10 w-28 bg-gray-100 dark:bg-neutral-800 rounded-xl" />
+            ))}
+          </div>
+        </div>
+        <div className="bg-white dark:bg-neutral-900 p-4 rounded-2xl border border-gray-200 dark:border-neutral-800 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="h-3.5 w-48 bg-gray-200 dark:bg-neutral-800 rounded" />
+            <div className="h-3.5 w-24 bg-gray-100 dark:bg-neutral-800 rounded" />
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <div key={n} className="h-24 rounded-xl bg-gray-100 dark:bg-neutral-800/80 border border-gray-200/60 dark:border-neutral-800" />
+            ))}
+          </div>
+        </div>
+        <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-gray-200 dark:border-neutral-800 p-4 space-y-3">
+          {[1, 2, 3].map((n) => (
+            <div key={n} className="flex items-center gap-3.5 py-2">
+              <div className="w-20 h-16 rounded-xl bg-gray-200 dark:bg-neutral-800 shrink-0" />
+              <div className="space-y-2 flex-1">
+                <div className="h-4 w-2/3 bg-gray-200 dark:bg-neutral-800 rounded" />
+                <div className="h-3.5 w-24 bg-orange-100 dark:bg-neutral-800 rounded" />
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     );
   }
@@ -673,12 +705,12 @@ function SellerDashboardContent() {
 
       {/* Unified Clickable Metric & Section Tiles */}
       <div className="bg-white p-3 sm:p-4 rounded-2xl border border-gray-200 shadow-sm space-y-2.5">
-        <div className="flex items-center justify-between px-1">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1">
           <p className="text-[11px] font-black uppercase tracking-wider text-gray-500">
             Seller Overview — Tap any card to view items
           </p>
-          <span className="text-[11px] font-bold text-blue-600 flex items-center gap-1">
-            <Eye className="w-3.5 h-3.5" /> {totalViews.toLocaleString()} Total Views
+          <span className="text-[11px] font-bold text-blue-600 inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+            <Eye className="w-3.5 h-3.5 shrink-0" /> {totalViews.toLocaleString()} Total Views
           </span>
         </div>
 

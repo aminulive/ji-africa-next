@@ -1421,8 +1421,31 @@ export default function AdminDashboardPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <Loader2 className="w-8 h-8 animate-spin text-brand-orange" />
+      <div className="max-w-7xl mx-auto pb-16 space-y-6 animate-pulse">
+        <div className="bg-white dark:bg-neutral-900 p-6 rounded-2xl border border-gray-200 dark:border-neutral-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="space-y-2.5 flex-1">
+            <div className="h-3.5 w-36 bg-gray-100 dark:bg-neutral-800 rounded" />
+            <div className="h-7 w-72 max-w-full bg-gray-200 dark:bg-neutral-800 rounded-lg" />
+            <div className="h-3.5 w-96 max-w-full bg-gray-100 dark:bg-neutral-800/70 rounded" />
+          </div>
+          <div className="h-10 w-36 bg-gray-100 dark:bg-neutral-800 rounded-xl shrink-0" />
+        </div>
+        <div className="bg-white dark:bg-neutral-900 p-5 rounded-2xl border border-gray-200 dark:border-neutral-800 space-y-3">
+          <div className="h-4 w-56 bg-gray-200 dark:bg-neutral-800 rounded" />
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {[1, 2, 3, 4].map((n) => (
+              <div key={n} className="h-24 rounded-xl bg-gray-100 dark:bg-neutral-800/80 border border-gray-200/60 dark:border-neutral-800" />
+            ))}
+          </div>
+        </div>
+        <div className="bg-white dark:bg-neutral-900 p-5 rounded-2xl border border-gray-200 dark:border-neutral-800 space-y-3">
+          <div className="h-3.5 w-40 bg-gray-200 dark:bg-neutral-800 rounded" />
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-2.5">
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+              <div key={n} className="h-20 rounded-xl bg-gray-100 dark:bg-neutral-800/80 border border-gray-200/60 dark:border-neutral-800" />
+            ))}
+          </div>
+        </div>
       </div>
     );
   }

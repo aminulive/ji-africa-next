@@ -1813,23 +1813,23 @@ function FlyerStudioInner() {
                         <label className="text-[11px] font-black uppercase tracking-wider text-gray-500">
                           1. Choose Product Photo
                         </label>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           {!imageDataUrl && (
                             <button
                               type="button"
                               onClick={handleLoadSampleFlyer}
-                              className="text-[11px] font-extrabold text-gray-700 dark:text-neutral-200 hover:text-brand-orange px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-neutral-800 border border-gray-200 dark:border-neutral-700 transition cursor-pointer"
+                              className="min-h-[36px] text-[11px] font-extrabold text-gray-700 dark:text-neutral-200 hover:text-brand-orange px-2.5 py-1.5 rounded-lg bg-gray-100 dark:bg-neutral-800 border border-gray-200 dark:border-neutral-700 transition cursor-pointer"
                             >
                               Try Sample Preview
                             </button>
                           )}
-                          {myAds.length > 0 && (
+                          {(user || myAds.length > 0) && (
                             <button
                               type="button"
                               onClick={() => setMode("existing")}
-                              className="text-[11px] font-extrabold text-brand-orange hover:underline cursor-pointer"
+                              className="min-h-[36px] text-[11px] font-extrabold text-brand-orange hover:bg-orange-100/80 dark:hover:bg-brand-orange/20 px-2.5 py-1.5 rounded-lg bg-orange-50 dark:bg-brand-orange/15 border border-orange-200/80 dark:border-brand-orange/30 transition cursor-pointer"
                             >
-                              Pick from My Ads ({myAds.length}) &rarr;
+                              {myAds.length > 0 ? `Pick from My Ads (${myAds.length})` : "Pick from My Ads"} &rarr;
                             </button>
                           )}
                         </div>
@@ -3560,7 +3560,7 @@ function FlyerStudioInner() {
                     <button
                       type="button"
                       onClick={() => setMobilePreviewPinned((p) => !p)}
-                      className={`min-h-[36px] px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold border transition cursor-pointer ${
+                      className={`min-h-[40px] px-2.5 py-2 rounded-lg text-[11px] font-extrabold border transition cursor-pointer ${
                         mobilePreviewPinned
                           ? "bg-orange-50 text-brand-orange border-orange-200 dark:bg-brand-orange/15 dark:border-brand-orange/30"
                           : "bg-gray-100 text-gray-600 border-gray-200 dark:bg-neutral-800 dark:text-neutral-300 dark:border-neutral-700"
@@ -3571,7 +3571,7 @@ function FlyerStudioInner() {
                     <button
                       type="button"
                       onClick={() => setMobilePreviewExpanded(true)}
-                      className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-gray-900 text-white text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                      className="min-h-[40px] px-2.5 py-2 rounded-lg bg-gray-900 text-white text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
                     >
                       <Maximize2 className="w-3 h-3" /> Expand
                     </button>
