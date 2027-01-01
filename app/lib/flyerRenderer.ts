@@ -360,6 +360,53 @@ export function getReadableTextColor(bgHex: string): string {
   return isLightColor(bgHex) ? "#111827" : "#FFFFFF";
 }
 
+export function getContrastRatio(hexA: string, hexB: string): number {
+  const lumA = getRelativeLuminance(hexA);
+  const lumB = getRelativeLuminance(hexB);
+  const lighter = Math.max(lumA, lumB);
+  const darker = Math.min(lumA, lumB);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+export function ensureReadableAccentOnLight(
+  accentHex: string,
+  bgHex = "#FAF7F2",
+  minRatio = 4.6
+): string {
+  let candidate = /^#[0-9a-f]{6}$/i.test(accentHex) ? accentHex : "#C2410C";
+  const rgb = hexToRgb(candidate);
+  const sat = getSaturation(rgb);
+  const lum = getRelativeLuminance(candidate);
+  // Washed-out beige/grey extracted from neutral product walls looks faded — anchor to rich terracotta
+  if (sat < 0.16 && lum > 0.28) {
+    candidate = "#C2410C";
+  }
+  for (let step = 0; step < 10; step++) {
+    if (getContrastRatio(candidate, bgHex) >= minRatio) return candidate;
+    candidate = mixHex(candidate, "#111827", 0.22);
+  }
+  return getContrastRatio(candidate, bgHex) >= minRatio ? candidate : "#C2410C";
+}
+
+export function ensureReadableAccentOnDark(
+  accentHex: string,
+  bgHex = "#111827",
+  minRatio = 5.4
+): string {
+  let candidate = /^#[0-9a-f]{6}$/i.test(accentHex) ? accentHex : "#FDBA74";
+  const rgb = hexToRgb(candidate);
+  const sat = getSaturation(rgb);
+  // Dull neutral tones extracted from grey/beige products look muddy on dark backgrounds — lift to warm gold
+  if (sat < 0.18) {
+    candidate = "#FDBA74";
+  }
+  for (let step = 0; step < 10; step++) {
+    if (getContrastRatio(candidate, bgHex) >= minRatio) return candidate;
+    candidate = mixHex(candidate, "#FFF7ED", 0.24);
+  }
+  return getContrastRatio(candidate, bgHex) >= minRatio ? candidate : "#FDBA74";
+}
+
 function colorDistance(a: Rgb, b: Rgb): number {
   const dr = a.r - b.r;
   const dg = a.g - b.g;
@@ -1855,8 +1902,11 @@ export async function renderFlyerToCanvas(
     const centerX = bx + bw / 2;
 
     const showSellerInFooterRight = hasSellerBrand && logoPlacement === "footer-right";
+    const showSellerTextPillOnBadgeRow =
+      showSellerInFooterRight && !sellerLogoImg && Boolean(effectiveShopName) && !isCentered && !isNarrow;
     const showSellerCenteredTop = showSellerInFooterRight && isCentered;
-    const showSellerBesidePrice = showSellerInFooterRight && !isCentered && !isNarrow;
+    const showSellerBesidePrice =
+      showSellerInFooterRight && !isCentered && !isNarrow && !showSellerTextPillOnBadgeRow;
     const showSellerNarrowTop = showSellerInFooterRight && isNarrow;
 
     const effLogoPx = Math.round(logoPx * (isNarrow ? 0.82 : 1));
@@ -1886,9 +1936,9 @@ export async function renderFlyerToCanvas(
     const showQrInFooter = hasQr && !showQrBesideTitle;
 
     const reservedRightW = showSellerBesidePrice
-      ? Math.min(Math.round(bw * 0.38), Math.round(sellerMeasured.width + 26))
+      ? Math.min(Math.round(bw * 0.36), Math.round(sellerMeasured.width + 44))
       : showQrBesideTitle
-      ? effQrSize + 24
+      ? effQrSize + 28
       : 0;
 
     let y = startY;
@@ -2094,8 +2144,8 @@ export async function renderFlyerToCanvas(
       y += Math.round(effPriceSize * 1.1);
     }
 
-    // 5. Optional CTA Chip + Safe Inline JI Trust Badge (never covers photo!)
-    if (hasCta || config.showJiTrust) {
+    // 5. Optional CTA Chip + Safe Inline JI Trust Badge + Text-Only Seller Shop Pill (never collides with title!)
+    if (hasCta || config.showJiTrust || showSellerTextPillOnBadgeRow) {
       y += Math.round(10 * scaleFactor);
       const chipFont = Math.round(20 * scaleFactor * detailsScale * localScale);
       const padXChip = Math.round(chipFont * 0.78);
@@ -2108,9 +2158,18 @@ export async function renderFlyerToCanvas(
       const trustW = config.showJiTrust
         ? ctx.measureText("JI Trust Protected").width + padXChip * 2 + Math.round(chipFont * 1.25)
         : 0;
+      const shopPillLabel = showSellerTextPillOnBadgeRow ? effectiveShopName.slice(0, 26) : "";
+      const shopPillW = shopPillLabel
+        ? ctx.measureText(shopPillLabel).width + padXChip * 2
+        : 0;
       ctx.restore();
 
-      const totalPillsW = ctaW + (ctaW > 0 && trustW > 0 ? 14 : 0) + trustW;
+      const totalPillsW =
+        ctaW +
+        (ctaW > 0 && trustW > 0 ? 14 : 0) +
+        trustW +
+        ((ctaW > 0 || trustW > 0) && shopPillW > 0 ? 14 : 0) +
+        shopPillW;
       let chipX = isCentered ? Math.round(centerX - totalPillsW / 2) : bx;
 
       if (hasCta && config.ctaText) {
@@ -2129,7 +2188,7 @@ export async function renderFlyerToCanvas(
       }
 
       if (config.showJiTrust) {
-        drawInlinePill(
+        const res = drawInlinePill(
           ctx,
           chipX,
           y,
@@ -2139,6 +2198,21 @@ export async function renderFlyerToCanvas(
           trustInk,
           chipFont,
           true
+        );
+        chipX += res.width + 14;
+      }
+
+      if (shopPillLabel && chipX + shopPillW <= bx + bw) {
+        drawInlinePill(
+          ctx,
+          chipX,
+          y,
+          shopPillLabel,
+          pillBg,
+          dividerColor,
+          primaryInk,
+          chipFont,
+          false
         );
       }
 
@@ -2364,9 +2438,7 @@ export async function renderFlyerToCanvas(
       true
     );
 
-    const brightAccent = isLightColor(palette.accent)
-      ? palette.accent
-      : mixHex(palette.accent, "#FFFFFF", 0.38);
+    const brightAccent = ensureReadableAccentOnDark(palette.accent, palette.deepBg, 5.4);
 
     drawEditorialTypographyBlock({
       startY: textStartY + blockPadTop,
@@ -2441,9 +2513,7 @@ export async function renderFlyerToCanvas(
 
     drawPhotoCornerLogo(photoRect, false);
 
-    const safeAccent = isLightColor(palette.accent)
-      ? mixHex(palette.accent, "#111827", 0.45)
-      : palette.accent;
+    const safeAccent = ensureReadableAccentOnLight(palette.accent, palette.softBg, 4.8);
 
     drawEditorialTypographyBlock({
       startY: imgY + imgH + blockPadTop,
@@ -2542,9 +2612,7 @@ export async function renderFlyerToCanvas(
     ctx.stroke();
     ctx.restore();
 
-    const brightAccent = isLightColor(palette.accent)
-      ? palette.accent
-      : mixHex(palette.accent, "#FFFFFF", 0.42);
+    const brightAccent = ensureReadableAccentOnDark(palette.accent, palette.deepBg, 5.4);
 
     drawEditorialTypographyBlock({
       startY: glassY + Math.round(28 * scaleFactor),
@@ -2621,9 +2689,7 @@ export async function renderFlyerToCanvas(
 
     drawPhotoCornerLogo(photoRect, false);
 
-    const safeAccent = isLightColor(palette.accent)
-      ? mixHex(palette.accent, "#111827", 0.45)
-      : palette.accent;
+    const safeAccent = ensureReadableAccentOnLight(palette.accent, "#FFFFFF", 4.8);
 
     drawEditorialTypographyBlock({
       startY: imgY + imgH + blockPadTop,
@@ -2751,9 +2817,7 @@ export async function renderFlyerToCanvas(
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
-    const brightAccent = isLightColor(palette.accent)
-      ? palette.accent
-      : mixHex(palette.accent, "#FFFFFF", 0.38);
+    const brightAccent = ensureReadableAccentOnDark(palette.accent, palette.deepBg, 5.4);
 
     if (H <= 1400) {
       // Side-by-Side Magazine Spread on 1:1 Square & 4:5 Post!
@@ -2836,9 +2900,7 @@ export async function renderFlyerToCanvas(
   // =========================================================================
   if (config.template === "poster") {
     const borderW = Math.round(24 * scaleFactor);
-    const frameAccent = isLightColor(palette.accent)
-      ? mixHex(palette.accent, "#111827", 0.35)
-      : palette.accent;
+    const frameAccent = ensureReadableAccentOnLight(palette.accent, "#FFFDF9", 4.8);
 
     ctx.fillStyle = frameAccent;
     ctx.fillRect(0, 0, W, H);

@@ -27,6 +27,7 @@ import {
   X,
 } from "lucide-react";
 import { getAdPath } from "../lib/adUrl";
+import { extractResolvedImageUrls } from "../lib/imageUrls";
 
 const API_URL = "https://ji-africa-backend.onrender.com/api";
 const API_BASE = "https://ji-africa-backend.onrender.com";
@@ -113,15 +114,8 @@ const REPORT_REASONS = [
 ];
 
 function getThumb(imgField: unknown): string {
-  if (!imgField) return "https://placehold.co/120x120/fff7ed/c2410c?text=ji";
-  try {
-    const parsed = JSON.parse(String(imgField)) as unknown;
-    const first = Array.isArray(parsed) ? String(parsed[0] || "") : String(imgField);
-    if (first) return first.startsWith("http") ? first : `${API_BASE}${first}`;
-  } catch {
-    const str = String(imgField);
-    if (str) return str.startsWith("http") ? str : `${API_BASE}${str}`;
-  }
+  const urls = extractResolvedImageUrls(imgField, API_BASE);
+  if (urls.length > 0) return urls[0];
   return "https://placehold.co/120x120/fff7ed/c2410c?text=ji";
 }
 
@@ -1023,10 +1017,12 @@ function MessagesWorkspace() {
           </div>
         </div>
 
-        {/* RIGHT PANE: ACTIVE CHAT WORKSPACE */}
+        {/* RIGHT PANE: ACTIVE CHAT WORKSPACE (WhatsApp-style full-screen overlay on mobile so composer + Send are 100% visible above bottom nav) */}
         <div
           className={`lg:col-span-8 flex flex-col min-h-0 overflow-hidden ${
-            !activeThreadId ? "hidden lg:flex" : "flex"
+            !activeThreadId
+              ? "hidden lg:flex"
+              : "fixed inset-0 z-50 bg-white dark:bg-neutral-950 flex lg:static lg:inset-auto lg:z-auto lg:bg-transparent"
           }`}
         >
           {!activeThread ? (
@@ -1451,11 +1447,11 @@ function MessagesWorkspace() {
               ) : (
                 <form
                   onSubmit={handleSendMessage}
-                  className="p-2.5 sm:p-3 border-t border-gray-100 dark:border-neutral-800 bg-white dark:bg-neutral-900 flex items-center gap-2"
+                  className="p-2.5 sm:p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:pb-3 border-t border-gray-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 flex items-center gap-2 shrink-0"
                 >
                   <label
                     title="Send photo or waybill receipt"
-                    className={`p-2.5 rounded-xl bg-gray-100 dark:bg-neutral-800 hover:bg-orange-50 text-gray-600 dark:text-neutral-300 hover:text-brand-orange transition cursor-pointer shrink-0 ${
+                    className={`min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl bg-gray-100 dark:bg-neutral-800 hover:bg-orange-50 text-gray-600 dark:text-neutral-300 hover:text-brand-orange transition cursor-pointer shrink-0 ${
                       uploadingImage ? "opacity-50 pointer-events-none" : ""
                     }`}
                   >
@@ -1481,16 +1477,17 @@ function MessagesWorkspace() {
                     value={msgInput}
                     onChange={(e) => setMsgInput(e.target.value)}
                     placeholder="Write a message..."
-                    className="flex-1 px-3.5 py-2.5 bg-gray-50 dark:bg-neutral-950 border border-gray-200 dark:border-neutral-700 rounded-xl text-xs text-gray-900 dark:text-neutral-100 outline-none focus:border-brand-orange"
+                    className="flex-1 min-w-0 min-h-[40px] px-3.5 py-2.5 bg-gray-50 dark:bg-neutral-950 border border-gray-200 dark:border-neutral-700 rounded-xl text-sm sm:text-xs text-gray-900 dark:text-neutral-100 outline-none focus:border-brand-orange"
                   />
 
                   <button
                     type="submit"
                     disabled={!msgInput.trim()}
-                    className="px-4 py-2.5 bg-gray-900 hover:bg-brand-orange text-white rounded-xl text-xs font-black flex items-center gap-1.5 disabled:opacity-45 transition cursor-pointer shrink-0"
+                    aria-label="Send message"
+                    className="min-h-[40px] px-3.5 sm:px-4 py-2.5 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black flex items-center justify-center gap-1.5 disabled:opacity-45 transition cursor-pointer shrink-0"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Send</span>
+                    <span>Send</span>
                   </button>
                 </form>
               )}
@@ -1503,7 +1500,7 @@ function MessagesWorkspace() {
       {lightboxImage && (
         <div
           onClick={() => setLightboxImage(null)}
-          className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4 cursor-pointer"
+          className="fixed inset-0 z-[60] bg-black/85 flex items-center justify-center p-4 cursor-pointer"
         >
           <button
             type="button"
@@ -1523,7 +1520,7 @@ function MessagesWorkspace() {
 
       {/* REPORT CHAT MODAL (Apple Guideline 1.2) */}
       {showReportModal && activeThread && (
-        <div className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[60] bg-black/65 flex items-center justify-center p-4">
           <form
             onSubmit={handleSubmitReport}
             className="bg-white dark:bg-neutral-900 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4 border border-gray-200 dark:border-neutral-800"
@@ -1589,7 +1586,7 @@ function MessagesWorkspace() {
 
       {/* SELLER MODAL: PER-BUYER CUSTOM ORDER QUOTE */}
       {showQuoteModal && activeThread && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-4">
           <form
             onSubmit={handleCreateCustomQuote}
             className="bg-white dark:bg-neutral-900 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
@@ -1697,7 +1694,7 @@ function MessagesWorkspace() {
 
       {/* BUYER MODAL: PAY CUSTOM QUOTE VIA JI TRUST PHYSICAL-GOODS ESCROW */}
       {checkoutQuote && activeThread && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-4">
           <form
             onSubmit={handlePayCustomQuote}
             className="bg-white dark:bg-neutral-900 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4"

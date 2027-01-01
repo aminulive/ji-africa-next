@@ -509,7 +509,7 @@ function NavbarContent() {
             </div>
 
             {/* Live Search & Location Filter Box (aligned within content width, taller when scrolled) */}
-            <div className="order-3 lg:order-2 w-full lg:w-auto lg:flex-1 lg:max-w-xl flex items-center gap-1.5 sm:gap-2">
+            <div className="order-3 lg:order-2 w-full lg:w-0 lg:flex-1 lg:min-w-0 lg:max-w-xl flex items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onClick={() => setShowLocationModal(true)}

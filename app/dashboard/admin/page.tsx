@@ -1527,8 +1527,8 @@ export default function AdminDashboardPage() {
               </p>
             </div>
 
-            <div className="rounded-xl bg-purple-50/70 border border-purple-200/80 p-3">
-              <div className="flex items-center justify-between text-[11px] font-bold text-purple-700">
+            <div className="rounded-xl bg-purple-50/70 dark:bg-purple-950/50 border border-purple-200/80 dark:border-purple-800/60 p-3">
+              <div className="flex items-center justify-between text-[11px] font-bold text-purple-700 dark:text-purple-300">
                 <span>Avg Seller Reply</span>
                 <Clock className="w-3.5 h-3.5" />
               </div>
@@ -1541,7 +1541,7 @@ export default function AdminDashboardPage() {
                     : `~${Math.round(stats.engagement.platformAvgResponseMinutes / 60)} hrs`
                   : 'No data yet'}
               </p>
-              <p className="text-[11px] font-semibold text-purple-700/90 mt-0.5">
+              <p className="text-[11px] font-semibold text-purple-700/90 dark:text-purple-300/90 mt-0.5">
                 {stats.engagement.platformReplyRatePct !== null
                   ? `${stats.engagement.platformReplyRatePct}% reply rate`
                   : 'Awaiting replies'}{' '}

@@ -37,6 +37,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { slugifyAdTitle } from "../lib/adUrl";
+import { extractResolvedImageUrls } from "../lib/imageUrls";
 import { normalizeBranding, withAssetVersion } from "../lib/branding";
 import { useSiteBranding } from "../components/SiteBrandingProvider";
 import BrandLogo from "../components/BrandLogo";
@@ -292,22 +293,110 @@ function resolveImg(pathStr: string): string {
 }
 
 function getAllImages(imageField: unknown): string[] {
-  if (!imageField) return [];
-  if (Array.isArray(imageField)) {
-    return imageField.map((v) => resolveImg(String(v || ""))).filter(Boolean);
-  }
-  const str = String(imageField).trim();
-  if (!str) return [];
-  if (str.startsWith("[")) {
-    try {
-      const parsed = JSON.parse(str) as unknown;
-      if (Array.isArray(parsed)) {
-        return parsed.map((v) => resolveImg(String(v || ""))).filter(Boolean);
-      }
-    } catch {}
-  }
-  return [resolveImg(str)].filter(Boolean);
+  return extractResolvedImageUrls(imageField, API_BASE);
 }
+
+const NIGERIA_STATE_KEYWORDS = [
+  "Lagos",
+  "Abuja",
+  "FCT",
+  "Kano",
+  "Kaduna",
+  "Rivers",
+  "Port Harcourt",
+  "Oyo",
+  "Ibadan",
+  "Ogun",
+  "Anambra",
+  "Enugu",
+  "Delta",
+  "Edo",
+  "Benin",
+  "Plateau",
+  "Jos",
+  "Kwara",
+  "Ilorin",
+  "Ondo",
+  "Osun",
+  "Ekiti",
+  "Akwa Ibom",
+  "Uyo",
+  "Cross River",
+  "Calabar",
+  "Imo",
+  "Owerri",
+  "Abia",
+  "Aba",
+  "Katsina",
+  "Sokoto",
+  "Borno",
+  "Bauchi",
+  "Gombe",
+  "Niger",
+  "Nasarawa",
+  "Kogi",
+  "Benue",
+  "Adamawa",
+  "Taraba",
+  "Kebbi",
+  "Zamfara",
+  "Jigawa",
+  "Yobe",
+  "Bayelsa",
+  "Ebonyi",
+];
+
+function shortenLocationForFlyer(rawAddress: string): string {
+  const clean = String(rawAddress || "").replace(/\s+/g, " ").trim();
+  if (!clean) return "";
+  if (clean.length <= 32) return clean;
+  const matchedState = NIGERIA_STATE_KEYWORDS.find((st) =>
+    new RegExp(`\\b${st.replace(/\s+/g, "\\s+")}\\b`, "i").test(clean)
+  );
+  const parts = clean
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length >= 2) {
+    const tail = parts.slice(-2).join(", ");
+    if (tail.length <= 36) return tail;
+    const last = parts[parts.length - 1];
+    if (last.length <= 32) return last;
+  }
+  if (matchedState) return `${matchedState}, Nigeria`;
+  return clean.slice(0, 34).trim();
+}
+
+const SAMPLE_FLYER_SVG_DATA_URL =
+  "data:image/svg+xml;charset=utf-8," +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900" viewBox="0 0 900 900">
+      <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#1E293B"/>
+          <stop offset="55%" stop-color="#0F172A"/>
+          <stop offset="100%" stop-color="#7C2D12"/>
+        </linearGradient>
+        <radialGradient id="glow" cx="50%" cy="46%" r="48%">
+          <stop offset="0%" stop-color="#FB923C" stop-opacity="0.38"/>
+          <stop offset="100%" stop-color="#0F172A" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <rect width="900" height="900" fill="url(#bg)"/>
+      <rect width="900" height="900" fill="url(#glow)"/>
+      <rect x="275" y="130" width="350" height="640" rx="54" fill="#111827" stroke="#E2E8F0" stroke-width="10"/>
+      <rect x="295" y="152" width="310" height="596" rx="40" fill="#1E293B"/>
+      <rect x="395" y="176" width="110" height="24" rx="12" fill="#090D16"/>
+      <circle cx="355" cy="255" r="40" fill="#0F172A" stroke="#94A3B8" stroke-width="6"/>
+      <circle cx="355" cy="255" r="18" fill="#38BDF8" opacity="0.65"/>
+      <circle cx="355" cy="355" r="40" fill="#0F172A" stroke="#94A3B8" stroke-width="6"/>
+      <circle cx="355" cy="355" r="18" fill="#818CF8" opacity="0.65"/>
+      <circle cx="445" cy="305" r="40" fill="#0F172A" stroke="#94A3B8" stroke-width="6"/>
+      <circle cx="445" cy="305" r="18" fill="#FB923C" opacity="0.7"/>
+      <text x="450" y="655" text-anchor="middle" fill="#F8FAFC" font-family="Arial, sans-serif" font-size="30" font-weight="700" letter-spacing="4">PRO TITANIUM</text>
+      <text x="450" y="695" text-anchor="middle" fill="#FDBA74" font-family="Arial, sans-serif" font-size="22" font-weight="600">SAMPLE FLYER PREVIEW</text>
+    </svg>`
+  );
 
 function FlyerStudioInner() {
   const router = useRouter();
@@ -426,6 +515,9 @@ function FlyerStudioInner() {
   const [mobilePreviewExpanded, setMobilePreviewExpanded] = useState(false);
   const [mobilePreviewPinned, setMobilePreviewPinned] = useState(true);
   const [mobileStickyTop, setMobileStickyTop] = useState(96);
+  const [showCollageLayouts, setShowCollageLayouts] = useState(false);
+  const [loadingPreviewImage, setLoadingPreviewImage] = useState(false);
+  const [isResellerPhonePrefill, setIsResellerPhonePrefill] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -500,8 +592,11 @@ function FlyerStudioInner() {
       setPhotoLayout("single");
       resetAllSlotTransforms();
       setJiTrustBadge(Boolean(ad.ji_trust_enabled));
-      const phone = String(ad.seller_phone || fallbackUser?.phone || "").trim();
+      const adSellerPhone = String(ad.seller_phone || "").trim();
+      const userOwnPhone = String(fallbackUser?.phone || "").trim();
+      const phone = adSellerPhone || userOwnPhone;
       if (phone) setPhoneOnFlyer(phone);
+      setIsResellerPhonePrefill(Boolean(!adSellerPhone && userOwnPhone));
       const shopLabel = String(
         ad.seller_shop_name || ad.seller_name || fallbackUser?.shop_name || ""
       ).trim();
@@ -509,6 +604,27 @@ function FlyerStudioInner() {
     },
     [resetAllSlotTransforms]
   );
+
+  const handleLoadSampleFlyer = useCallback(() => {
+    uploadedFilesRef.current = [null, null, null, null, null];
+    setLinkedAdId(null);
+    setSelectedExistingAdId(null);
+    setAdGalleryImages([]);
+    setIsResellerPhonePrefill(false);
+    setImageDataUrl(SAMPLE_FLYER_SVG_DATA_URL);
+    setExtraImages(["", "", "", ""]);
+    setPhotoLayout("single");
+    resetAllSlotTransforms();
+    setTitle("iPhone 15 Pro Max — 256GB Natural Titanium");
+    setTagline("Clean UK Used • Battery 98% • Ready for pickup or delivery");
+    setPrice("1250000");
+    setOldPrice("1380000");
+    setPromoTag("Hot Deal");
+    setCondition("Foreign Used (Tokunbo)");
+    setLocation((prev) => prev || "Lagos, Nigeria");
+    setPhoneOnFlyer((prev) => prev || "0801 234 5678");
+    setJiTrustBadge(true);
+  }, [resetAllSlotTransforms]);
 
   // 0. Sync live site branding strictly once on mount (isolated from form/ad hydration so it can never re-trigger edits)
   useEffect(() => {
@@ -583,7 +699,9 @@ function FlyerStudioInner() {
             setUser(parsedUser);
             if (!initialAdParam) {
               if (parsedUser.phone) setPhoneOnFlyer((prev) => prev || String(parsedUser?.phone || ""));
-              if (parsedUser.shop_address) setLocation((prev) => prev || String(parsedUser?.shop_address || ""));
+              if (parsedUser.shop_address) {
+                setLocation((prev) => prev || shortenLocationForFlyer(String(parsedUser?.shop_address || "")));
+              }
               if (parsedUser.shop_name) setSellerShopName((prev) => prev || String(parsedUser?.shop_name || ""));
               if (parsedUser.ji_trust_enrolled) setJiTrustBadge(true);
             }
@@ -603,7 +721,7 @@ function FlyerStudioInner() {
             setUser(fresh);
             if (!initialAdParam) {
               setPhoneOnFlyer((prev) => prev || String(fresh.phone || ""));
-              setLocation((prev) => prev || String(fresh.shop_address || ""));
+              setLocation((prev) => prev || shortenLocationForFlyer(String(fresh.shop_address || "")));
               setSellerShopName((prev) => prev || String(fresh.shop_name || ""));
             }
             try {
@@ -1145,18 +1263,32 @@ function FlyerStudioInner() {
     ]
   );
 
-  // Live 60fps canvas rendering
+  // Live 60fps canvas rendering (with loading spinner for slow remote product images)
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     let cancelled = false;
+    const isRemote = Boolean(
+      renderConfig.imageUrl &&
+        (renderConfig.imageUrl.startsWith("http://") || renderConfig.imageUrl.startsWith("https://"))
+    );
+    const loadingTimer = isRemote
+      ? window.setTimeout(() => {
+          if (!cancelled) setLoadingPreviewImage(true);
+        }, 120)
+      : null;
+
     const raf = requestAnimationFrame(() => {
       if (!cancelled) {
-        void renderFlyerToCanvas(canvas, renderConfig);
+        void renderFlyerToCanvas(canvas, renderConfig).finally(() => {
+          if (loadingTimer !== null) window.clearTimeout(loadingTimer);
+          if (!cancelled) setLoadingPreviewImage(false);
+        });
       }
     });
     return () => {
       cancelled = true;
+      if (loadingTimer !== null) window.clearTimeout(loadingTimer);
       cancelAnimationFrame(raf);
     };
   }, [renderConfig]);
@@ -1438,7 +1570,7 @@ function FlyerStudioInner() {
   const aspectMeta = FLYER_ASPECT_DIMENSIONS[aspect];
 
   return (
-    <div className="max-w-6xl mx-auto space-y-3 sm:space-y-4 pb-24 md:pb-14">
+    <div className="max-w-6xl mx-auto space-y-3 sm:space-y-4 pb-28 md:pb-14">
       {/* Slim Compact Studio Header (single row on phones) */}
       <div className="flex items-center justify-between gap-2 pt-0.5 sm:pt-1">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -1472,7 +1604,7 @@ function FlyerStudioInner() {
               <button
                 type="button"
                 onClick={() => setMode("editor")}
-                className={`px-3.5 py-2 rounded-lg text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                className={`min-h-[42px] sm:min-h-0 px-3.5 py-2 rounded-lg text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer ${
                   mode === "editor"
                     ? "bg-brand-orange text-white shadow"
                     : "text-gray-300 hover:text-white"
@@ -1484,7 +1616,7 @@ function FlyerStudioInner() {
               <button
                 type="button"
                 onClick={() => setMode("existing")}
-                className={`px-3.5 py-2 rounded-lg text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                className={`min-h-[42px] sm:min-h-0 px-3.5 py-2 rounded-lg text-xs font-black flex items-center justify-center gap-1.5 transition cursor-pointer ${
                   mode === "existing"
                     ? "bg-brand-orange text-white shadow"
                     : "text-gray-300 hover:text-white"
@@ -1674,65 +1806,35 @@ function FlyerStudioInner() {
               <div className="p-3.5 sm:p-6 space-y-4 sm:space-y-5">
                 {/* TAB 1: PHOTO, COLLAGE & CROP */}
                 {activeTab === "photo" && (
-                  <div className="space-y-5">
-                    {/* Photo Layout (1 to 5 Photos Collage!) */}
-                    <div>
-                      <div className="flex items-center justify-between mb-2">
-                        <label className="text-[11px] font-black uppercase tracking-wider text-gray-500">
-                          Product Photo Layout (Up to 5 Photos)
-                        </label>
-                        {myAds.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => setMode("existing")}
-                            className="text-[11px] font-extrabold text-brand-orange hover:underline cursor-pointer"
-                          >
-                            Or pick from My Ads ({myAds.length}) &rarr;
-                          </button>
-                        )}
-                      </div>
-                      <div className="grid grid-cols-3 gap-2">
-                        {(
-                          [
-                            { id: "single", label: "1 Photo" },
-                            { id: "split2", label: "2 Split" },
-                            { id: "grid3", label: "3 Grid" },
-                            { id: "grid4", label: "4 Grid (2×2)" },
-                            { id: "grid5", label: "5 Mosaic (2+3)" },
-                            { id: "grid5hero", label: "5 Hero + 4" },
-                          ] as const
-                        ).map((lay) => (
-                          <button
-                            key={lay.id}
-                            type="button"
-                            onClick={() => {
-                              setPhotoLayout(lay.id);
-                              const maxSlot =
-                                lay.id === "single"
-                                  ? 0
-                                  : lay.id === "split2"
-                                  ? 1
-                                  : lay.id === "grid3"
-                                  ? 2
-                                  : lay.id === "grid4"
-                                  ? 3
-                                  : 4;
-                              if (activePhotoSlot > maxSlot) setActivePhotoSlot(0);
-                            }}
-                            className={`py-2 px-2 rounded-xl border text-[11.5px] font-bold transition cursor-pointer ${
-                              photoLayout === lay.id
-                                ? "bg-orange-50 dark:bg-brand-orange/15 border-brand-orange text-brand-orange ring-1 ring-brand-orange/20"
-                                : "bg-gray-50 dark:bg-neutral-800 border-gray-200 dark:border-neutral-700 text-gray-700 dark:text-neutral-300 hover:border-brand-orange/50"
-                            }`}
-                          >
-                            {lay.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Main Photo Dropzone (supports multi-select up to 5 photos at once!) */}
+                  <div className="space-y-4 sm:space-y-5">
+                    {/* STEP 1 FIRST: Upload Photo / Pick from My Ads / Try Sample Preview */}
                     <div className="space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="text-[11px] font-black uppercase tracking-wider text-gray-500">
+                          1. Choose Product Photo
+                        </label>
+                        <div className="flex items-center gap-2">
+                          {!imageDataUrl && (
+                            <button
+                              type="button"
+                              onClick={handleLoadSampleFlyer}
+                              className="text-[11px] font-extrabold text-gray-700 dark:text-neutral-200 hover:text-brand-orange px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-neutral-800 border border-gray-200 dark:border-neutral-700 transition cursor-pointer"
+                            >
+                              Try Sample Preview
+                            </button>
+                          )}
+                          {myAds.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setMode("existing")}
+                              className="text-[11px] font-extrabold text-brand-orange hover:underline cursor-pointer"
+                            >
+                              Pick from My Ads ({myAds.length}) &rarr;
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
                       <label
                         onDragOver={(e) => e.preventDefault()}
                         onDrop={(e) => {
@@ -1748,7 +1850,7 @@ function FlyerStudioInner() {
                               ? photoLayout === "single"
                                 ? "Change Product Photo (or select up to 5 for collage)"
                                 : "Change Main Photo (or select up to 5 photos at once)"
-                              : "Click or Drop 1 to 5 Product Photos Here"}
+                              : "Tap or Drop Product Photo Here (1 to 5 Photos)"}
                           </span>
                           <span className="text-[11px] text-gray-500">
                             Colors auto-match your photo • Selecting 2–5 photos builds a collage automatically
@@ -1762,6 +1864,77 @@ function FlyerStudioInner() {
                           onChange={(e) => handleMultiPhotoUpload(e.target.files)}
                         />
                       </label>
+
+                      {/* Progressive Multi-Photo Collage Layout Toggle (keeps Step 1 simple for 1-photo flyers!) */}
+                      <div className="rounded-xl border border-gray-200/80 dark:border-neutral-700 bg-gray-50/60 dark:bg-neutral-800/40 p-2.5 space-y-2.5">
+                        <button
+                          type="button"
+                          onClick={() => setShowCollageLayouts((v) => !v)}
+                          className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+                        >
+                          <span className="text-[11px] font-black text-gray-700 dark:text-neutral-200 flex items-center gap-1.5">
+                            <LayoutGrid className="w-3.5 h-3.5 text-brand-orange" />
+                            Collage Layout:{" "}
+                            <span className="text-brand-orange">
+                              {photoLayout === "single"
+                                ? "1 Photo (Default)"
+                                : photoLayout === "split2"
+                                ? "2 Split"
+                                : photoLayout === "grid3"
+                                ? "3 Grid"
+                                : photoLayout === "grid4"
+                                ? "4 Grid (2×2)"
+                                : photoLayout === "grid5"
+                                ? "5 Mosaic (2+3)"
+                                : "5 Hero + 4"}
+                            </span>
+                          </span>
+                          <span className="text-[10.5px] font-bold text-gray-500 shrink-0">
+                            {showCollageLayouts || photoLayout !== "single" ? "Hide layouts" : "Make multi-photo collage ▾"}
+                          </span>
+                        </button>
+
+                        {(showCollageLayouts || photoLayout !== "single") && (
+                          <div className="grid grid-cols-3 gap-2 pt-1">
+                            {(
+                              [
+                                { id: "single", label: "1 Photo" },
+                                { id: "split2", label: "2 Split" },
+                                { id: "grid3", label: "3 Grid" },
+                                { id: "grid4", label: "4 Grid (2×2)" },
+                                { id: "grid5", label: "5 Mosaic (2+3)" },
+                                { id: "grid5hero", label: "5 Hero + 4" },
+                              ] as const
+                            ).map((lay) => (
+                              <button
+                                key={lay.id}
+                                type="button"
+                                onClick={() => {
+                                  setPhotoLayout(lay.id);
+                                  const maxSlot =
+                                    lay.id === "single"
+                                      ? 0
+                                      : lay.id === "split2"
+                                      ? 1
+                                      : lay.id === "grid3"
+                                      ? 2
+                                      : lay.id === "grid4"
+                                      ? 3
+                                      : 4;
+                                  if (activePhotoSlot > maxSlot) setActivePhotoSlot(0);
+                                }}
+                                className={`min-h-[38px] py-2 px-2 rounded-xl border text-[11.5px] font-bold transition cursor-pointer ${
+                                  photoLayout === lay.id
+                                    ? "bg-orange-50 dark:bg-brand-orange/15 border-brand-orange text-brand-orange ring-1 ring-brand-orange/20"
+                                    : "bg-white dark:bg-neutral-900 border-gray-200 dark:border-neutral-700 text-gray-700 dark:text-neutral-300 hover:border-brand-orange/50"
+                                }`}
+                              >
+                                {lay.label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
 
                       {/* Extra Photo Slots (Photos 2 through 5 depending on active layout) */}
                       {activeSlotCount > 1 && (
@@ -2151,7 +2324,7 @@ function FlyerStudioInner() {
                       <button
                         type="button"
                         onClick={() => setActiveTab("details")}
-                        className="px-4 py-2 rounded-xl bg-gray-900 hover:bg-brand-orange text-white text-xs font-black transition cursor-pointer"
+                        className="min-h-[42px] px-4 py-2.5 rounded-xl bg-gray-900 hover:bg-brand-orange text-white text-xs font-black transition cursor-pointer"
                       >
                         Next: Product Details &rarr;
                       </button>
@@ -2287,11 +2460,19 @@ function FlyerStudioInner() {
                           <input
                             type="tel"
                             value={phoneOnFlyer}
-                            onChange={(e) => setPhoneOnFlyer(e.target.value)}
+                            onChange={(e) => {
+                              setPhoneOnFlyer(e.target.value);
+                              setIsResellerPhonePrefill(false);
+                            }}
                             placeholder="e.g. 0801 234 5678"
                             className="w-full pl-9 pr-3 py-2.5 border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-950 rounded-xl text-base sm:text-sm outline-none focus:border-brand-orange"
                           />
                         </div>
+                        {isResellerPhonePrefill && linkedAdId && (
+                          <p className="text-[10.5px] text-gray-500 dark:text-neutral-400 mt-1">
+                            Pre-filled with your phone so buyers contact you directly.
+                          </p>
+                        )}
                       </div>
 
                       <div>
@@ -2483,7 +2664,7 @@ function FlyerStudioInner() {
                       <button
                         type="button"
                         onClick={() => setActiveTab("style")}
-                        className="px-4 py-2 rounded-xl bg-gray-900 hover:bg-brand-orange text-white text-xs font-black transition cursor-pointer"
+                        className="min-h-[42px] px-4 py-2.5 rounded-xl bg-gray-900 hover:bg-brand-orange text-white text-xs font-black transition cursor-pointer"
                       >
                         Next: Style &amp; Colors &rarr;
                       </button>
@@ -2790,7 +2971,7 @@ function FlyerStudioInner() {
                       <button
                         type="button"
                         onClick={() => setActiveTab("brand")}
-                        className="px-4 py-2 rounded-xl bg-gray-900 hover:bg-brand-orange text-white text-xs font-black transition cursor-pointer"
+                        className="min-h-[42px] px-4 py-2.5 rounded-xl bg-gray-900 hover:bg-brand-orange text-white text-xs font-black transition cursor-pointer"
                       >
                         Next: Logo &amp; Brand &rarr;
                       </button>
@@ -3272,9 +3453,9 @@ function FlyerStudioInner() {
           }
           className={`order-first lg:order-none lg:col-span-5 ${
             !mobilePreviewExpanded && mobilePreviewPinned ? "sticky z-30" : "relative"
-          } lg:sticky lg:top-20 bg-white/95 dark:bg-neutral-900/95 backdrop-blur-md lg:bg-white lg:dark:bg-neutral-900 rounded-2xl border border-gray-200 dark:border-neutral-800 ${
-            mobilePreviewExpanded ? "p-3.5 sm:p-5 space-y-3" : "p-2.5 sm:p-4 lg:p-5 space-y-2 lg:space-y-3"
-          } shadow-md lg:shadow-sm flex flex-col items-center`}
+          } lg:sticky lg:top-20 bg-white dark:bg-neutral-900 rounded-2xl border border-gray-200 dark:border-neutral-800 ${
+            mobilePreviewExpanded ? "p-3.5 sm:p-5 space-y-3" : "p-3 sm:p-4 lg:p-5 space-y-2.5 lg:space-y-3"
+          } shadow-lg lg:shadow-sm ring-1 ring-black/5 dark:ring-white/5 flex flex-col items-center`}
         >
           {/* Desktop Header Row (always visible on lg+, and visible on mobile when expanded) */}
           <div
@@ -3348,25 +3529,38 @@ function FlyerStudioInner() {
                     : ""
                 }`}
               />
-              {!mobilePreviewExpanded && (
-                <span className="lg:hidden absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-black/70 text-white text-[9px] font-black inline-flex items-center gap-0.5 pointer-events-none">
-                  <Maximize2 className="w-2.5 h-2.5" /> Zoom
-                </span>
+              {loadingPreviewImage && (
+                <div className="absolute inset-0 bg-gray-950/75 backdrop-blur-xs flex flex-col items-center justify-center gap-1.5 text-white pointer-events-none">
+                  <Loader2 className="w-5 h-5 animate-spin text-brand-orange" />
+                  <span className="text-[10px] font-bold tracking-wide">Loading photo...</span>
+                </div>
+              )}
+              {!imageDataUrl && !loadingPreviewImage && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleLoadSampleFlyer();
+                  }}
+                  className="hidden lg:inline-flex absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-full bg-brand-orange hover:bg-orange-700 text-white text-[11px] font-black shadow-md transition whitespace-nowrap cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5 mr-1" /> Try Sample Preview
+                </button>
               )}
             </div>
 
-            {/* Mobile Compact Quick Action Panel (visible ONLY on <lg when collapsed — instant 1-tap export while editing!) */}
+            {/* Mobile Compact Quick Action Panel (visible ONLY on <lg when collapsed — thumb-friendly >= 40px tap targets!) */}
             {!mobilePreviewExpanded && (
               <div className="lg:hidden flex-1 min-w-0 flex flex-col justify-between gap-2">
                 <div className="flex items-center justify-between gap-1.5">
-                  <span className="text-[11px] font-black text-gray-800 dark:text-neutral-100 truncate">
-                    Live Preview
+                  <span className="text-xs font-black text-gray-800 dark:text-neutral-100 whitespace-nowrap">
+                    Preview
                   </span>
-                  <div className="flex items-center gap-1 shrink-0">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
                       onClick={() => setMobilePreviewPinned((p) => !p)}
-                      className={`px-2 py-1 rounded-lg text-[10px] font-extrabold border transition cursor-pointer ${
+                      className={`min-h-[36px] px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold border transition cursor-pointer ${
                         mobilePreviewPinned
                           ? "bg-orange-50 text-brand-orange border-orange-200 dark:bg-brand-orange/15 dark:border-brand-orange/30"
                           : "bg-gray-100 text-gray-600 border-gray-200 dark:bg-neutral-800 dark:text-neutral-300 dark:border-neutral-700"
@@ -3377,9 +3571,9 @@ function FlyerStudioInner() {
                     <button
                       type="button"
                       onClick={() => setMobilePreviewExpanded(true)}
-                      className="px-2 py-1 rounded-lg bg-gray-900 text-white text-[10px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                      className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-gray-900 text-white text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer"
                     >
-                      <Maximize2 className="w-2.5 h-2.5" /> Expand
+                      <Maximize2 className="w-3 h-3" /> Expand
                     </button>
                   </div>
                 </div>
@@ -3389,7 +3583,7 @@ function FlyerStudioInner() {
                   <button
                     type="button"
                     onClick={triggerDownload}
-                    className="py-2 px-2 bg-brand-orange active:scale-[0.98] text-white rounded-xl text-[11px] font-black flex items-center justify-center gap-1 shadow-xs cursor-pointer"
+                    className="min-h-[42px] py-2.5 px-2.5 bg-brand-orange active:scale-[0.98] text-white rounded-xl text-xs font-black flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5 shrink-0" />
                     <span>{exportFormat === "jpg" ? "JPG" : "Save"}</span>
@@ -3398,7 +3592,7 @@ function FlyerStudioInner() {
                     type="button"
                     disabled={sharingNative}
                     onClick={() => void handleShareFlyer()}
-                    className="py-2 px-2 bg-[#25D366] active:scale-[0.98] text-white rounded-xl text-[11px] font-black flex items-center justify-center gap-1 shadow-xs disabled:opacity-60 cursor-pointer"
+                    className="min-h-[42px] py-2.5 px-2.5 bg-[#25D366] active:scale-[0.98] text-white rounded-xl text-xs font-black flex items-center justify-center gap-1.5 shadow-xs disabled:opacity-60 cursor-pointer"
                   >
                     {sharingNative ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
@@ -3417,7 +3611,7 @@ function FlyerStudioInner() {
                         key={asp}
                         type="button"
                         onClick={() => setAspect(asp)}
-                        className={`px-2 py-1 rounded-md text-[10px] font-black border transition cursor-pointer ${
+                        className={`min-h-[40px] px-2.5 py-2 rounded-lg text-[11px] font-black border transition cursor-pointer ${
                           aspect === asp
                             ? "bg-gray-900 text-white border-gray-900 dark:bg-white dark:text-gray-900"
                             : "bg-gray-50 dark:bg-neutral-800 text-gray-600 dark:text-neutral-300 border-gray-200 dark:border-neutral-700"
@@ -3434,14 +3628,43 @@ function FlyerStudioInner() {
                       setCopiedCaption(true);
                       setTimeout(() => setCopiedCaption(false), 2200);
                     }}
-                    className="text-[10.5px] font-extrabold text-brand-orange inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                    className="min-h-[40px] px-2 text-[11px] font-extrabold text-brand-orange inline-flex items-center gap-1 shrink-0 cursor-pointer"
                   >
-                    {copiedCaption ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                    {copiedCaption ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                     {copiedCaption ? "Copied" : "Caption"}
                   </button>
                 </div>
               </div>
             )}
+          </div>
+
+          {/* Primary Above-the-Fold Export CTAs on Desktop & Mobile Expanded */}
+          <div
+            className={`w-full grid-cols-2 gap-2 ${
+              mobilePreviewExpanded ? "grid" : "hidden lg:grid"
+            }`}
+          >
+            <button
+              type="button"
+              onClick={triggerDownload}
+              className="min-h-[42px] py-2.5 px-3 bg-brand-orange hover:bg-orange-700 text-white rounded-xl text-xs font-black flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer"
+            >
+              <Download className="w-4 h-4 shrink-0" />
+              <span>{exportFormat === "jpg" ? "Download JPG" : "Download HD PNG"}</span>
+            </button>
+            <button
+              type="button"
+              disabled={sharingNative}
+              onClick={() => void handleShareFlyer()}
+              className="min-h-[42px] py-2.5 px-3 bg-[#25D366] hover:bg-[#1da851] text-white rounded-xl text-xs font-black flex items-center justify-center gap-1.5 shadow-sm transition disabled:opacity-60 cursor-pointer"
+            >
+              {sharingNative ? (
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+              ) : (
+                <Share2 className="w-4 h-4 shrink-0" />
+              )}
+              <span>Share to WhatsApp</span>
+            </button>
           </div>
 
           {/* Quick Zoom & Pan Bar (desktop + mobile expanded) */}
@@ -3492,12 +3715,12 @@ function FlyerStudioInner() {
             </div>
           </div>
 
-          {/* 1-Tap Quick Style & Format Strip (Mobile compact: horizontal swipeable single row! Desktop/Expanded: full wrap) */}
+          {/* 1-Tap Quick Style & Format Strip (Mobile compact: horizontal swipeable >= 40px pills! Desktop/Expanded: full wrap) */}
           <div
             className={`w-full pt-1.5 lg:pt-2.5 border-t border-gray-100 dark:border-neutral-800 space-y-2`}
           >
             <div
-              className={`gap-1 ${
+              className={`gap-1.5 ${
                 mobilePreviewExpanded
                   ? "flex flex-wrap justify-center"
                   : "flex overflow-x-auto pb-0.5 lg:pb-0 lg:flex-wrap lg:justify-center"
@@ -3508,7 +3731,7 @@ function FlyerStudioInner() {
                   key={tpl.id}
                   type="button"
                   onClick={() => setTemplate(tpl.id)}
-                  className={`shrink-0 px-2.5 py-1 rounded-lg text-[10.5px] font-extrabold border transition cursor-pointer ${
+                  className={`shrink-0 min-h-[40px] lg:min-h-0 px-3 lg:px-2.5 py-2 lg:py-1 rounded-lg text-xs lg:text-[10.5px] font-extrabold border transition cursor-pointer ${
                     template === tpl.id
                       ? "bg-brand-orange text-white border-brand-orange"
                       : "bg-gray-50 dark:bg-neutral-800 text-gray-700 dark:text-neutral-300 border-gray-200 dark:border-neutral-700 hover:border-brand-orange"

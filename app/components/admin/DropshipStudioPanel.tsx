@@ -3138,7 +3138,7 @@ export default function DropshipStudioPanel({
                   type="button"
                   disabled={savingConfig}
                   onClick={() => void handleSaveConfig(false)}
-                  className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+                  className="min-h-[40px] px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black inline-flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
                 >
                   {savingConfig && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   Save Warehouse

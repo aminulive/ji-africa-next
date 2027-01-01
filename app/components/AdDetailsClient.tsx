@@ -2,6 +2,7 @@
 
 import { getAdPath, getAdUrl } from '../lib/adUrl';
 import { getCategoryPath } from '../lib/categoryUrl';
+import { flattenImageUrls } from '../lib/imageUrls';
 import {
   formatSellerPresence,
   formatAvgResponseTime,
@@ -390,19 +391,13 @@ export default function AdDetailsClient({
     }
   };
 
-  let images = ['https://placehold.co/800x600/f8fafc/94a3b8?text=No+Image'];
-  try {
-    const parsed = JSON.parse(ad.image);
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      images = parsed.map((item: string) => resolveImg(item));
-    } else if (typeof ad.image === 'string' && ad.image.length > 0) {
-      images = [resolveImg(ad.image)];
-    }
-  } catch {
-    if (typeof ad.image === 'string' && ad.image.length > 0) {
-      images = [resolveImg(ad.image)];
-    }
-  }
+  const flattenedAdImages = flattenImageUrls(ad.image)
+    .map((item) => resolveImg(item))
+    .filter(Boolean);
+  let images =
+    flattenedAdImages.length > 0
+      ? flattenedAdImages
+      : ['https://placehold.co/800x600/f8fafc/94a3b8?text=No+Image'];
 
   const rawImages = images;
   const healthyImages = rawImages.filter((url) => !brokenImages[url]);
