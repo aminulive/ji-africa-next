@@ -80,6 +80,9 @@ interface CandidateItem {
   category_name?: string;
   category_id?: number;
   subcategory?: string;
+  secondary_category_id?: number | null;
+  secondary_category_name?: string;
+  secondary_subcategory?: string;
   brand?: string;
   external_url?: string;
   external_affiliate_url?: string;
@@ -141,7 +144,46 @@ export default function DropshipStudioPanel({
   const [config, setConfig] = useState<any>(null);
   const [storeAccount, setStoreAccount] = useState<any>(null);
   const [states, setStates] = useState<string[]>([]);
-  const [categories, setCategories] = useState<Array<{ id: number; name: string }>>([]);
+  const [categories, setCategories] = useState<
+    Array<{
+      id: number;
+      name: string;
+      subcategories?: string[] | string;
+      category_tree?: Array<{ name: string; children?: any[] }>;
+    }>
+  >([]);
+
+  const getSubcategoriesForCat = useCallback(
+    (catIdStr: string | number | null | undefined): string[] => {
+      if (!catIdStr) return [];
+      const cat = categories.find((c) => Number(c.id) === Number(catIdStr));
+      if (!cat) return [];
+      if (Array.isArray(cat.category_tree) && cat.category_tree.length > 0) {
+        return cat.category_tree.map((n) => String(n?.name || '').trim()).filter(Boolean);
+      }
+      if (Array.isArray(cat.subcategories)) {
+        return cat.subcategories.map((s) => String(s || '').trim()).filter(Boolean);
+      }
+      if (typeof cat.subcategories === 'string' && cat.subcategories.trim()) {
+        try {
+          const parsed = JSON.parse(cat.subcategories);
+          if (Array.isArray(parsed)) {
+            return parsed
+              .map((item: any) => (typeof item === 'string' ? item : item?.name || ''))
+              .map((s: string) => s.trim())
+              .filter(Boolean);
+          }
+        } catch {
+          return cat.subcategories
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean);
+        }
+      }
+      return [];
+    },
+    [categories]
+  );
   const [summary, setSummary] = useState({
     totalProducts: 0,
     pendingApproval: 0,
@@ -222,10 +264,22 @@ export default function DropshipStudioPanel({
   const [catalogEditDraft, setCatalogEditDraft] = useState<{
     title: string;
     category_id: string;
+    subcategory: string;
+    secondary_category_id: string;
+    secondary_subcategory: string;
     weight_kg: string;
     freight_tier: string;
     manual_price_ngn: string;
-  }>({ title: '', category_id: '', weight_kg: '0.35', freight_tier: 'normal', manual_price_ngn: '' });
+  }>({
+    title: '',
+    category_id: '',
+    subcategory: '',
+    secondary_category_id: '',
+    secondary_subcategory: '',
+    weight_kg: '0.35',
+    freight_tier: 'normal',
+    manual_price_ngn: '',
+  });
   const [savingCatalogEdit, setSavingCatalogEdit] = useState(false);
 
   // JI Global Direct Login Credentials State (Super Admin Tier 1 ONLY)
@@ -837,6 +891,9 @@ export default function DropshipStudioPanel({
     setCatalogEditDraft({
       title: String(item.title || ''),
       category_id: item.category_id ? String(item.category_id) : '',
+      subcategory: String(item.subcategory || ''),
+      secondary_category_id: item.secondary_category_id ? String(item.secondary_category_id) : '',
+      secondary_subcategory: String(item.secondary_subcategory || ''),
       weight_kg: String(item.weight_kg || 0.35),
       freight_tier: String(item.freight_tier || 'normal'),
       manual_price_ngn: '',
@@ -852,6 +909,13 @@ export default function DropshipStudioPanel({
         body: JSON.stringify({
           title: catalogEditDraft.title.trim(),
           category_id: catalogEditDraft.category_id ? Number(catalogEditDraft.category_id) : undefined,
+          subcategory: catalogEditDraft.subcategory.trim(),
+          secondary_category_id: catalogEditDraft.secondary_category_id
+            ? Number(catalogEditDraft.secondary_category_id)
+            : null,
+          secondary_subcategory: catalogEditDraft.secondary_category_id
+            ? catalogEditDraft.secondary_subcategory.trim()
+            : '',
           weight_kg: Number(catalogEditDraft.weight_kg) || 0.35,
           freight_tier: catalogEditDraft.freight_tier,
           ...(catalogEditDraft.manual_price_ngn.trim()
@@ -1495,7 +1559,7 @@ export default function DropshipStudioPanel({
                           )}
                         </div>
                         <div
-                          className="flex flex-wrap items-center gap-2 pt-0.5"
+                          className="flex flex-wrap items-center gap-1.5 pt-0.5"
                           onClick={(e) => e.stopPropagation()}
                         >
                           <select
@@ -1507,13 +1571,13 @@ export default function DropshipStudioPanel({
                               setCandidates((prev) =>
                                 prev.map((c) =>
                                   c._key === item._key
-                                    ? { ...c, category_id: nextId, category_name: nextName }
+                                    ? { ...c, category_id: nextId, category_name: nextName, subcategory: '' }
                                     : c
                                 )
                               );
                             }}
                             className="px-2 py-0.5 rounded border border-gray-200 bg-white text-[10px] font-bold text-gray-700 outline-none focus:border-brand-orange"
-                            title="Target ji.africa category for this product"
+                            title="Main category for this product"
                           >
                             <option value="">Auto Category</option>
                             {categories.map((c) => (
@@ -1522,6 +1586,38 @@ export default function DropshipStudioPanel({
                               </option>
                             ))}
                           </select>
+                          {(() => {
+                            const subs = getSubcategoriesForCat(item.category_id);
+                            if (subs.length === 0) return null;
+                            return (
+                              <select
+                                value={item.subcategory || ''}
+                                onChange={(e) => {
+                                  const nextSub = e.target.value;
+                                  setCandidates((prev) =>
+                                    prev.map((c) =>
+                                      c._key === item._key ? { ...c, subcategory: nextSub } : c
+                                    )
+                                  );
+                                }}
+                                className="px-2 py-0.5 rounded border border-gray-200 bg-white text-[10px] font-bold text-brand-orange outline-none focus:border-brand-orange"
+                                title="Subcategory for this product"
+                              >
+                                <option value="">All Subcategories</option>
+                                {subs.map((s) => (
+                                  <option key={s} value={s}>
+                                    {s}
+                                  </option>
+                                ))}
+                              </select>
+                            );
+                          })()}
+                          {item.secondary_category_name && (
+                            <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200/70 text-[9.5px] font-bold">
+                              +2nd: {item.secondary_category_name}
+                              {item.secondary_subcategory ? ` › ${item.secondary_subcategory}` : ''}
+                            </span>
+                          )}
                           {p.weightEstimated && item.supplier_code === 'cj' && (
                             <span className="text-[10px] font-semibold text-indigo-600">
                               Exact CJ weight &amp; full gallery auto-fetched on publish
@@ -1680,6 +1776,13 @@ export default function DropshipStudioPanel({
                           {item.category_name && (
                             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-orange-50 text-brand-orange border border-orange-200/70">
                               {item.category_name}
+                              {item.subcategory ? ` › ${item.subcategory}` : ''}
+                            </span>
+                          )}
+                          {item.secondary_category_name && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200/70">
+                              + {item.secondary_category_name}
+                              {item.secondary_subcategory ? ` › ${item.secondary_subcategory}` : ''}
                             </span>
                           )}
                         </div>
@@ -1799,7 +1902,7 @@ export default function DropshipStudioPanel({
                   Cancel
                 </button>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                 <div className="sm:col-span-2">
                   <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Title</label>
                   <input
@@ -1810,10 +1913,16 @@ export default function DropshipStudioPanel({
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Category</label>
+                  <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Main Category</label>
                   <select
                     value={catalogEditDraft.category_id}
-                    onChange={(e) => setCatalogEditDraft((p) => ({ ...p, category_id: e.target.value }))}
+                    onChange={(e) =>
+                      setCatalogEditDraft((p) => ({
+                        ...p,
+                        category_id: e.target.value,
+                        subcategory: '',
+                      }))
+                    }
                     className="w-full px-2.5 py-2 rounded-lg border border-gray-200 bg-white text-xs font-bold"
                   >
                     {categories.map((c) => (
@@ -1823,6 +1932,66 @@ export default function DropshipStudioPanel({
                     ))}
                   </select>
                 </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Main Subcategory</label>
+                  <select
+                    value={catalogEditDraft.subcategory}
+                    onChange={(e) => setCatalogEditDraft((p) => ({ ...p, subcategory: e.target.value }))}
+                    className="w-full px-2.5 py-2 rounded-lg border border-gray-200 bg-white text-xs font-bold"
+                  >
+                    <option value="">All / General</option>
+                    {getSubcategoriesForCat(catalogEditDraft.category_id).map((sub) => (
+                      <option key={sub} value={sub}>
+                        {sub}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">
+                    2nd Category (Optional)
+                  </label>
+                  <select
+                    value={catalogEditDraft.secondary_category_id}
+                    onChange={(e) =>
+                      setCatalogEditDraft((p) => ({
+                        ...p,
+                        secondary_category_id: e.target.value,
+                        secondary_subcategory: '',
+                      }))
+                    }
+                    className="w-full px-2.5 py-2 rounded-lg border border-gray-200 bg-white text-xs font-bold"
+                  >
+                    <option value="">None</option>
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">
+                    2nd Subcategory (Optional)
+                  </label>
+                  <select
+                    disabled={!catalogEditDraft.secondary_category_id}
+                    value={catalogEditDraft.secondary_subcategory}
+                    onChange={(e) =>
+                      setCatalogEditDraft((p) => ({ ...p, secondary_subcategory: e.target.value }))
+                    }
+                    className="w-full px-2.5 py-2 rounded-lg border border-gray-200 bg-white text-xs font-bold disabled:bg-gray-100"
+                  >
+                    <option value="">All / General</option>
+                    {getSubcategoriesForCat(catalogEditDraft.secondary_category_id).map((sub) => (
+                      <option key={sub} value={sub}>
+                        {sub}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
                 <div>
                   <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Weight (kg) &amp; Tier</label>
                   <div className="flex gap-1.5">

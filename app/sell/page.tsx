@@ -86,6 +86,13 @@ function SellFormContent() {
   const [subSubcategory, setSubSubcategory] = useState('');
   const [displayCategory, setDisplayCategory] = useState('Select Category');
 
+  // Optional Secondary Category (allows sellers to list in up to 2 categories/subcategories)
+  const [secondaryCategoryId, setSecondaryCategoryId] = useState('');
+  const [secondarySubcategory, setSecondarySubcategory] = useState('');
+  const [secondarySubSubcategory, setSecondarySubSubcategory] = useState('');
+  const [displaySecondaryCategory, setDisplaySecondaryCategory] = useState('');
+  const [categoryPickerTarget, setCategoryPickerTarget] = useState<'primary' | 'secondary'>('primary');
+
   const [regionId, setRegionId] = useState('');
   const [subRegionId, setSubRegionId] = useState('');
   const [displayLocation, setDisplayLocation] = useState('Select State/LGA');
@@ -401,6 +408,27 @@ function SellFormContent() {
               labelParts.length > 0 ? labelParts.join(' • ') : matchedCat?.name || 'Select Category'
             );
 
+            const loadedSecCatId =
+              adData.secondary_category_id || adData.attributes?.secondary_category_id || '';
+            const loadedSecSub =
+              adData.secondary_subcategory || adData.attributes?.secondary_subcategory || '';
+            const loadedSecSubSub =
+              adData.secondary_sub_subcategory || adData.attributes?.secondary_sub_subcategory || '';
+            if (loadedSecCatId) {
+              setSecondaryCategoryId(String(loadedSecCatId));
+              setSecondarySubcategory(String(loadedSecSub || ''));
+              setSecondarySubSubcategory(String(loadedSecSubSub || ''));
+              const matchedSecCat = enrichedCats.find(
+                (c: any) => String(c.id) === String(loadedSecCatId)
+              );
+              const secLabelParts = [loadedSecSub, loadedSecSubSub].filter(Boolean);
+              setDisplaySecondaryCategory(
+                secLabelParts.length > 0
+                  ? `${matchedSecCat?.name ? `${matchedSecCat.name} • ` : ''}${secLabelParts.join(' • ')}`
+                  : matchedSecCat?.name || ''
+              );
+            }
+
             setItemType(adData.type || '');
             setBrand(adData.brand || '');
             setModel(adData.attributes?.model || '');
@@ -504,18 +532,35 @@ function SellFormContent() {
     initData();
   }, [editId, router]);
 
-  // --- 4-LEVEL CATEGORY PICKER HANDLERS ---
+  // --- 4-LEVEL CATEGORY PICKER HANDLERS (Main + Optional Secondary Category) ---
   const applyCategorySelection = (cat: any, pathNodes: CategoryNode[]) => {
     const l2 = pathNodes[0]?.name || '';
     const l3 = pathNodes[1]?.name || '';
     const l4 = pathNodes[2]?.name || '';
     const combinedSubSub = [l3, l4].filter(Boolean).join(' • ');
+    const displayParts = [l2, l3, l4].filter(Boolean);
+
+    if (categoryPickerTarget === 'secondary') {
+      const sameAsPrimary =
+        String(cat.id) === String(categoryId) &&
+        String(l2).toLowerCase() === String(subcategory).toLowerCase();
+      if (!sameAsPrimary) {
+        setSecondaryCategoryId(String(cat.id));
+        setSecondarySubcategory(l2);
+        setSecondarySubSubcategory(combinedSubSub);
+        setDisplaySecondaryCategory(
+          displayParts.length > 0 ? `${cat.name} • ${displayParts.join(' • ')}` : cat.name
+        );
+      }
+      setShowCategoryModal(false);
+      setPickerMainCat(null);
+      setPickerPath([]);
+      return;
+    }
 
     setCategoryId(String(cat.id));
     setSubcategory(l2);
     setSubSubcategory(combinedSubSub);
-
-    const displayParts = [l2, l3, l4].filter(Boolean);
     setDisplayCategory(displayParts.length > 0 ? displayParts.join(' • ') : cat.name);
 
     const nextSpec = getCategorySpecConfig(cat.name);
@@ -801,6 +846,9 @@ function SellFormContent() {
     formData.append('category_id', categoryId);
     formData.append('subcategory', subcategory || '');
     formData.append('sub_subcategory', subSubcategory || '');
+    formData.append('secondary_category_id', secondaryCategoryId || '');
+    formData.append('secondary_subcategory', secondarySubcategory || '');
+    formData.append('secondary_sub_subcategory', secondarySubSubcategory || '');
     formData.append('type', itemType || '');
     formData.append('brand', brand || '');
     formData.append('model', model || '');
@@ -912,6 +960,10 @@ function SellFormContent() {
           setExternalLink('');
           setSmartCaption('');
           setSmartParsedNote('');
+          setSecondaryCategoryId('');
+          setSecondarySubcategory('');
+          setSecondarySubSubcategory('');
+          setDisplaySecondaryCategory('');
 
           setPublishedShareAd(snapshot);
           setTurnstileToken('');
@@ -1258,13 +1310,14 @@ function SellFormContent() {
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {/* Custom 4-Level Category Trigger */}
-            <div>
+            {/* Custom 4-Level Category Trigger (Main + Optional Secondary Category) */}
+            <div className="space-y-2">
               <label className="block text-[11px] font-bold text-gray-500 uppercase mb-1.5">
-                Category *
+                Main Category *
               </label>
               <div
                 onClick={() => {
+                  setCategoryPickerTarget('primary');
                   setPickerMainCat(null);
                   setPickerPath([]);
                   setShowCategoryModal(true);
@@ -1280,6 +1333,55 @@ function SellFormContent() {
                 </span>
                 <ChevronRight className="w-4 h-4 text-gray-400 shrink-0" />
               </div>
+
+              {/* Optional 2nd Category / Subcategory */}
+              {secondaryCategoryId ? (
+                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-orange-50/70 border border-orange-200 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCategoryPickerTarget('secondary');
+                      setPickerMainCat(null);
+                      setPickerPath([]);
+                      setShowCategoryModal(true);
+                    }}
+                    className="text-left min-w-0 flex-1 cursor-pointer"
+                  >
+                    <span className="text-[10px] font-extrabold uppercase text-brand-orange block leading-none mb-0.5">
+                      2nd Category (Optional)
+                    </span>
+                    <span className="font-bold text-gray-800 truncate block">
+                      {displaySecondaryCategory || 'Selected'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSecondaryCategoryId('');
+                      setSecondarySubcategory('');
+                      setSecondarySubSubcategory('');
+                      setDisplaySecondaryCategory('');
+                    }}
+                    aria-label="Remove secondary category"
+                    className="p-1 rounded-md text-gray-400 hover:text-red-600 hover:bg-white transition cursor-pointer shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCategoryPickerTarget('secondary');
+                    setPickerMainCat(null);
+                    setPickerPath([]);
+                    setShowCategoryModal(true);
+                  }}
+                  className="text-[11px] font-bold text-brand-orange hover:underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  + Add 2nd Category / Subcategory (Optional)
+                </button>
+              )}
             </div>
 
             {/* Primary Item Location Trigger (37 States & 774 LGAs) */}
@@ -1818,7 +1920,9 @@ function SellFormContent() {
                   ? pickerPath[pickerPath.length - 1].name
                   : pickerMainCat
                   ? pickerMainCat.name
-                  : `Select Category (${categories.length} Categories)`}
+                  : categoryPickerTarget === 'secondary'
+                  ? 'Select 2nd Category (Optional)'
+                  : `Select Main Category (${categories.length} Categories)`}
               </h3>
               <button
                 type="button"
