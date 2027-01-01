@@ -11,12 +11,19 @@ import Link from "next/link";
 
 import { API_URL } from "../lib/api";
 
-function optimizeCardImg(url: string): string {
+function optimizeCardImg(url: string, width = 500): string {
   if (!url) return url;
   if (url.includes("res.cloudinary.com") && url.includes("/upload/") && !url.includes("/upload/w_")) {
-    return url.replace("/upload/", "/upload/w_500,c_fill,q_auto,f_auto/");
+    return url.replace("/upload/", `/upload/w_${width},c_fill,q_auto,f_auto/`);
   }
   return url;
+}
+
+function buildCardImgSrcSet(url: string): string | undefined {
+  if (!url || !url.includes("res.cloudinary.com") || !url.includes("/upload/") || url.includes("/upload/w_")) {
+    return undefined;
+  }
+  return `${optimizeCardImg(url, 320)} 320w, ${optimizeCardImg(url, 500)} 500w`;
 }
 
 export default function ProductCard({ ad, priority = false }: { ad: any; priority?: boolean }) {
@@ -157,7 +164,8 @@ export default function ProductCard({ ad, priority = false }: { ad: any; priorit
       <button
         type="button"
         onClick={handleToggleWishlist}
-        className="absolute top-2 right-2 p-1.5 bg-white/85 backdrop-blur rounded-full shadow-sm hover:text-brand-orange transition z-10 cursor-pointer"
+        aria-label={isSaved ? "Remove from Saved Ads" : "Save Ad"}
+        className="absolute top-2 right-2 p-2 bg-white/85 backdrop-blur rounded-full shadow-sm hover:text-brand-orange transition z-10 cursor-pointer"
         title={isSaved ? "Remove from Saved Ads" : "Save Ad"}
       >
         <Heart
@@ -179,6 +187,8 @@ export default function ProductCard({ ad, priority = false }: { ad: any; priorit
         <div className="relative aspect-[4/3] bg-gray-100 overflow-hidden">
           <img
             src={optimizeCardImg(imageUrl)}
+            srcSet={buildCardImgSrcSet(imageUrl)}
+            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
             alt={ad.title}
             loading={priority ? "eager" : "lazy"}
             fetchPriority={priority ? "high" : undefined}

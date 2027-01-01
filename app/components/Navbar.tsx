@@ -154,6 +154,8 @@ function NavbarContent() {
     const token = localStorage.getItem('ji_token');
     if (!token) {
       setChatUnreadCount(0);
+      try { sessionStorage.removeItem('ji_chat_unread_count'); } catch {}
+      window.dispatchEvent(new CustomEvent('ji_chat_unread_synced', { detail: 0 }));
       return;
     }
     try {
@@ -162,7 +164,10 @@ function NavbarContent() {
       });
       if (res.ok) {
         const data = await res.json();
-        setChatUnreadCount(Number(data.unreadTotal) || 0);
+        const count = Number(data.unreadTotal) || 0;
+        setChatUnreadCount(count);
+        try { sessionStorage.setItem('ji_chat_unread_count', String(count)); } catch {}
+        window.dispatchEvent(new CustomEvent('ji_chat_unread_synced', { detail: count }));
       }
     } catch {}
   }, []);
@@ -187,15 +192,59 @@ function NavbarContent() {
     }
   }, []);
 
+  const fetchHeaderSummary = useCallback(async () => {
+    const token = localStorage.getItem('ji_token');
+    if (!token) {
+      setNotifications([]);
+      setUnreadCount(0);
+      setChatUnreadCount(0);
+      try { sessionStorage.removeItem('ji_chat_unread_count'); } catch {}
+      window.dispatchEvent(new CustomEvent('ji_chat_unread_synced', { detail: 0 }));
+      syncWishlistState(false);
+      return;
+    }
+
+    // Read local wishlist immediately for instant badge paint
+    syncWishlistState(false);
+
+    try {
+      const res = await fetch(`${API_URL}/users/header-summary`, {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.wishlistIds)) {
+          const ids = data.wishlistIds.map(String);
+          lastRemoteWishlistToken = token;
+          lastRemoteWishlistSync = Date.now();
+          localStorage.setItem('ji_wishlist', JSON.stringify(ids));
+          setWishlistCount(ids.length);
+          window.dispatchEvent(new Event('ji_wishlist_updated'));
+        }
+        const unreadChat = Number(data.chatUnreadCount) || 0;
+        setChatUnreadCount(unreadChat);
+        try { sessionStorage.setItem('ji_chat_unread_count', String(unreadChat)); } catch {}
+        window.dispatchEvent(new CustomEvent('ji_chat_unread_synced', { detail: unreadChat }));
+        setNotifications(Array.isArray(data.notifications) ? data.notifications : []);
+        setUnreadCount(Number(data.unreadNotificationsCount) || 0);
+        return;
+      }
+    } catch {}
+
+    // Fallback to legacy individual endpoints if backend hasn't rolled out /header-summary yet
+    fetchNotifications();
+    fetchChatUnread();
+    syncWishlistState(true);
+  }, [fetchNotifications, fetchChatUnread, syncWishlistState]);
+
   useEffect(() => {
     const syncUser = () => {
       const storedUser = localStorage.getItem('ji_user');
       if (storedUser) {
         try {
           setUser(JSON.parse(storedUser));
-          fetchNotifications();
-          fetchChatUnread();
-          syncWishlistState(true);
+          void fetchHeaderSummary();
         } catch {
           console.error('Failed to parse user session');
         }
@@ -203,6 +252,9 @@ function NavbarContent() {
         setUser(null);
         setNotifications([]);
         setUnreadCount(0);
+        setChatUnreadCount(0);
+        try { sessionStorage.removeItem('ji_chat_unread_count'); } catch {}
+        window.dispatchEvent(new CustomEvent('ji_chat_unread_synced', { detail: 0 }));
         syncWishlistState(false);
       }
     };
@@ -220,7 +272,7 @@ function NavbarContent() {
       window.removeEventListener('ji_notifications_updated', fetchNotifications);
       window.removeEventListener('ji_chat_updated', fetchChatUnread);
     };
-  }, [fetchNotifications, fetchChatUnread, syncWishlistState]);
+  }, [fetchHeaderSummary, fetchNotifications, fetchChatUnread, syncWishlistState]);
 
   const handleMarkNotificationsRead = async (notifId?: number) => {
     const token = localStorage.getItem('ji_token');
@@ -425,7 +477,7 @@ function NavbarContent() {
                       setSearchQuery(e.target.value);
                       setShowSuggestions(true);
                     }}
-                    placeholder="What are you looking for? (e.g. Honda Accord, iPhone 15...)"
+                    placeholder="Search phones, cars, fashion..."
                     className={`w-full pl-8 sm:pl-9 ${
                       searchQuery ? 'pr-24 sm:pr-28' : 'pr-[4.5rem] sm:pr-20'
                     } py-2 bg-white border-[1.5px] border-brand-orange rounded-lg text-xs sm:text-[13px] focus:outline-none focus:ring-2 focus:ring-brand-orange/20 transition`}
@@ -517,7 +569,8 @@ function NavbarContent() {
               <button
                 type="button"
                 onClick={toggleDarkMode}
-                className="text-gray-500 hover:text-brand-orange transition flex items-center"
+                aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+                className="p-2 -m-1 text-gray-500 hover:text-brand-orange transition flex items-center justify-center rounded-lg cursor-pointer"
                 title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
               >
                 {isDark ? (
@@ -582,7 +635,8 @@ function NavbarContent() {
                     });
                     setMenuOpen(false);
                   }}
-                  className="text-gray-500 hover:text-brand-orange transition relative flex items-center"
+                  aria-label="Notifications"
+                  className="p-2 -m-1 text-gray-500 hover:text-brand-orange transition relative flex items-center justify-center rounded-lg cursor-pointer"
                   title="Notifications"
                 >
                   <Bell className="w-[1.05rem] h-[1.05rem] sm:w-[1.15rem] sm:h-[1.15rem]" />
@@ -611,14 +665,15 @@ function NavbarContent() {
                     <div className="max-h-72 overflow-y-auto divide-y divide-gray-100">
                       {notifications.length > 0 ? (
                         notifications.map((n: any) => (
-                          <div
+                          <button
                             key={n.id}
+                            type="button"
                             onClick={() => {
                               if (!n.is_read) handleMarkNotificationsRead(n.id);
                               setNotifOpen(false);
                               if (n.link) router.push(n.link);
                             }}
-                            className={`px-4 py-3 text-xs cursor-pointer transition hover:bg-orange-50/60 ${
+                            className={`w-full text-left px-4 py-3 text-xs cursor-pointer transition hover:bg-orange-50/60 ${
                               !n.is_read ? 'bg-orange-50/40' : 'bg-white'
                             }`}
                           >
@@ -629,7 +684,7 @@ function NavbarContent() {
                               )}
                             </div>
                             <p className="text-gray-600 mt-0.5 leading-relaxed">{n.message}</p>
-                          </div>
+                          </button>
                         ))
                       ) : (
                         <div className="px-4 py-8 text-center text-xs text-gray-400">

@@ -702,13 +702,13 @@ function FeedContent({
                     >
                       <span className="flex items-center gap-2 min-w-0">
                         <span
-                          className={`w-7 h-7 rounded-lg ${visual.accentBg} overflow-hidden shrink-0 border border-gray-200/80 dark:border-neutral-700 flex items-center justify-center shadow-2xs`}
+                          className={`w-7 h-7 rounded-lg ${visual.accentBg} dark:bg-neutral-800 overflow-hidden shrink-0 border border-gray-200/80 dark:border-neutral-700 flex items-center justify-center shadow-2xs`}
                         >
                           <img
                             src={c.thumbnail_url || visual.image}
                             alt={c.name}
                             loading="lazy"
-                            className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
+                            className="w-full h-full object-cover dark:brightness-95 group-hover:scale-110 transition-transform duration-300"
                           />
                         </span>
                         <span className="min-w-0">
@@ -1356,7 +1356,7 @@ function FeedContent({
                 <button
                   type="button"
                   onClick={() => setSortBy('trending')}
-                  className={`px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-md text-[10px] sm:text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
+                  className={`px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-md text-[10.5px] sm:text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
                     sortBy === 'trending'
                       ? 'bg-white dark:bg-neutral-900 text-brand-orange shadow-2xs'
                       : 'text-gray-600 dark:text-neutral-300 hover:text-gray-900'
@@ -1367,7 +1367,7 @@ function FeedContent({
                 <button
                   type="button"
                   onClick={() => setSortBy('newest')}
-                  className={`px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-md text-[10px] sm:text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
+                  className={`px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-md text-[10.5px] sm:text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
                     sortBy === 'newest'
                       ? 'bg-white dark:bg-neutral-900 text-brand-orange shadow-2xs'
                       : 'text-gray-600 dark:text-neutral-300 hover:text-gray-900'
@@ -1409,7 +1409,7 @@ function FeedContent({
             <button
               type="button"
               onClick={() => setShowFilters((f) => !f)}
-              className={`flex items-center gap-1 sm:gap-1.5 text-[10px] sm:text-xs font-semibold px-1.5 sm:px-3 py-1 sm:py-1.5 rounded-md border shadow-sm transition whitespace-nowrap ${
+              className={`flex items-center gap-1 sm:gap-1.5 text-[10.5px] sm:text-xs font-semibold px-2 sm:px-3 py-1.5 rounded-md border shadow-sm transition whitespace-nowrap ${
                 showFilters ||
                 jiTrustOnly ||
                 minPrice ||

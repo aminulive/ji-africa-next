@@ -152,7 +152,7 @@ export default function HeroBanner() {
               <button
                 type="button"
                 onClick={() => setShowSafetyModal(true)}
-                className="bg-white/20 hover:bg-white/30 text-white px-3.5 py-2 rounded-full text-xs font-bold transition cursor-pointer"
+                className="bg-black/25 hover:bg-black/35 border border-white/35 text-white backdrop-blur-xs px-3.5 py-2 rounded-full text-xs font-bold transition cursor-pointer"
               >
                 {hero.secondaryCtaLabel}
               </button>
@@ -232,12 +232,19 @@ export default function HeroBanner() {
 
       {/* JI Trust Explainer Modal */}
       {showTrustExplainer && (
-        <div className="fixed inset-0 bg-gray-900/65 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl relative text-gray-900 border border-emerald-100">
+        <div
+          className="fixed inset-0 bg-gray-900/65 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+          onClick={() => setShowTrustExplainer(false)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl relative text-gray-900 border border-emerald-100"
+            onClick={(e) => e.stopPropagation()}
+          >
             <button
               type="button"
+              aria-label="Close JI Trust explainer"
               onClick={() => setShowTrustExplainer(false)}
-              className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 cursor-pointer"
+              className="absolute top-4 right-4 p-1 text-gray-400 hover:text-gray-600 cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -278,12 +285,19 @@ export default function HeroBanner() {
 
       {/* Safety Tips Modal */}
       {showSafetyModal && (
-        <div className="fixed inset-0 bg-gray-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl relative text-gray-900">
+        <div
+          className="fixed inset-0 bg-gray-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+          onClick={() => setShowSafetyModal(false)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl relative text-gray-900"
+            onClick={(e) => e.stopPropagation()}
+          >
             <button
               type="button"
+              aria-label="Close safety tips"
               onClick={() => setShowSafetyModal(false)}
-              className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 cursor-pointer"
+              className="absolute top-4 right-4 p-1 text-gray-400 hover:text-gray-600 cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>

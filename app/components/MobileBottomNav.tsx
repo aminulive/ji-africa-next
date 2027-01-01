@@ -21,6 +21,17 @@ export default function MobileBottomNav() {
     }
   }, []);
 
+  const readCachedChatUnread = useCallback(() => {
+    try {
+      const cached = sessionStorage.getItem("ji_chat_unread_count");
+      if (cached !== null) {
+        setChatUnread(Number(cached) || 0);
+        return true;
+      }
+    } catch {}
+    return false;
+  }, []);
+
   const syncChatUnread = useCallback(async () => {
     const token = localStorage.getItem("ji_token");
     if (!token) {
@@ -33,7 +44,11 @@ export default function MobileBottomNav() {
       });
       if (res.ok) {
         const data = (await res.json()) as { unreadTotal?: number };
-        setChatUnread(Number(data.unreadTotal) || 0);
+        const count = Number(data.unreadTotal) || 0;
+        setChatUnread(count);
+        try {
+          sessionStorage.setItem("ji_chat_unread_count", String(count));
+        } catch {}
       }
     } catch {}
   }, []);
@@ -46,23 +61,35 @@ export default function MobileBottomNav() {
       setLoggedIn(hasSession);
       syncWishlist();
       if (hasSession) {
-        void syncChatUnread();
+        // Prefer count already fetched by Navbar's /users/header-summary to avoid duplicate API calls
+        readCachedChatUnread();
       } else {
         setChatUnread(0);
+      }
+    };
+
+    const onUnreadSynced = (e: Event) => {
+      const detail = (e as CustomEvent<number>).detail;
+      if (typeof detail === "number" && Number.isFinite(detail)) {
+        setChatUnread(detail);
+      } else {
+        readCachedChatUnread();
       }
     };
 
     const initTimer = setTimeout(syncAuth, 0);
     window.addEventListener("ji_user_updated", syncAuth);
     window.addEventListener("ji_wishlist_updated", syncWishlist);
+    window.addEventListener("ji_chat_unread_synced", onUnreadSynced);
     window.addEventListener("ji_chat_updated", syncChatUnread);
     return () => {
       clearTimeout(initTimer);
       window.removeEventListener("ji_user_updated", syncAuth);
       window.removeEventListener("ji_wishlist_updated", syncWishlist);
+      window.removeEventListener("ji_chat_unread_synced", onUnreadSynced);
       window.removeEventListener("ji_chat_updated", syncChatUnread);
     };
-  }, [syncWishlist, syncChatUnread]);
+  }, [syncWishlist, syncChatUnread, readCachedChatUnread]);
 
   // Auto-hide only on /ad/* where the dedicated fixed buyer CTA bar sits
   if (pathname.startsWith("/ad/")) {

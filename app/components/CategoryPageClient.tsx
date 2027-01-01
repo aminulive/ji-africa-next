@@ -335,7 +335,7 @@ export default function CategoryPageClient({
       const p = Number(ad.price) || 0;
       for (const pr of SIDEBAR_PRICE_PRESETS) {
         const minOk = !pr.min || p >= Number(pr.min);
-        const maxOk = !pr.max || p <= Number(pr.max);
+        const maxOk = !pr.max || p < Number(pr.max);
         if (minOk && maxOk) {
           priceCounts[pr.id] = (priceCounts[pr.id] || 0) + 1;
         }

@@ -126,17 +126,17 @@ export default function FeaturedAdsStrip({
             type="button"
             onClick={() => scrollStrip("left")}
             aria-label="Scroll featured ads left"
-            className="w-6 h-6 rounded-full bg-white dark:bg-neutral-900 border border-gray-200 dark:border-neutral-700 hover:border-brand-orange hover:text-brand-orange text-gray-600 dark:text-neutral-300 flex items-center justify-center shadow-2xs transition cursor-pointer"
+            className="w-8 h-8 rounded-full bg-white dark:bg-neutral-900 border border-gray-200 dark:border-neutral-700 hover:border-brand-orange hover:text-brand-orange text-gray-600 dark:text-neutral-300 flex items-center justify-center shadow-2xs transition cursor-pointer"
           >
-            <ChevronLeft className="w-3.5 h-3.5" />
+            <ChevronLeft className="w-4 h-4" />
           </button>
           <button
             type="button"
             onClick={() => scrollStrip("right")}
             aria-label="Scroll featured ads right"
-            className="w-6 h-6 rounded-full bg-white dark:bg-neutral-900 border border-gray-200 dark:border-neutral-700 hover:border-brand-orange hover:text-brand-orange text-gray-600 dark:text-neutral-300 flex items-center justify-center shadow-2xs transition cursor-pointer"
+            className="w-8 h-8 rounded-full bg-white dark:bg-neutral-900 border border-gray-200 dark:border-neutral-700 hover:border-brand-orange hover:text-brand-orange text-gray-600 dark:text-neutral-300 flex items-center justify-center shadow-2xs transition cursor-pointer"
           >
-            <ChevronRight className="w-3.5 h-3.5" />
+            <ChevronRight className="w-4 h-4" />
           </button>
         </div>
       </div>
@@ -173,7 +173,7 @@ export default function FeaturedAdsStrip({
                   setTimeout(() => setOpeningId(null), 5000);
                 }
               }}
-              className={`snap-start shrink-0 w-[96px] sm:w-[99px] group bg-white dark:bg-neutral-950 rounded-lg border overflow-hidden flex flex-col shadow-2xs transition-all duration-150 ${
+              className={`snap-start shrink-0 w-[114px] sm:w-[122px] group bg-white dark:bg-neutral-950 rounded-lg border overflow-hidden flex flex-col shadow-2xs transition-all duration-150 ${
                 isOpening
                   ? "border-brand-orange ring-2 ring-brand-orange/30 opacity-90"
                   : "border-gray-200/90 dark:border-neutral-800 hover:border-brand-orange hover:shadow-md"
@@ -188,7 +188,7 @@ export default function FeaturedAdsStrip({
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 />
                 <span
-                  className={`absolute top-1 left-1 max-w-[86px] truncate text-[8px] font-black uppercase tracking-tight px-1.5 py-0.5 rounded shadow-xs leading-none z-10 ${badgeClass}`}
+                  className={`absolute top-1 left-1 max-w-[100px] truncate text-[9px] font-black uppercase tracking-tight px-1.5 py-0.5 rounded shadow-xs leading-none z-10 ${badgeClass}`}
                   title={label}
                 >
                   {label}
@@ -200,11 +200,11 @@ export default function FeaturedAdsStrip({
                 )}
               </div>
 
-              <div className="px-1.5 py-1.5 flex flex-col flex-1 min-w-0">
-                <h3 className="text-[10px] font-bold text-gray-800 dark:text-neutral-200 group-hover:text-brand-orange line-clamp-1 leading-tight">
+              <div className="px-2 py-1.5 flex flex-col flex-1 min-w-0">
+                <h3 className="text-[11px] font-bold text-gray-800 dark:text-neutral-200 group-hover:text-brand-orange line-clamp-1 leading-tight">
                   {ad.title}
                 </h3>
-                <p className="text-[11px] font-black text-brand-orange leading-tight mt-0.5 truncate">
+                <p className="text-xs font-black text-brand-orange leading-tight mt-0.5 truncate">
                   ₦{Number(ad.price || 0).toLocaleString("en-NG")}
                 </p>
               </div>

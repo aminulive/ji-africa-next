@@ -219,7 +219,7 @@ export default function Footer() {
           }}
         />
 
-        <div className="max-w-6xl mx-auto px-4 sm:px-5 lg:px-6 pt-8 pb-7 lg:pt-10 lg:pb-8">
+        <div className="max-w-6xl mx-auto px-4 sm:px-5 lg:px-6 pt-8 pb-24 md:pb-8 lg:pt-10">
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-6 lg:gap-7">
             {/* Column 1-2: Brand Identity, Newsletter & Feedback */}
             <div className="col-span-2 sm:col-span-3 lg:col-span-2">

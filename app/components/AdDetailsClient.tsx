@@ -54,6 +54,14 @@ function formatPhoneNG(phone: string) {
   return cleaned;
 }
 
+function buildHeroImgSrcSet(resolvedUrl: string): string | undefined {
+  if (!resolvedUrl || !resolvedUrl.includes('res.cloudinary.com/') || !resolvedUrl.includes('/upload/w_1200,')) {
+    return undefined;
+  }
+  const mobileUrl = resolvedUrl.replace('/upload/w_1200,', '/upload/w_640,');
+  return `${mobileUrl} 640w, ${resolvedUrl} 1200w`;
+}
+
 function resolveImg(path: string, width = 1200) {
   if (!path) return '';
   const safeWidth = typeof width === 'number' && width >= 60 ? width : 1200;
@@ -902,7 +910,7 @@ export default function AdDetailsClient({
   };
 
   return (
-    <div className="max-w-6xl mx-auto pb-12">
+    <div className="max-w-6xl mx-auto pb-16 md:pb-12">
       {toast && (
         <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 bg-gray-900 text-white px-4 py-3 rounded-xl shadow-xl text-xs font-bold">
           <CheckCircle2 className="w-4 h-4 text-brand-orange" />
@@ -988,6 +996,8 @@ export default function AdDetailsClient({
             >
               <img
                 src={images[safeImageIndex]}
+                srcSet={buildHeroImgSrcSet(images[safeImageIndex])}
+                sizes="(max-width: 1024px) 100vw, 66vw"
                 alt={ad.title}
                 loading="eager"
                 fetchPriority="high"
@@ -1042,7 +1052,7 @@ export default function AdDetailsClient({
                     loading="lazy"
                     decoding="async"
                     onClick={() => setCurrentImageIndex(idx)}
-                    className={`w-16 h-16 object-cover rounded-lg cursor-pointer border-2 transition shrink-0 ${
+                    className={`w-16 h-16 object-cover rounded-lg bg-gray-100 dark:bg-neutral-800 cursor-pointer border-2 transition shrink-0 ${
                       idx === safeImageIndex
                         ? 'border-brand-orange'
                         : 'border-transparent opacity-80 hover:opacity-100'
@@ -1116,7 +1126,16 @@ export default function AdDetailsClient({
                   className="py-2 px-1.5 rounded-lg text-[11px] font-bold bg-brand-orange hover:bg-orange-700 text-white flex items-center justify-center gap-1 transition disabled:opacity-50"
                 >
                   <PhoneCall className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{loadingContact ? 'Loading...' : 'Show Contact'}</span>
+                  <span className="truncate">
+                    {loadingContact ? (
+                      'Loading...'
+                    ) : (
+                      <>
+                        <span className="sm:hidden">Contact</span>
+                        <span className="hidden sm:inline">Show Contact</span>
+                      </>
+                    )}
+                  </span>
                 </button>
               )}
 
@@ -1247,7 +1266,7 @@ export default function AdDetailsClient({
             <div className="grid grid-cols-2 gap-x-8 gap-y-4 py-5 border-b border-gray-100">
               {specItems.map((spec) => (
                 <div key={spec.label} className="min-w-0">
-                  <p className="text-xs sm:text-sm font-extrabold ji-spec-value truncate">
+                  <p className="text-xs sm:text-sm font-extrabold ji-spec-value break-words leading-snug">
                     {spec.value}
                   </p>
                   <p className="text-[10px] uppercase tracking-wider font-bold ji-spec-label mt-0.5">
