@@ -3804,6 +3804,7 @@ export default function AdminDashboardPage() {
             getAuthHeaders={getAuthHeaders}
             posts={posts}
             onOpenDraftPost={openEditPostEditor}
+            onDraftCreated={() => loadAdminData()}
             canManagePairing={canPerm(adminAccess, 'automation.manage')}
             notify={notify}
           />
