@@ -7,6 +7,7 @@ import FeedbackSurveysPanel from '../../components/admin/FeedbackSurveysPanel';
 import SiteCmsPanel from '../../components/admin/SiteCmsPanel';
 import AuditLogPanel from '../../components/admin/AuditLogPanel';
 import AutomationControlPanel from '../../components/admin/AutomationControlPanel';
+import BlogAgentQueuePanel from '../../components/admin/BlogAgentQueuePanel';
 import MediaLibraryPanel from '../../components/admin/MediaLibraryPanel';
 import MediaLibraryModal from '../../components/admin/MediaLibraryModal';
 import FeaturedAdsPanel from '../../components/admin/FeaturedAdsPanel';
@@ -3797,6 +3798,15 @@ export default function AdminDashboardPage() {
               <Plus className="w-4 h-4 shrink-0" /> Write New Article
             </button>
           </div>
+
+          <BlogAgentQueuePanel
+            apiUrl={API_URL}
+            getAuthHeaders={getAuthHeaders}
+            posts={posts}
+            onOpenDraftPost={openEditPostEditor}
+            canManagePairing={canPerm(adminAccess, 'automation.manage')}
+            notify={notify}
+          />
 
           {savingPost && (
             <div className="fixed inset-0 bg-gray-900/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
