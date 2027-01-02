@@ -1,5 +1,6 @@
 "use client";
 import { API_BASE, API_URL } from "@/app/lib/api";
+import { cleanAdDescription } from "@/app/lib/textSanitize";
 
 import { getAdPath } from "../../lib/adUrl";
 import { saveAdPreview } from "../../lib/adPreviewCache";
@@ -1005,13 +1006,15 @@ function ShopContent({ initialShopData, initialIdentifier }: ShopClientProps) {
                     Member since {memberYear}
                   </span>
                   {replySpeedLabel && (
-                    <span className="inline-flex items-center gap-1 text-gray-700 dark:text-neutral-200 font-bold">
-                      <Clock className="w-3 h-3 text-brand-orange shrink-0" />
-                      {replySpeedLabel}
+                    <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-gray-700 dark:text-neutral-200 font-bold">
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                        <Clock className="w-3 h-3 text-brand-orange shrink-0" />
+                        {replySpeedLabel}
+                      </span>
                       {sellerMetrics?.responseRatePct !== null &&
                         sellerMetrics?.responseRatePct !== undefined &&
                         Number(sellerMetrics.responseRatePct) > 0 && (
-                          <span className="text-emerald-600 dark:text-emerald-400">
+                          <span className="text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
                             ({sellerMetrics.responseRatePct}% reply rate)
                           </span>
                         )}
@@ -1417,7 +1420,7 @@ function ShopContent({ initialShopData, initialIdentifier }: ShopClientProps) {
                         </p>
                         {ad.description && (
                           <p className="text-[10px] text-gray-500 dark:text-neutral-400 line-clamp-1 mt-1">
-                            {ad.description}
+                            {cleanAdDescription(ad.description)}
                           </p>
                         )}
                         <div className="mt-auto pt-2 flex items-center justify-between gap-1 text-[10px] text-gray-400 dark:text-neutral-500 font-medium">
@@ -1475,7 +1478,7 @@ function ShopContent({ initialShopData, initialIdentifier }: ShopClientProps) {
                       </p>
                     </div>
                     <p className="text-xs text-gray-500 dark:text-neutral-400 line-clamp-2 mt-1 hidden sm:block">
-                      {ad.description}
+                      {cleanAdDescription(ad.description)}
                     </p>
                     <div className="flex items-center justify-between text-[11px] text-gray-500 dark:text-neutral-400 mt-auto pt-2 border-t border-gray-100 dark:border-neutral-800">
                       <span className="flex items-center gap-1 font-semibold truncate">

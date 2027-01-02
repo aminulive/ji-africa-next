@@ -36,6 +36,7 @@ import { getCategorySpecConfig } from '../lib/categorySpecs';
 import { recordSearchBehavior, saveUserLocation } from '../utils/activity';
 import { useSiteCms } from './SiteCmsProvider';
 import { saveAdPreview } from '../lib/adPreviewCache';
+import { cleanAdDescription } from '../lib/textSanitize';
 import { API_URL, API_BASE } from "../lib/api";
 
 const LocationModal = dynamic(() => import('./LocationModal'), { ssr: false });
@@ -397,6 +398,15 @@ function FeedContent({
 
     return () => clearTimeout(timer);
   }, [inlineSearch, showFilters, searchQuery, updateUrlParams]);
+
+  useEffect(() => {
+    if (!showFilters) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowFilters(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showFilters]);
 
   const fetchFilteredAds = useCallback(
     async (pageNum: number, reset: boolean) => {
@@ -834,7 +844,7 @@ function FeedContent({
           )}
 
         {/* Mobile Category Photo Icons (Scrollable strip by default, expands to grid on "All") */}
-        <div className="block lg:hidden mb-4 -mx-4 px-4 sm:mx-0 sm:px-0">
+        <div className="block lg:hidden mb-4 -mx-3.5 px-3.5 sm:mx-0 sm:px-0">
           <div
             ref={mobileCatScrollRef}
             onScroll={categoriesExpanded ? undefined : updateCatScrollMetrics}
@@ -1342,10 +1352,10 @@ function FeedContent({
           />
         )}
 
-        {/* Feed Header (wraps cleanly on narrow mobile viewports so All Nigeria never clips) */}
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 sm:min-w-0">
-            <h2 className="text-xs sm:text-base font-bold text-gray-900 whitespace-nowrap sm:min-w-0 sm:truncate">
+        {/* Feed Header (Balanced 2-row edge-to-edge layout on mobile, single crisp row on sm+) */}
+        <div className="mb-3 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2">
+          <div className="w-full sm:w-auto flex items-center justify-between sm:justify-start gap-2 sm:min-w-0">
+            <h2 className="text-sm sm:text-base font-extrabold text-gray-900 dark:text-neutral-100 whitespace-nowrap sm:min-w-0 sm:truncate">
               {searchQuery
                 ? `Results for "${searchQuery}"`
                 : hasLocationFilter
@@ -1357,10 +1367,10 @@ function FeedContent({
                 <button
                   type="button"
                   onClick={() => setSortBy('trending')}
-                  className={`px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-md text-[10.5px] sm:text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
                     sortBy === 'trending'
-                      ? 'bg-white dark:bg-neutral-900 text-brand-orange shadow-2xs'
-                      : 'text-gray-600 dark:text-neutral-300 hover:text-gray-900'
+                      ? 'ji-segment-active shadow-2xs'
+                      : 'text-gray-600 dark:text-neutral-300 hover:text-gray-900 dark:hover:text-white'
                   }`}
                 >
                   Trending
@@ -1368,10 +1378,10 @@ function FeedContent({
                 <button
                   type="button"
                   onClick={() => setSortBy('newest')}
-                  className={`px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-md text-[10.5px] sm:text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
                     sortBy === 'newest'
-                      ? 'bg-white dark:bg-neutral-900 text-brand-orange shadow-2xs'
-                      : 'text-gray-600 dark:text-neutral-300 hover:text-gray-900'
+                      ? 'ji-segment-active shadow-2xs'
+                      : 'text-gray-600 dark:text-neutral-300 hover:text-gray-900 dark:hover:text-white'
                   }`}
                 >
                   Newest
@@ -1406,48 +1416,51 @@ function FeedContent({
             </div>
           )}
 
-          <div className="sm:order-3 flex items-center gap-1 sm:gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowFilters((f) => !f)}
-              className={`flex items-center gap-1 sm:gap-1.5 text-[10.5px] sm:text-xs font-semibold px-2 sm:px-3 py-1.5 rounded-md border shadow-sm transition whitespace-nowrap ${
-                showFilters ||
-                jiTrustOnly ||
-                minPrice ||
-                maxPrice ||
-                conditionFilter !== 'all' ||
-                brandFilter !== 'all' ||
-                typeFilter !== 'all' ||
-                modelFilter.trim()
-                  ? 'bg-orange-50 border-brand-orange text-brand-orange'
-                  : 'bg-white border-gray-200 text-gray-700 hover:border-brand-orange'
-              }`}
-            >
-              <SlidersHorizontal className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
-              <span className="sm:hidden">Filter</span>
-              <span className="hidden sm:inline">Filter &amp; Sort</span>
-            </button>
+          <div className="w-full sm:w-auto sm:order-3 flex items-center justify-between sm:justify-end gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={() => setShowFilters((f) => !f)}
+                className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border shadow-2xs transition whitespace-nowrap cursor-pointer ${
+                  showFilters ||
+                  jiTrustOnly ||
+                  minPrice ||
+                  maxPrice ||
+                  conditionFilter !== 'all' ||
+                  brandFilter !== 'all' ||
+                  typeFilter !== 'all' ||
+                  modelFilter.trim()
+                    ? 'bg-orange-50 border-brand-orange text-brand-orange'
+                    : 'bg-white dark:bg-neutral-900 border-gray-200 dark:border-neutral-700 text-gray-700 dark:text-neutral-200 hover:border-brand-orange'
+                }`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                <span className="sm:hidden">Filter</span>
+                <span className="hidden sm:inline">Filter &amp; Sort</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowLocationModal(true)}
+                className="flex items-center gap-1.5 text-xs text-gray-700 dark:text-neutral-200 bg-white dark:bg-neutral-900 border border-gray-200 dark:border-neutral-700 px-2.5 sm:px-3 py-1.5 rounded-lg shadow-2xs hover:border-brand-orange transition whitespace-nowrap cursor-pointer min-w-0"
+              >
+                <MapPin className="w-3.5 h-3.5 text-brand-orange shrink-0" />
+                <span className="font-medium max-w-[130px] truncate">{locationLabel}</span>
+              </button>
+            </div>
 
             <button
               type="button"
               onClick={() => setViewMode((m) => (m === 'grid' ? 'list' : 'grid'))}
-              className="w-6 h-6 sm:w-8 sm:h-8 flex items-center justify-center bg-white border border-gray-200 text-gray-600 hover:text-brand-orange rounded-md shadow-sm transition shrink-0"
+              aria-label={viewMode === 'grid' ? 'Switch to list view' : 'Switch to grid view'}
+              className="w-8 h-8 flex items-center justify-center bg-white dark:bg-neutral-900 border border-gray-200 dark:border-neutral-700 text-gray-600 dark:text-neutral-300 hover:text-brand-orange rounded-lg shadow-2xs transition shrink-0 cursor-pointer"
               title="Toggle View"
             >
               {viewMode === 'grid' ? (
-                <List className="w-3 h-3 sm:w-4 sm:h-4" />
+                <List className="w-4 h-4" />
               ) : (
-                <LayoutGrid className="w-3 h-3 sm:w-4 sm:h-4" />
+                <LayoutGrid className="w-4 h-4" />
               )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowLocationModal(true)}
-              className="flex items-center gap-1 sm:gap-1.5 text-[10px] sm:text-xs text-gray-600 bg-white border border-gray-200 px-1.5 sm:px-3 py-1 sm:py-1.5 rounded-md shadow-sm hover:border-brand-orange transition whitespace-nowrap"
-            >
-              <MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-brand-orange shrink-0" />
-              <span className="font-medium max-w-[64px] sm:max-w-[130px] truncate">{locationLabel}</span>
             </button>
           </div>
         </div>
@@ -1513,30 +1526,36 @@ function FeedContent({
               </span>
             </div>
 
-            <div className="col-span-2 sm:col-span-4 pb-2.5 mb-0.5 border-b border-gray-100 dark:border-neutral-800 flex items-center gap-2 overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-              <span className="text-[10px] font-extrabold uppercase text-gray-500 dark:text-gray-400 shrink-0">
-                Budget:
-              </span>
-              {PRICE_RANGE_PRESETS.map((preset) => {
-                const isPresetActive = minPrice === preset.min && maxPrice === preset.max;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => {
-                      setMinPrice(preset.min);
-                      setMaxPrice(preset.max);
-                    }}
-                    className={`px-3 py-1 rounded-full text-xs font-bold border transition shrink-0 ${
-                      isPresetActive
-                        ? 'bg-brand-orange text-white border-brand-orange shadow-xs'
-                        : 'bg-gray-50 dark:bg-neutral-800 text-gray-700 dark:text-gray-200 border-gray-200 dark:border-neutral-700 hover:border-brand-orange'
-                    }`}
-                  >
-                    {preset.label}
-                  </button>
-                );
-              })}
+            <div className="col-span-2 sm:col-span-4 pb-2.5 mb-0.5 border-b border-gray-100 dark:border-neutral-800 relative">
+              <div className="flex items-center gap-2 overflow-x-auto pr-8 sm:pr-0 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+                <span className="text-[10px] font-extrabold uppercase text-gray-500 dark:text-gray-400 shrink-0">
+                  Budget:
+                </span>
+                {PRICE_RANGE_PRESETS.map((preset) => {
+                  const isPresetActive = minPrice === preset.min && maxPrice === preset.max;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => {
+                        setMinPrice(preset.min);
+                        setMaxPrice(preset.max);
+                      }}
+                      className={`px-3 py-1 rounded-full text-xs font-bold border transition shrink-0 ${
+                        isPresetActive
+                          ? 'bg-brand-orange text-white border-brand-orange shadow-xs'
+                          : 'bg-gray-50 dark:bg-neutral-800 text-gray-700 dark:text-gray-200 border-gray-200 dark:border-neutral-700 hover:border-brand-orange'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <div
+                aria-hidden="true"
+                className="sm:hidden pointer-events-none absolute right-0 top-0 bottom-2.5 w-8 bg-gradient-to-l from-white dark:from-neutral-900 to-transparent"
+              />
             </div>
             <div>
               <label className="block text-[10px] font-bold uppercase text-gray-400 mb-1">
@@ -1744,7 +1763,7 @@ function FeedContent({
                           </div>
                         </div>
                         <p className="text-xs text-gray-500 line-clamp-2 mt-1 hidden md:block mb-auto">
-                          {ad.description}
+                          {cleanAdDescription(ad.description)}
                         </p>
                         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-500 mt-2 pt-2 border-t border-gray-100">
                           <span className="flex items-center gap-1 font-semibold min-w-0">

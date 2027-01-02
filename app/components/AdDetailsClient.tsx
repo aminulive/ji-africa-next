@@ -4,6 +4,7 @@ import { API_BASE, API_URL } from "@/app/lib/api";
 import { getAdPath, getAdUrl } from '../lib/adUrl';
 import { getCategoryPath } from '../lib/categoryUrl';
 import { flattenImageUrls } from '../lib/imageUrls';
+import { cleanAdDescription } from '../lib/textSanitize';
 import {
   formatSellerPresence,
   formatAvgResponseTime,
@@ -73,17 +74,7 @@ function buildHeroImgSrcSet(resolvedUrl: string): string | undefined {
 }
 
 function cleanDisplayDescription(raw: unknown): string {
-  return String(raw || '')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/\b(?:Product\s*Image|Size\s*Information|Packing\s*List)\s*:?\s*$/gi, '')
-    .replace(/[ \t]{2,}/g, ' ')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
+  return cleanAdDescription(raw);
 }
 
 function resolveImg(path: string, width = 1200) {
@@ -1243,11 +1234,11 @@ export default function AdDetailsClient({
             </div>
 
             {isDropshipIntl && (
-              <div className="rounded-xl bg-indigo-50 border border-indigo-200 px-3 py-2 text-[11px] text-indigo-950 space-y-0.5">
-                <p className="font-black flex items-center gap-1.5 text-indigo-800">
+              <div className="rounded-xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-700/60 px-3 py-2 text-[11px] text-indigo-950 dark:text-indigo-100 space-y-0.5">
+                <p className="font-black flex items-center gap-1.5 text-indigo-800 dark:text-indigo-200">
                   <Globe className="w-3.5 h-3.5 shrink-0" /> {deliveryEtaLabel}
                 </p>
-                <p className="text-indigo-700/90 leading-snug">
+                <p className="text-indigo-700/90 dark:text-indigo-200/90 leading-snug">
                   International air cargo &amp; customs included.{' '}
                   {freeDeliveryEnabled && extraBulkyDeliveryFee === 0
                     ? 'Free local delivery nationwide!'
@@ -1617,11 +1608,11 @@ export default function AdDetailsClient({
             </div>
 
             {isDropshipIntl && (
-              <div className="rounded-xl bg-indigo-50 border border-indigo-200 p-3 text-[11px] text-indigo-950 space-y-1">
-                <p className="font-black text-indigo-800 flex items-center gap-1.5">
+              <div className="rounded-xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-700/60 p-3 text-[11px] text-indigo-950 dark:text-indigo-100 space-y-1">
+                <p className="font-black text-indigo-800 dark:text-indigo-200 flex items-center gap-1.5">
                   <Globe className="w-3.5 h-3.5 shrink-0" /> {deliveryEtaLabel}
                 </p>
-                <p className="text-indigo-700/90 leading-relaxed">
+                <p className="text-indigo-700/90 dark:text-indigo-200/90 leading-relaxed">
                   Includes international air cargo &amp; Lagos customs clearing. Choose your state at JI Trust checkout for local delivery.
                 </p>
               </div>
@@ -1745,8 +1736,8 @@ export default function AdDetailsClient({
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center justify-between gap-2 mt-1">
-                      <span className="text-[11px] text-gray-500 truncate">
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 mt-1">
+                      <span className="text-[11px] text-gray-500 dark:text-neutral-400 break-words">
                         {ad.shop_address || 'Nigeria'}
                       </span>
                       <span className="text-[11px] font-semibold text-brand-orange shrink-0">
@@ -1757,16 +1748,16 @@ export default function AdDetailsClient({
                 </Link>
 
                 {/* Seller Response Speed & Engagement Trust Strip */}
-                <div className="rounded-xl bg-gray-50/90 border border-gray-100 p-2.5 space-y-2">
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-gray-700">
+                <div className="rounded-xl bg-gray-50 dark:bg-neutral-800/75 border border-gray-100 dark:border-neutral-700/80 p-2.5 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-gray-700 dark:text-neutral-200">
                       <Clock className="w-3.5 h-3.5 text-brand-orange shrink-0" />
                       {replyLabel ? replyLabel : 'Responds via in-app chat'}
                     </span>
                     {sellerMetrics?.responseRatePct !== null &&
                       sellerMetrics?.responseRatePct !== undefined &&
                       Number(sellerMetrics.responseRatePct) > 0 && (
-                        <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded shrink-0">
+                        <span className="text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-700/60 px-1.5 py-0.5 rounded shrink-0">
                           {sellerMetrics.responseRatePct}% reply rate
                         </span>
                       )}
@@ -1779,32 +1770,32 @@ export default function AdDetailsClient({
                       <div
                         className={`grid ${
                           hasThirdMetric ? 'grid-cols-3' : 'grid-cols-2'
-                        } gap-1.5 pt-1.5 border-t border-gray-200/70 text-center`}
+                        } gap-1.5 pt-1.5 border-t border-gray-200/70 dark:border-neutral-700/80 text-center`}
                       >
-                        <div className="bg-white rounded-lg py-1 px-1.5 border border-gray-100">
-                          <p className="text-xs font-black text-gray-900">
+                        <div className="bg-white dark:bg-neutral-900 rounded-lg py-1.5 px-1.5 border border-gray-100 dark:border-neutral-700/80">
+                          <p className="text-xs font-black text-gray-900 dark:text-neutral-100">
                             {sellerMetrics.activeListings ?? 1}
                           </p>
-                          <p className="text-[9px] font-semibold text-gray-500 uppercase tracking-wide">
+                          <p className="text-[9px] font-semibold text-gray-500 dark:text-neutral-400 uppercase tracking-wide">
                             Active Ads
                           </p>
                         </div>
-                        <div className="bg-white rounded-lg py-1 px-1.5 border border-gray-100">
-                          <p className="text-xs font-black text-gray-900">
+                        <div className="bg-white dark:bg-neutral-900 rounded-lg py-1.5 px-1.5 border border-gray-100 dark:border-neutral-700/80">
+                          <p className="text-xs font-black text-gray-900 dark:text-neutral-100">
                             {(sellerMetrics.totalViews ?? viewsCount).toLocaleString()}
                           </p>
-                          <p className="text-[9px] font-semibold text-gray-500 uppercase tracking-wide">
+                          <p className="text-[9px] font-semibold text-gray-500 dark:text-neutral-400 uppercase tracking-wide">
                             Shop Views
                           </p>
                         </div>
                         {hasThirdMetric && (
-                          <div className="bg-white rounded-lg py-1 px-1.5 border border-gray-100">
-                            <p className="text-xs font-black text-gray-900">
+                          <div className="bg-white dark:bg-neutral-900 rounded-lg py-1.5 px-1.5 border border-gray-100 dark:border-neutral-700/80">
+                            <p className="text-xs font-black text-gray-900 dark:text-neutral-100">
                               {sellerMetrics.completedTrustOrders && sellerMetrics.completedTrustOrders > 0
                                 ? sellerMetrics.completedTrustOrders
                                 : sellerMetrics.totalSaves ?? 0}
                             </p>
-                            <p className="text-[9px] font-semibold text-gray-500 uppercase tracking-wide">
+                            <p className="text-[9px] font-semibold text-gray-500 dark:text-neutral-400 uppercase tracking-wide">
                               {sellerMetrics.completedTrustOrders && sellerMetrics.completedTrustOrders > 0
                                 ? 'Trust Deals'
                                 : 'Buyer Saves'}
@@ -1839,7 +1830,7 @@ export default function AdDetailsClient({
                     type="button"
                     disabled={isUnavailable || loadingContact}
                     onClick={handleOpenWhatsApp}
-                    className="w-full py-2.5 rounded-xl border border-[#25D366] text-[#128C7E] hover:bg-[#25D366]/10 font-bold text-xs flex items-center justify-center gap-2 transition disabled:opacity-50"
+                    className="w-full py-2.5 rounded-xl border border-[#25D366] dark:border-emerald-500/70 text-[#128C7E] dark:text-emerald-400 hover:bg-[#25D366]/10 dark:hover:bg-emerald-500/15 font-bold text-xs flex items-center justify-center gap-2 transition disabled:opacity-50"
                   >
                     <MessageCircle className="w-4 h-4" /> Chat on WhatsApp
                   </button>
@@ -1933,7 +1924,7 @@ export default function AdDetailsClient({
                 href={whatsappShareLink}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="min-h-[40px] py-2 bg-gray-50 hover:bg-gray-100 border border-gray-200 text-[#128C7E] rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition"
+                className="min-h-[40px] py-2 bg-gray-50 hover:bg-gray-100 border border-gray-200 text-[#128C7E] dark:text-emerald-400 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition"
               >
                 <MessageCircle className="w-3.5 h-3.5" /> Forward
               </a>
@@ -2141,7 +2132,7 @@ export default function AdDetailsClient({
                   href={`https://wa.me/?text=${encodeURIComponent(`${ad.title} (₦${Number(ad.price || 0).toLocaleString('en-NG')}) - ${getAdUrl(ad)}`)}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="py-2.5 px-3 rounded-xl bg-[#25D366]/15 hover:bg-[#25D366]/25 text-[#128C7E] text-xs font-black text-center transition"
+                  className="py-2.5 px-3 rounded-xl bg-[#25D366]/15 hover:bg-[#25D366]/25 text-[#128C7E] dark:text-emerald-400 text-xs font-black text-center transition"
                 >
                   WhatsApp
                 </a>

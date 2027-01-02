@@ -10,6 +10,7 @@ import { Heart, MapPin, BadgeCheck, ShieldCheck, Loader2, Truck, Globe, External
 import Link from "next/link";
 
 import { API_URL, API_BASE } from "../lib/api";
+import { cleanAdDescription } from "../lib/textSanitize";
 
 function optimizeCardImg(url: string, width = 500): string {
   if (!url) return url;
@@ -247,7 +248,7 @@ export default function ProductCard({ ad, priority = false }: { ad: any; priorit
             ₦{Number(ad.price).toLocaleString("en-NG")}
           </p>
           <p className="text-[10px] text-gray-500 line-clamp-1 mt-0.5 leading-tight">
-            {ad.description}
+            {cleanAdDescription(ad.description)}
           </p>
           <div className="mt-1.5 pt-1.5 border-t border-gray-100 flex items-center justify-between gap-1 text-[10px] text-gray-500 font-medium">
             <span

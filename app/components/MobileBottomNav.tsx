@@ -146,11 +146,11 @@ export default function MobileBottomNav() {
 
         <Link
           href="/sell"
-          className="flex flex-col items-center justify-end pb-1.5 h-full group"
+          className="flex flex-col items-center justify-end pb-[13px] h-full group"
           aria-label="Sell an item"
         >
           <span
-            className={`-mt-4 w-11 h-11 rounded-full flex items-center justify-center shadow-lg border-2 border-white dark:border-neutral-950 transition ${
+            className={`-mt-6 mb-1 w-11 h-11 rounded-full flex items-center justify-center shadow-lg border-2 border-white dark:border-neutral-950 transition ${
               isSell
                 ? "bg-orange-700 text-white"
                 : "bg-brand-orange group-hover:bg-orange-700 text-white"
@@ -158,7 +158,7 @@ export default function MobileBottomNav() {
           >
             <PlusCircle className="w-5 h-5" />
           </span>
-          <span className="text-[10px] font-black text-brand-orange leading-none mt-0.5">
+          <span className="text-[10px] font-black text-brand-orange leading-none">
             Sell
           </span>
         </Link>

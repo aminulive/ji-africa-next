@@ -2188,7 +2188,7 @@ function FlyerStudioInner() {
                           </button>
                         )}
                       </div>
-                      <div className="flex overflow-x-auto pb-1 sm:pb-0 sm:grid sm:grid-cols-6 gap-1.5 -mx-0.5 px-0.5">
+                      <div className="flex overflow-x-auto pb-1 sm:pb-0 sm:grid sm:grid-cols-6 gap-1.5 -mx-0.5 px-0.5 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
                         {FLYER_PHOTO_FILTERS.map((flt) => {
                           const active = photoFilter === flt.id;
                           return (
@@ -2196,7 +2196,7 @@ function FlyerStudioInner() {
                               key={flt.id}
                               type="button"
                               onClick={() => setPhotoFilter(flt.id)}
-                              className={`shrink-0 w-[72px] sm:w-auto p-1.5 rounded-xl border text-center transition cursor-pointer ${
+                              className={`shrink-0 min-w-[84px] sm:min-w-0 sm:w-auto px-2 py-1.5 sm:p-1.5 rounded-xl border text-center transition cursor-pointer ${
                                 active
                                   ? "border-brand-orange bg-orange-50/70 dark:bg-brand-orange/15 ring-1 ring-brand-orange/25"
                                   : "border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 hover:border-brand-orange/60"
@@ -2205,7 +2205,7 @@ function FlyerStudioInner() {
                               <div
                                 className={`h-5 w-full rounded-md bg-gradient-to-r ${flt.swatchClass} border border-black/10 mb-1`}
                               />
-                              <span className="text-[10px] font-extrabold text-gray-800 dark:text-neutral-200 block truncate">
+                              <span className="text-[10px] font-extrabold text-gray-800 dark:text-neutral-200 block whitespace-nowrap sm:truncate">
                                 {flt.label}
                               </span>
                             </button>
@@ -3509,8 +3509,8 @@ function FlyerStudioInner() {
                   ? `w-full ${aspect === "story" ? "max-w-[265px]" : "max-w-[325px]"}`
                   : `${
                       aspect === "story"
-                        ? "h-[138px] sm:h-[164px] w-auto lg:h-auto lg:w-full lg:max-w-[265px]"
-                        : "h-[126px] sm:h-[150px] w-auto lg:h-auto lg:w-full lg:max-w-[325px]"
+                        ? "h-[118px] sm:h-[152px] w-auto lg:h-auto lg:w-full lg:max-w-[265px]"
+                        : "h-[110px] sm:h-[142px] w-auto lg:h-auto lg:w-full lg:max-w-[325px]"
                     }`
               }`}
             >
@@ -3541,7 +3541,7 @@ function FlyerStudioInner() {
                     e.stopPropagation();
                     handleLoadSampleFlyer();
                   }}
-                  className="hidden lg:inline-flex absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-full bg-brand-orange hover:bg-orange-700 text-white text-[11px] font-black shadow-md transition whitespace-nowrap cursor-pointer"
+                  className="hidden lg:inline-flex absolute top-[57%] left-1/2 -translate-x-1/2 -translate-y-1/2 px-3.5 py-1.5 rounded-full bg-brand-orange hover:bg-orange-700 text-white text-[11px] font-black shadow-lg ring-2 ring-black/25 transition whitespace-nowrap cursor-pointer"
                 >
                   <Sparkles className="w-3.5 h-3.5 mr-1" /> Try Sample Preview
                 </button>

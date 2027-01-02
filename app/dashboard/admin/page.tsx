@@ -1674,7 +1674,7 @@ export default function AdminDashboardPage() {
                       ? `${stats.dropshipPendingCount} awaiting approval`
                       : (stats.dropshipActiveOrdersCount || 0) > 0
                       ? `${stats.dropshipActiveOrdersCount} active order(s)`
-                      : 'JI Global • CJ, CSV & Affiliate',
+                      : 'JI Global • CJ & CSV',
                   subAlert: (stats.dropshipPendingCount || 0) > 0,
                   valueColor: 'text-brand-orange',
                   activeBg: 'bg-brand-orange text-white border-brand-orange',

@@ -468,7 +468,7 @@ export default function PersonalizedDiscoveryStrip({
       )}
 
       {currentTab === "recent" && (
-        <div className="flex gap-2.5 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+        <div className="flex gap-2 sm:gap-2.5 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
           {recentItems.map((item) => {
             const href = getAdPath(item);
             const prefetch = () => {
@@ -482,7 +482,7 @@ export default function PersonalizedDiscoveryStrip({
                 onMouseEnter={prefetch}
                 onPointerDown={prefetch}
                 onClick={() => saveAdPreview(item)}
-                className="w-44 shrink-0 rounded-lg border border-gray-200 dark:border-neutral-700 hover:border-brand-orange p-2 flex items-center gap-2.5 transition bg-gray-50/70 dark:bg-neutral-800/70 hover:bg-orange-50/30"
+                className="w-[158px] sm:w-48 shrink-0 rounded-lg border border-gray-200 dark:border-neutral-700 hover:border-brand-orange p-2 flex items-center gap-2 transition bg-gray-50/70 dark:bg-neutral-800/70 hover:bg-orange-50/30"
               >
                 <img
                   src={optimizeTinyThumb(item.image)}

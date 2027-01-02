@@ -58,8 +58,15 @@ html.dark .text-gray-500 {
 }
 
 html.dark .border-gray-200,
+html.dark .border-gray-200\/70,
+html.dark .border-gray-200\/80,
+html.dark .border-gray-200\/90,
 html.dark .border-gray-100 {
   border-color: #27272a !important;
+}
+
+html.dark .border-gray-300 {
+  border-color: #3f3f46 !important;
 }
 
 html.dark .divide-gray-100 > :not([hidden]) ~ :not([hidden]) {
@@ -85,12 +92,24 @@ html.dark .hover\:bg-orange-50:hover {
   background-color: rgba(234, 88, 12, 0.22) !important;
 }
 
+html:not(.dark) input::placeholder,
+html:not(.dark) textarea::placeholder {
+  color: #6b7280;
+  opacity: 1;
+}
+
 html.dark input,
 html.dark select,
 html.dark textarea {
   background-color: #27272a;
   color: #f4f4f5;
   border-color: #3f3f46;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #a1a1aa;
+  opacity: 1;
 }
 /* Bulletproof Light & Dark Mode Specification Typography */
 html:not(.dark) .ji-spec-value {
@@ -111,6 +130,16 @@ html.dark .ji-spec-label {
 .text-brand-orange { color: #C2410C !important; }
 .border-brand-orange { border-color: #C2410C !important; }
 html.dark .text-brand-orange { color: #FB923C !important; }
+
+/* Active Segmented Pill (Trending / Newest) High-Contrast Light + Dark Mode */
+html:not(.dark) .ji-segment-active {
+  background-color: #ffffff !important;
+  color: #C2410C !important;
+}
+html.dark .ji-segment-active {
+  background-color: #C2410C !important;
+  color: #ffffff !important;
+}
 
 /* Scrolled Brand-Orange Sticky Navbar Input & Action Harmony (Identical in Light + Dark Mode) */
 .ji-scrolled-search {
@@ -159,7 +188,8 @@ html.dark .bg-gray-50\/40,
 html.dark .bg-gray-50\/50,
 html.dark .bg-gray-50\/60,
 html.dark .bg-gray-50\/70,
-html.dark .bg-gray-50\/80 {
+html.dark .bg-gray-50\/80,
+html.dark .bg-gray-50\/90 {
   background-color: #121215 !important;
 }
 html.dark .bg-gray-200 {
@@ -254,6 +284,37 @@ html.dark .text-purple-800,
 html.dark .text-purple-700,
 html.dark .text-purple-700\/90 {
   color: #d8b4fe !important;
+}
+html.dark .bg-indigo-50,
+html.dark .bg-indigo-50\/70,
+html.dark .bg-indigo-100 {
+  background-color: rgba(99, 102, 241, 0.16) !important;
+}
+html.dark .border-indigo-200,
+html.dark .border-indigo-200\/80,
+html.dark .border-indigo-100 {
+  border-color: rgba(129, 140, 248, 0.35) !important;
+}
+html.dark .text-indigo-950,
+html.dark .text-indigo-900,
+html.dark .text-indigo-800 {
+  color: #e0e7ff !important;
+}
+html.dark .text-indigo-700,
+html.dark .text-indigo-700\/90 {
+  color: #c7d2fe !important;
+}
+html.dark .bg-sky-50,
+html.dark .bg-sky-100 {
+  background-color: rgba(14, 165, 233, 0.16) !important;
+}
+html.dark .border-sky-200,
+html.dark .border-sky-200\/80 {
+  border-color: rgba(56, 189, 248, 0.35) !important;
+}
+html.dark .text-sky-700,
+html.dark .text-sky-800 {
+  color: #7dd3fc !important;
 }
 
 /* Dark-mode surface overrides for Dashboard Metric Tiles, Referral & Buyer Request Banners */

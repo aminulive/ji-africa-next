@@ -651,7 +651,7 @@ function SellerDashboardContent() {
                   notify('Referral link copied! Share it on WhatsApp to earn free spotlight days.');
                 } catch {}
               }}
-              className="px-4 py-2.5 bg-gray-900 hover:bg-black text-white rounded-xl text-xs font-black transition"
+              className="px-4 py-2.5 bg-gray-900 hover:bg-black dark:bg-neutral-800 dark:hover:bg-neutral-700 dark:border dark:border-neutral-600 text-white rounded-xl text-xs font-black transition cursor-pointer"
             >
               Copy Link
             </button>
@@ -800,7 +800,7 @@ function SellerDashboardContent() {
                     ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 }
               }}
-              className={`text-left p-3.5 rounded-xl border transition-all flex flex-col justify-between shadow-2xs ${
+              className={`text-left p-3.5 rounded-xl border transition-all flex flex-col justify-between shadow-2xs last:col-span-2 sm:last:col-span-1 ${
                 tile.isActive
                   ? `${tile.activeBg} shadow-md ring-2 ring-brand-orange/30`
                   : 'ji-metric-tile bg-white dark:bg-neutral-900 hover:bg-orange-50/40 dark:hover:bg-neutral-800 border-gray-200 dark:border-neutral-800 hover:border-brand-orange text-gray-900 dark:text-neutral-100'

@@ -128,7 +128,7 @@ export default async function RootLayout({
           }}
         />
       </head>
-      <body className="bg-brand-bg text-brand-dark antialiased flex flex-col min-h-screen transition-colors duration-200">
+      <body className="bg-brand-bg text-brand-dark antialiased flex flex-col min-h-screen overflow-x-clip transition-colors duration-200">
         <SiteBrandingProvider initialBranding={branding}>
           <SiteCmsProvider initialCms={cms}>
             <Suspense fallback={null}>

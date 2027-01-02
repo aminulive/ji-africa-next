@@ -285,10 +285,49 @@ export default function BlogArticleClient({
           margin-bottom: 0.35rem;
           line-height: 1.7;
         }
+        .ji-article-body .ji-table-wrap {
+          width: 100%;
+          overflow-x: auto;
+          -webkit-overflow-scrolling: touch;
+          margin: 1.5rem 0;
+          border-radius: 0.75rem;
+          border: 1px solid #e5e7eb;
+        }
+        html.dark .ji-article-body .ji-table-wrap {
+          border-color: #3f3f46;
+        }
+        .ji-article-body .ji-table-hint {
+          display: none;
+          font-size: 0.7rem;
+          font-weight: 700;
+          color: #6b7280;
+          text-align: right;
+          padding: 0.35rem 0.65rem;
+          background: #f9fafb;
+          border-bottom: 1px solid #e5e7eb;
+        }
+        html.dark .ji-article-body .ji-table-hint {
+          color: #a1a1aa;
+          background: #18181b;
+          border-bottom-color: #27272a;
+        }
+        @media (max-width: 640px) {
+          .ji-article-body .ji-table-hint {
+            display: block;
+          }
+          .ji-article-body table {
+            font-size: 0.8rem;
+          }
+          .ji-article-body td,
+          .ji-article-body th {
+            padding: 0.5rem 0.65rem;
+          }
+        }
         .ji-article-body table {
           width: 100%;
+          min-width: 460px;
           border-collapse: collapse;
-          margin: 1.5rem 0;
+          margin: 0;
           font-size: 0.875rem;
         }
         .ji-article-body td,
@@ -454,8 +493,14 @@ function formatArticleHtml(raw: string): string {
     .replace(/<(script|style|iframe|object|embed|form|input|button|textarea|meta|link)\b[\s\S]*?(?:<\/\1>|\/?>)/gi, "")
     .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
     .replace(/(href|src)\s*=\s*(["'])\s*(?:javascript|vbscript|data\s*:\s*text\/html):[\s\S]*?\2/gi, '$1="#"');
-  const hasHtml = /<(h2|h3|p|div|ul|ol|blockquote|figure|img|a)\b/i.test(sanitized);
-  if (hasHtml) return sanitized;
+  const hasHtml = /<(h2|h3|p|div|ul|ol|blockquote|figure|img|a|table)\b/i.test(sanitized);
+  if (hasHtml) {
+    return sanitized.replace(
+      /<table\b[\s\S]*?<\/table>/gi,
+      (tableHtml) =>
+        `<div class="ji-table-wrap"><div class="ji-table-hint">Swipe horizontally to view full table &rarr;</div>${tableHtml}</div>`
+    );
+  }
   return sanitized
     .split(/\n{2,}/)
     .map((block) => "<p>" + block.replace(/\n/g, "<br />") + "</p>")

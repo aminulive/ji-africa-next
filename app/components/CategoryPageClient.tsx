@@ -297,6 +297,15 @@ export default function CategoryPageClient({
     fetchCategoryAds(1, true);
   }, [hasRefinedFilters, initialAds, initialTotal, fetchCategoryAds]);
 
+  useEffect(() => {
+    if (!mobileFiltersOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileFiltersOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileFiltersOpen]);
+
   // Compute live facet counts from loaded ads for Jiji-style sidebar numbers
   const facetStats = useMemo(() => {
     const subCounts: Record<string, number> = {};
@@ -976,7 +985,7 @@ export default function CategoryPageClient({
             <span className="font-black text-gray-900 dark:text-white">{activeSubcategory}</span>
           </>
         )}
-        <span className="ml-2 px-2.5 py-0.5 rounded-full bg-gray-100 dark:bg-neutral-800 text-[11px] font-bold text-gray-600">
+        <span className="ml-0 sm:ml-2 px-2.5 py-0.5 rounded-full bg-gray-100 dark:bg-neutral-800 text-[11px] font-bold text-gray-600 dark:text-neutral-300">
           {visibleAds.length} {visibleAds.length === 1 ? "result" : "results"} in {locationLabel}
         </span>
       </nav>
@@ -1014,37 +1023,43 @@ export default function CategoryPageClient({
             </div>
 
             {/* Jiji-Style Horizontal Price Range Chips */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-              {SIDEBAR_PRICE_PRESETS.map((pr) => {
-                const active = minPrice === pr.min && maxPrice === pr.max;
-                return (
-                  <button
-                    key={pr.id}
-                    type="button"
-                    onClick={() => {
-                      if (active) {
-                        setMinPrice("");
-                        setMaxPrice("");
-                        setDraftMinPrice("");
-                        setDraftMaxPrice("");
-                      } else {
-                        setMinPrice(pr.min);
-                        setMaxPrice(pr.max);
-                        setDraftMinPrice(pr.min);
-                        setDraftMaxPrice(pr.max);
+            <div className="relative">
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 pr-8 sm:pr-0 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+                {SIDEBAR_PRICE_PRESETS.map((pr) => {
+                  const active = minPrice === pr.min && maxPrice === pr.max;
+                  return (
+                    <button
+                      key={pr.id}
+                      type="button"
+                      onClick={() => {
+                        if (active) {
+                          setMinPrice("");
+                          setMaxPrice("");
+                          setDraftMinPrice("");
+                          setDraftMaxPrice("");
+                        } else {
+                          setMinPrice(pr.min);
+                          setMaxPrice(pr.max);
+                          setDraftMinPrice(pr.min);
+                          setDraftMaxPrice(pr.max);
+                        }
+                      }}
+                      className={
+                        "px-4 py-2 rounded-xl text-xs font-extrabold border transition shrink-0 " +
+                        (active
+                          ? "bg-brand-orange text-white border-brand-orange shadow-xs"
+                          : "bg-gray-50 dark:bg-neutral-800 text-gray-800 dark:text-neutral-200 border-gray-200 dark:border-neutral-700 hover:border-brand-orange")
                       }
-                    }}
-                    className={
-                      "px-4 py-2 rounded-xl text-xs font-extrabold border transition shrink-0 " +
-                      (active
-                        ? "bg-brand-orange text-white border-brand-orange shadow-xs"
-                        : "bg-gray-50 dark:bg-neutral-800 text-gray-800 dark:text-neutral-200 border-gray-200 dark:border-neutral-700 hover:border-brand-orange")
-                    }
-                  >
-                    {pr.label}
-                  </button>
-                );
-              })}
+                    >
+                      {pr.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <div
+                aria-hidden="true"
+                className="sm:hidden pointer-events-none absolute right-0 top-0 bottom-1 w-8 bg-gradient-to-l from-white dark:from-neutral-900 to-transparent"
+              />
             </div>
 
             {/* Visual Brand Cards Strip (hide 0-ad brands so subcategories stay clean & relevant) */}
@@ -1379,8 +1394,9 @@ export default function CategoryPageClient({
               <span className="font-black text-sm text-gray-900">Filter Listings</span>
               <button
                 type="button"
+                aria-label="Close filters"
                 onClick={() => setMobileFiltersOpen(false)}
-                className="p-1.5 rounded-full bg-gray-200 text-gray-700"
+                className="p-2 rounded-full bg-gray-200 dark:bg-neutral-800 text-gray-700 dark:text-neutral-200"
               >
                 <X className="w-4 h-4" />
               </button>
