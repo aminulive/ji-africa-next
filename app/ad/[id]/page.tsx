@@ -1,3 +1,4 @@
+import { API_BASE } from "@/app/lib/api";
 import { permanentRedirect } from "next/navigation";
 import { getAdPath, getAdUrl } from "../../lib/adUrl";
 import { getCategoryPath } from "../../lib/categoryUrl";
@@ -15,7 +16,7 @@ function resolvePrimaryImage(rawImg: unknown): string {
     const parsed = typeof rawImg === "string" ? JSON.parse(rawImg) : rawImg;
     const first = Array.isArray(parsed) ? parsed[0] : rawImg;
     if (!first || typeof first !== "string") return fallback;
-    const full = first.startsWith("http") ? first : `https://ji-africa-backend.onrender.com${first}`;
+    const full = first.startsWith("http") ? first : `${API_BASE}${first}`;
     if (full.includes("res.cloudinary.com/") && full.includes("/upload/") && !full.includes("/upload/w_")) {
       return full.replace("/upload/", "/upload/w_800,c_limit,q_auto:good,f_jpg/");
     }

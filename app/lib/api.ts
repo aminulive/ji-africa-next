@@ -1,8 +1,23 @@
-export const API_ORIGIN =
-  process.env.NEXT_PUBLIC_API_ORIGIN || "https://ji-africa-backend.onrender.com";
+const rawApiUrl = (process.env.NEXT_PUBLIC_API_URL || "")
+  .trim()
+  .replace(/\/+$/, "");
 
-export const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || `${API_ORIGIN}/api`;
+const derivedOriginFromUrl = rawApiUrl.endsWith("/api")
+  ? rawApiUrl.slice(0, -4)
+  : rawApiUrl;
+
+export const API_ORIGIN = (
+  process.env.NEXT_PUBLIC_API_ORIGIN ||
+  process.env.NEXT_PUBLIC_API_BASE ||
+  derivedOriginFromUrl ||
+  "https://api.ji.africa"
+)
+  .trim()
+  .replace(/\/+$/, "");
+
+export const API_BASE = API_ORIGIN;
+
+export const API_URL = rawApiUrl || `${API_ORIGIN}/api`;
 
 export function getAuthToken(): string | null {
   if (typeof window === "undefined") return null;

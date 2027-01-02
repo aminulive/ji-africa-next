@@ -1,7 +1,6 @@
+import { API_URL } from "@/app/lib/api";
 import { NextResponse } from "next/server";
 
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || "https://ji-africa-backend.onrender.com/api";
 
 export async function GET() {
   let siteKey = String(

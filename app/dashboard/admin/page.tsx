@@ -1,4 +1,5 @@
 "use client";
+import { API_BASE, API_URL } from "@/app/lib/api";
 
 import RichBlogEditor from '../../components/RichBlogEditor';
 import BrandingSettingsPanel from '../../components/admin/BrandingSettingsPanel';
@@ -72,7 +73,6 @@ import {
   Globe,
 } from 'lucide-react';
 
-const API_URL = 'https://ji-africa-backend.onrender.com/api';
 
 function getAdThumb(ad: any) {
   if (!ad?.image) return 'https://placehold.co/120x90/f8fafc/94a3b8?text=Ad';
@@ -80,11 +80,11 @@ function getAdThumb(ad: any) {
     const parsed = JSON.parse(ad.image);
     const first = Array.isArray(parsed) ? parsed[0] : ad.image;
     if (first) {
-      return first.startsWith('http') ? first : `https://ji-africa-backend.onrender.com${first}`;
+      return first.startsWith('http') ? first : `${API_BASE}${first}`;
     }
   } catch {
     if (typeof ad.image === 'string') {
-      return ad.image.startsWith('http') ? ad.image : `https://ji-africa-backend.onrender.com${ad.image}`;
+      return ad.image.startsWith('http') ? ad.image : `${API_BASE}${ad.image}`;
     }
   }
   return 'https://placehold.co/120x90/f8fafc/94a3b8?text=Ad';
@@ -95,7 +95,7 @@ function getSellerAvatarUrl(u: any): string {
   if (!raw || typeof raw !== 'string') return '';
   const full = raw.startsWith('http') || raw.startsWith('data:')
     ? raw
-    : `https://ji-africa-backend.onrender.com${raw}`;
+    : `${API_BASE}${raw}`;
   if (full.includes('res.cloudinary.com') && full.includes('/upload/') && !full.includes('/upload/w_')) {
     return full.replace('/upload/', '/upload/w_140,h_140,c_fill,q_auto:good,f_auto/');
   }
@@ -978,7 +978,7 @@ export default function AdminDashboardPage() {
 
   const resolveDocUrl = (url: string | null | undefined) => {
     if (!url) return "";
-    return url.startsWith("http") ? url : `https://ji-africa-backend.onrender.com${url}`;
+    return url.startsWith("http") ? url : `${API_BASE}${url}`;
   };
 
   const handleKycDecision = async (user: any, decision: "verified" | "rejected") => {

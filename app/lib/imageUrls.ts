@@ -1,4 +1,6 @@
-const DEFAULT_API_BASE = "https://ji-africa-backend.onrender.com";
+import { API_BASE } from "./api";
+
+const DEFAULT_API_BASE = API_BASE;
 
 export function flattenImageUrls(input: unknown, depth = 0): string[] {
   if (!input || depth > 6) return [];

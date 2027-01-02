@@ -1,4 +1,5 @@
 "use client";
+import { API_BASE } from "@/app/lib/api";
 
 import { useState } from "react";
 import Link from "next/link";
@@ -104,7 +105,7 @@ function resolveAttachmentUrl(url: string | null | undefined): string {
   if (!url) return "";
   return url.startsWith("http")
     ? url
-    : `https://ji-africa-backend.onrender.com${url}`;
+    : `${API_BASE}${url}`;
 }
 
 export default function DisputeChatInspectorModal({

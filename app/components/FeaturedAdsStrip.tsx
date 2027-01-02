@@ -1,4 +1,5 @@
 "use client";
+import { API_BASE } from "@/app/lib/api";
 
 import { useRef, useState } from "react";
 import Link from "next/link";
@@ -39,7 +40,6 @@ interface FeaturedAdsStripProps {
   subtitle?: string;
 }
 
-const API_BASE = "https://ji-africa-backend.onrender.com";
 
 function resolveFeaturedThumb(rawImg: string | null | undefined): string {
   const fallback = "https://placehold.co/300x240/f8fafc/94a3b8?text=Ad";

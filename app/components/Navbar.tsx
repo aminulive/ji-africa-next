@@ -24,7 +24,7 @@ import BrandLogo from './BrandLogo';
 import { getCategoryPath } from '../lib/categoryUrl';
 import { recordSearchBehavior, saveUserLocation } from '../utils/activity';
 import { getCategoryVisualMeta } from '../lib/categoryThumbs';
-import { API_URL } from '../lib/api';
+import { API_URL, API_BASE } from "../lib/api";
 
 let lastRemoteWishlistSync = 0;
 let lastRemoteWishlistToken = "";
@@ -470,7 +470,7 @@ function NavbarContent() {
   const avatarSrc = user?.profile_image
     ? user.profile_image.startsWith('http') || user.profile_image.startsWith('data:')
       ? user.profile_image
-      : `https://ji-africa-backend.onrender.com${user.profile_image}`
+      : `${API_BASE}${user.profile_image}`
     : null;
 
   const adminRoles = ['super_admin', 'admin', 'moderator', 'country_manager'];

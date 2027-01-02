@@ -1,4 +1,5 @@
 "use client";
+import { API_BASE } from "@/app/lib/api";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -93,7 +94,6 @@ const PRESET_PRIORITY_LABELS = [
   "Featured",
 ];
 
-const API_BASE = "https://ji-africa-backend.onrender.com";
 
 function resolveThumb(rawImg: string | null | undefined): string {
   const fallback = "https://placehold.co/120x90/f8fafc/94a3b8?text=Ad";

@@ -1,4 +1,5 @@
 "use client";
+import { API_URL } from "@/app/lib/api";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -6,7 +7,6 @@ import { MapPin, ArrowRight, SlidersHorizontal } from "lucide-react";
 import ProductCard from "./ProductCard";
 import { resolveUserLocation } from "../utils/activity";
 
-const API_URL = "https://ji-africa-backend.onrender.com/api";
 
 type NearbyAd = Record<string, unknown> & { id: number | string };
 

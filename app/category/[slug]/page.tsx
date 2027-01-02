@@ -1,3 +1,4 @@
+import { API_URL } from "@/app/lib/api";
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import { Suspense } from "react";
@@ -9,7 +10,6 @@ import {
   slugifyCategoryName,
 } from "../../lib/categoryUrl";
 
-const API_URL = "https://ji-africa-backend.onrender.com/api";
 const SITE_URL = "https://www.ji.africa";
 
 type Props = {

@@ -1,4 +1,5 @@
 "use client";
+import { API_BASE, API_URL } from "@/app/lib/api";
 
 import { getAdPath } from "../../lib/adUrl";
 import { saveAdPreview } from "../../lib/adPreviewCache";
@@ -41,7 +42,6 @@ import {
   Eye,
 } from "lucide-react";
 
-const API_URL = "https://ji-africa-backend.onrender.com/api";
 
 interface ShopProfileUser {
   id: number | string;
@@ -121,7 +121,7 @@ function resolveImage(path: string | null | undefined, width?: number) {
   const full =
     path.startsWith("http") || path.startsWith("data:") || path.startsWith("blob:")
       ? path
-      : `https://ji-africa-backend.onrender.com${path}`;
+      : `${API_BASE}${path}`;
   if (
     width &&
     full.includes("res.cloudinary.com") &&

@@ -1,6 +1,7 @@
 "use client";
 
 import { getAdPath } from "./adUrl";
+import { API_BASE } from "./api";
 
 export interface AdPreviewSnapshot {
   path: string;
@@ -27,7 +28,6 @@ export interface AdPreviewSnapshot {
 
 const STORAGE_KEY = "ji_ad_preview_v1";
 const PREVIEW_TTL_MS = 25_000;
-const API_BASE = "https://ji-africa-backend.onrender.com";
 
 function extractPrimaryImage(rawImage: unknown): string {
   if (!rawImage) return "";

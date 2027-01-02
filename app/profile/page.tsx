@@ -1,4 +1,5 @@
 "use client";
+import { API_BASE, API_URL } from "@/app/lib/api";
 
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
@@ -25,7 +26,6 @@ import ShopLocationFields, {
   parseInitialShopLocation,
 } from '../components/ShopLocationFields';
 
-const API_URL = 'https://ji-africa-backend.onrender.com/api';
 
 const NIGERIAN_BANKS: Array<{ name: string; code: string }> = [
   { name: 'Access Bank', code: '044' },
@@ -59,7 +59,7 @@ function resolveImageUrl(path: string | null | undefined, fallback: string) {
   if (!path) return fallback;
   return path.startsWith('http') || path.startsWith('data:')
     ? path
-    : `https://ji-africa-backend.onrender.com${path}`;
+    : `${API_BASE}${path}`;
 }
 
 export default function ProfilePage() {

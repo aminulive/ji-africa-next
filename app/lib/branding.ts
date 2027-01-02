@@ -1,3 +1,5 @@
+import { API_URL } from './api';
+
 export interface SiteBranding {
   siteName: string;
   logoLightUrl: string | null;
@@ -13,9 +15,7 @@ export interface SiteBranding {
 
 export const BRANDING_TAG = 'site-branding';
 
-export const BRANDING_API_URL = (
-  process.env.NEXT_PUBLIC_API_URL || 'https://ji-africa-backend.onrender.com/api'
-).replace(/\/+$/, '');
+export const BRANDING_API_URL = API_URL;
 
 export const DEFAULT_BRANDING: SiteBranding = {
   siteName: 'ji.africa',

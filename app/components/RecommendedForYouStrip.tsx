@@ -1,4 +1,5 @@
 "use client";
+import { API_URL } from "@/app/lib/api";
 
 import { useEffect, useState } from "react";
 import { Sparkles, X } from "lucide-react";
@@ -10,7 +11,6 @@ import {
   resolveUserLocation,
 } from "../utils/activity";
 
-const API_URL = "https://ji-africa-backend.onrender.com/api";
 
 type RecommendedAd = Record<string, unknown> & { id: number | string };
 

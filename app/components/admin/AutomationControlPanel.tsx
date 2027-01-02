@@ -1426,9 +1426,9 @@ export default function AutomationControlPanel({
             <p className="text-[10.5px] leading-relaxed">
               Point free <strong>cron-job.org</strong> to{" "}
               <code className="bg-white px-1 py-0.5 rounded border text-[10px]">
-                POST https://ji-africa-backend.onrender.com/api/internal/housekeeping
+                POST {apiUrl}/internal/housekeeping
               </code>{" "}
-              with header <code className="bg-white px-1 py-0.5 rounded border text-[10px]">x-cron-secret</code> every 15–60 min for guaranteed execution across Render restarts.
+              with header <code className="bg-white px-1 py-0.5 rounded border text-[10px]">x-cron-secret</code> every 6–24 hours for guaranteed execution across Render restarts without keeping Neon awake.
             </p>
           </div>
         </div>

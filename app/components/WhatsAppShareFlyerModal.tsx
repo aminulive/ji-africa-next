@@ -1,4 +1,5 @@
 "use client";
+import { API_BASE } from "@/app/lib/api";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -23,7 +24,6 @@ import {
   type FlyerTemplate,
 } from "../lib/flyerRenderer";
 
-const API_BASE = "https://ji-africa-backend.onrender.com";
 
 function resolveImg(path: string): string {
   if (!path) return "";

@@ -9,7 +9,7 @@ import { useRouter } from "next/navigation";
 import { Heart, MapPin, BadgeCheck, ShieldCheck, Loader2, Truck, Globe, ExternalLink } from "lucide-react";
 import Link from "next/link";
 
-import { API_URL } from "../lib/api";
+import { API_URL, API_BASE } from "../lib/api";
 
 function optimizeCardImg(url: string, width = 500): string {
   if (!url) return url;
@@ -60,14 +60,14 @@ export default function ProductCard({ ad, priority = false }: { ad: any; priorit
       imageUrl =
         first.startsWith("http") || first.startsWith("data:")
           ? first
-          : `https://ji-africa-backend.onrender.com${first}`;
+          : `${API_BASE}${first}`;
     }
   } catch {
     if (typeof ad.image === "string" && ad.image.length > 0) {
       imageUrl =
         ad.image.startsWith("http") || ad.image.startsWith("data:")
           ? ad.image
-          : `https://ji-africa-backend.onrender.com${ad.image}`;
+          : `${API_BASE}${ad.image}`;
     }
   }
 

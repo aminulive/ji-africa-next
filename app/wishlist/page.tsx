@@ -1,4 +1,5 @@
 "use client";
+import { API_URL } from "@/app/lib/api";
 
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
@@ -6,7 +7,6 @@ import Link from 'next/link';
 import { ArrowLeft, Loader2, Bell, BellPlus, Trash2, CheckCircle2 } from 'lucide-react';
 import ProductCard from '../components/ProductCard';
 
-const API_URL = 'https://ji-africa-backend.onrender.com/api';
 
 export default function WishlistPage() {
   const router = useRouter();

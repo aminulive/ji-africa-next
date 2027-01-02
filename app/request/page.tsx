@@ -1,4 +1,5 @@
 "use client";
+import { API_URL } from "@/app/lib/api";
 
 import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -17,7 +18,6 @@ import {
   Sparkles,
 } from "lucide-react";
 
-const API_URL = "https://ji-africa-backend.onrender.com/api";
 
 function BuyerRequestFormContent() {
   const router = useRouter();

@@ -1,4 +1,5 @@
 'use client';
+import { API_URL } from "@/app/lib/api";
 
 import { useEffect, useMemo, useState } from 'react';
 import { X, MapPin, ChevronRight, ChevronLeft, Search, Check } from 'lucide-react';
@@ -71,7 +72,7 @@ export default function LocationModal({
   // Fetch PostgreSQL Region/SubRegion IDs so URL filters match database IDs
   useEffect(() => {
     if (!isOpen || backendRegions.length > 0) return;
-    fetch('https://ji-africa-backend.onrender.com/api/locations/countries/1/regions')
+    fetch(`${API_URL}/locations/countries/1/regions`)
       .then((res) => (res.ok ? res.json() : []))
       .then((data) => {
         if (Array.isArray(data)) setBackendRegions(data);

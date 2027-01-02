@@ -1,9 +1,9 @@
+import { API_BASE, API_URL } from "@/app/lib/api";
 import { Suspense, cache } from "react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import ShopClient, { type InitialShopPayload } from "./ShopClient";
 
-const API_URL = "https://ji-africa-backend.onrender.com/api";
 const SITE_URL = "https://www.ji.africa";
 
 type Props = {
@@ -32,7 +32,7 @@ function optimizeOgImage(rawImg: string | null | undefined): string | undefined 
   if (!rawImg) return undefined;
   const full = rawImg.startsWith("http")
     ? rawImg
-    : `https://ji-africa-backend.onrender.com${rawImg}`;
+    : `${API_BASE}${rawImg}`;
   if (full.includes("res.cloudinary.com/") && full.includes("/upload/") && !full.includes("/upload/w_")) {
     return full.replace("/upload/", "/upload/w_800,c_limit,q_auto:good,f_jpg/");
   }

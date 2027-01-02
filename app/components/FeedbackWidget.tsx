@@ -1,4 +1,5 @@
 "use client";
+import { API_URL } from "@/app/lib/api";
 
 import { useState, useEffect, useCallback } from 'react';
 import { usePathname } from 'next/navigation';
@@ -12,7 +13,6 @@ import {
   Send,
 } from 'lucide-react';
 
-const API_URL = 'https://ji-africa-backend.onrender.com/api';
 
 export const REFERRAL_SOURCES = [
   'Google / Internet Search',

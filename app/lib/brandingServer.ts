@@ -1,8 +1,6 @@
 import { cacheLife, cacheTag } from 'next/cache';
 import { DEFAULT_BRANDING, SiteBranding, normalizeBranding } from './branding';
-
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || 'https://ji-africa-backend.onrender.com/api';
+import { API_URL } from './api';
 
 export async function getCachedSiteBranding(): Promise<SiteBranding> {
   'use cache';

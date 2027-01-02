@@ -1,4 +1,5 @@
 "use client";
+import { API_URL } from "@/app/lib/api";
 
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
@@ -24,7 +25,6 @@ import BrandLogo from '../components/BrandLogo';
 import TurnstileWidget, { useTurnstileSiteKey } from '../components/TurnstileWidget';
 import ShopLocationFields, { composeShopAddressLabel } from '../components/ShopLocationFields';
 
-const API_URL = 'https://ji-africa-backend.onrender.com/api';
 
 function isSafeInternalPath(path: string | null | undefined): path is string {
   return Boolean(

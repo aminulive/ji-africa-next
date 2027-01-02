@@ -1,4 +1,5 @@
 "use client";
+import { API_URL } from "@/app/lib/api";
 
 import { useState } from 'react';
 import Link from 'next/link';
@@ -15,7 +16,6 @@ import {
 import BrandLogo from './BrandLogo';
 import { useSiteCms } from './SiteCmsProvider';
 
-const API_URL = 'https://ji-africa-backend.onrender.com/api';
 
 const AFRICAN_MARKETS = [
   { code: 'NG', name: 'Nigeria (Live)', flag: '🇳🇬', active: true },

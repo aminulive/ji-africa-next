@@ -36,7 +36,7 @@ import { getCategorySpecConfig } from '../lib/categorySpecs';
 import { recordSearchBehavior, saveUserLocation } from '../utils/activity';
 import { useSiteCms } from './SiteCmsProvider';
 import { saveAdPreview } from '../lib/adPreviewCache';
-import { API_URL } from '../lib/api';
+import { API_URL, API_BASE } from "../lib/api";
 
 const LocationModal = dynamic(() => import('./LocationModal'), { ssr: false });
 
@@ -89,7 +89,7 @@ function getAdImage(ad: any) {
       resolved =
         first.startsWith('http') || first.startsWith('data:')
           ? first
-          : `https://ji-africa-backend.onrender.com${first}`;
+          : `${API_BASE}${first}`;
     }
   } catch {
     if (typeof ad.image === 'string' && ad.image.startsWith('http')) resolved = ad.image;
@@ -293,7 +293,7 @@ function FeedContent({
     window.dispatchEvent(new Event("ji_wishlist_updated"));
 
     if (token) {
-      fetch("https://ji-africa-backend.onrender.com/api/users/wishlist/toggle", {
+      fetch(`${API_URL}/users/wishlist/toggle`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

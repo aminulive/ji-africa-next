@@ -1,4 +1,5 @@
 "use client";
+import { API_BASE, API_URL } from "@/app/lib/api";
 
 import { getAdPath, getAdUrl } from '../lib/adUrl';
 import { getCategoryPath } from '../lib/categoryUrl';
@@ -45,7 +46,6 @@ import {
 import ProductCard from './ProductCard';
 import { useSiteCms } from './SiteCmsProvider';
 
-const API_URL = 'https://ji-africa-backend.onrender.com/api';
 
 type PendingAdActionType =
   | 'chat'
@@ -92,7 +92,7 @@ function resolveImg(path: string, width = 1200) {
   const full =
     path.startsWith('http') || path.startsWith('data:')
       ? path
-      : `https://ji-africa-backend.onrender.com${path}`;
+      : `${API_BASE}${path}`;
   if (
     full.includes('res.cloudinary.com') &&
     full.includes('/upload/') &&

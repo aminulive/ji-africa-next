@@ -1,4 +1,5 @@
 "use client";
+import { API_URL } from "@/app/lib/api";
 
 import { useState, useEffect } from "react";
 import { useParams } from "next/navigation";
@@ -15,7 +16,6 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
-const API_URL = "https://ji-africa-backend.onrender.com/api";
 
 type BlogArticleClientProps = {
   initialPost?: any;

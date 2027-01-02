@@ -1,4 +1,5 @@
 "use client";
+import { API_BASE, API_URL } from "@/app/lib/api";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -68,8 +69,6 @@ import {
   type SellerLogoShape,
 } from "../lib/flyerRenderer";
 
-const API_URL = "https://ji-africa-backend.onrender.com/api";
-const API_BASE = "https://ji-africa-backend.onrender.com";
 const FLYER_PREFS_KEY = "ji_flyer_studio_prefs_v3";
 const LEGACY_FLYER_PREFS_KEY = "ji_flyer_studio_prefs_v2";
 const BRAND_KIT_KEY = "ji_flyer_brand_kit_v1";

@@ -1,4 +1,5 @@
 "use client";
+import { API_BASE, API_URL } from "@/app/lib/api";
 
 import { getAdPath, getAdUrl, slugifyAdTitle } from '../lib/adUrl';
 import { useState, useEffect, Suspense, useMemo, useRef } from 'react';
@@ -22,7 +23,6 @@ import { getMinimumAdPrice } from '../lib/priceGuard';
 import TurnstileWidget, { useTurnstileSiteKey } from '../components/TurnstileWidget';
 import { parseInitialShopLocation } from '../components/ShopLocationFields';
 
-const API_URL = 'https://ji-africa-backend.onrender.com/api';
 
 interface ExtraLocationItem {
   region_id: string;
@@ -513,7 +513,7 @@ function SellFormContent() {
                   arr.map((img: string) =>
                     img.startsWith('http') || img.startsWith('data:')
                       ? img
-                      : `https://ji-africa-backend.onrender.com${img}`
+                      : `${API_BASE}${img}`
                   )
                 );
               } catch {

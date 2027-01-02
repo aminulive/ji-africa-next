@@ -1,9 +1,9 @@
+import { API_URL } from "@/app/lib/api";
 import { getAdUrl } from './lib/adUrl';
 import { extractCategoryTree, getCategoryPath } from './lib/categoryUrl';
 import type { MetadataRoute } from 'next';
 
 const SITE_URL = 'https://www.ji.africa';
-const API_URL = 'https://ji-africa-backend.onrender.com/api';
 
 function toValidDate(value: unknown): Date {
   const d = new Date(

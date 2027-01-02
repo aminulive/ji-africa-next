@@ -11,6 +11,7 @@ import { SiteCmsProvider } from "./components/SiteCmsProvider";
 import { getResolvedFaviconHref } from "./lib/branding";
 import { getCachedSiteBranding } from "./lib/brandingServer";
 import { getCachedSiteCms } from "./lib/cmsServer";
+import { API_BASE } from "./lib/api";
 
 export async function generateMetadata(): Promise<Metadata> {
   const [branding, cms] = await Promise.all([
@@ -104,7 +105,7 @@ export default async function RootLayout({
       <head>
         <link rel="preconnect" href="https://res.cloudinary.com" crossOrigin="anonymous" />
         <link rel="dns-prefetch" href="https://res.cloudinary.com" />
-        <link rel="preconnect" href="https://ji-africa-backend.onrender.com" />
+        <link rel="preconnect" href={API_BASE} />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }}

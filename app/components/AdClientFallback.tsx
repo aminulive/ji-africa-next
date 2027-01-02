@@ -1,11 +1,11 @@
 "use client";
+import { API_URL } from "@/app/lib/api";
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Loader2, RefreshCw } from "lucide-react";
 import AdDetailsClient from "./AdDetailsClient";
 
-const API_URL = "https://ji-africa-backend.onrender.com/api";
 
 type AdRecord = Record<string, unknown> & { id: number | string; category_id?: number };
 

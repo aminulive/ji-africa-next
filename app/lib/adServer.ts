@@ -1,8 +1,6 @@
 import { cacheLife, cacheTag } from "next/cache";
 import type { SellerEngagementMetrics } from "./sellerPresence";
-
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || "https://ji-africa-backend.onrender.com/api";
+import { API_URL } from "./api";
 
 export interface PublicAdRecord {
   id: number;

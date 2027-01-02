@@ -1,4 +1,5 @@
 "use client";
+import { API_BASE, API_URL } from "@/app/lib/api";
 
 import { useEffect, useState, useCallback, useRef, useMemo, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -29,8 +30,6 @@ import {
 import { getAdPath } from "../lib/adUrl";
 import { extractResolvedImageUrls } from "../lib/imageUrls";
 
-const API_URL = "https://ji-africa-backend.onrender.com/api";
-const API_BASE = "https://ji-africa-backend.onrender.com";
 
 type InboxFilter = "all" | "buying" | "selling" | "unread";
 

@@ -1,4 +1,5 @@
 "use client";
+import { API_BASE, API_URL } from "@/app/lib/api";
 
 import { getAdPath } from '../../lib/adUrl';
 import { useState, useEffect, useCallback, Suspense } from 'react';
@@ -29,7 +30,6 @@ import {
   Clock,
 } from 'lucide-react';
 
-const API_URL = 'https://ji-africa-backend.onrender.com/api';
 
 const COLLAB_TYPES = [
   'Exclusive Buyer Discount / Flash Deal',
@@ -44,11 +44,11 @@ function getAdThumb(ad: any) {
     const parsed = JSON.parse(ad.image);
     const first = Array.isArray(parsed) ? parsed[0] : ad.image;
     if (first) {
-      return first.startsWith('http') ? first : `https://ji-africa-backend.onrender.com${first}`;
+      return first.startsWith('http') ? first : `${API_BASE}${first}`;
     }
   } catch {
     if (typeof ad.image === 'string') {
-      return ad.image.startsWith('http') ? ad.image : `https://ji-africa-backend.onrender.com${ad.image}`;
+      return ad.image.startsWith('http') ? ad.image : `${API_BASE}${ad.image}`;
     }
   }
   return 'https://placehold.co/160x120/f8fafc/94a3b8?text=Ad';

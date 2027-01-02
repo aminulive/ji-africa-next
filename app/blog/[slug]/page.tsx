@@ -1,10 +1,10 @@
+import { API_URL } from "@/app/lib/api";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Loader2 } from "lucide-react";
 import BlogArticleClient from "./BlogArticleClient";
 
-const API_URL = "https://ji-africa-backend.onrender.com/api";
 const SITE_URL = "https://www.ji.africa";
 
 type Props = {

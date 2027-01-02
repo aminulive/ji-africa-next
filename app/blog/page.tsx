@@ -1,9 +1,9 @@
+import { API_URL } from "@/app/lib/api";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Loader2 } from "lucide-react";
 import BlogIndexClient from "./BlogIndexClient";
 
-const API_URL = "https://ji-africa-backend.onrender.com/api";
 
 export const metadata: Metadata = {
   title: "Marketplace Guides, Buying Tips & Insights in Nigeria | ji.africa Blog",

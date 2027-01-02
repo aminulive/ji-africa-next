@@ -1,4 +1,5 @@
 "use client";
+import { API_URL } from "@/app/lib/api";
 
 import { useState } from "react";
 import {
@@ -16,7 +17,6 @@ import { useSiteCms } from "../components/SiteCmsProvider";
 import { CmsPageRecord, sanitizeCmsHtmlClient } from "../lib/cms";
 import TurnstileWidget, { useTurnstileSiteKey } from "../components/TurnstileWidget";
 
-const API_URL = "https://ji-africa-backend.onrender.com/api";
 
 export default function ContactClient({ page }: { page: CmsPageRecord | null }) {
   const { cms } = useSiteCms();

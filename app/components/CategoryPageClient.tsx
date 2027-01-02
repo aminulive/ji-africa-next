@@ -31,7 +31,7 @@ import { getCategorySpecConfig } from "../lib/categorySpecs";
 import { getCategoryVisualMeta } from "../lib/categoryThumbs";
 import { recordSearchBehavior } from "../utils/activity";
 import { compareLowestPriceSafe } from "../lib/priceGuard";
-import { API_URL } from "../lib/api";
+import { API_URL, API_BASE } from "../lib/api";
 
 const LocationModal = dynamic(() => import("./LocationModal"), { ssr: false });
 
@@ -59,7 +59,7 @@ function getAdImage(ad: any) {
     if (first) {
       return first.startsWith("http") || first.startsWith("data:")
         ? first
-        : "https://ji-africa-backend.onrender.com" + first;
+        : `${API_BASE}${first}`;
     }
   } catch {
     if (typeof ad.image === "string" && ad.image.startsWith("http")) return ad.image;
