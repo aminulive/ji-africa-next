@@ -78,6 +78,8 @@ interface AutomationConfig {
   weeklyDealsDigestEnabled: boolean;
   weeklyDealsDigestMode: "draft" | "auto_send";
   weeklyDealsDigestDay: number;
+  abandonedEscrowRescueEnabled?: boolean;
+  unansweredBuyerRequestRescueEnabled?: boolean;
 }
 
 interface AutomationRunLog {
@@ -131,6 +133,8 @@ const MANUAL_JOBS = [
   { id: "onboarding_drip", label: "Onboarding Drip", desc: "Day 2 & Day 7 user nudges" },
   { id: "seller_digest", label: "Seller Digest", desc: "Weekly shop stats email" },
   { id: "weekly_deals", label: "Hot Deals Digest", desc: "Generate weekly deals draft/send" },
+  { id: "abandoned_escrow", label: "Escrow Rescue", desc: "Nudge 30m+ unfinished checkouts" },
+  { id: "unanswered_requests", label: "Request Rescue", desc: "Escalate 24h+ 0-quote buyer leads" },
 ] as const;
 
 export default function AutomationControlPanel({
@@ -406,6 +410,8 @@ export default function AutomationControlPanel({
     cfg.onboardingDripEnabled,
     cfg.weeklySellerDigestEnabled,
     cfg.weeklyDealsDigestEnabled,
+    cfg.abandonedEscrowRescueEnabled !== false,
+    cfg.unansweredBuyerRequestRescueEnabled !== false,
   ].filter(Boolean).length;
 
   return (
@@ -452,7 +458,7 @@ export default function AutomationControlPanel({
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-white rounded-xl border border-gray-200 p-3.5">
           <p className="text-[10px] font-black uppercase text-gray-400">Active Automations</p>
-          <p className="text-xl font-black text-gray-900 mt-0.5">{activeSwitches} / 15 ON</p>
+          <p className="text-xl font-black text-gray-900 mt-0.5">{activeSwitches} / 17 ON</p>
           <p className="text-[11px] text-emerald-600 font-semibold">Running automatically</p>
         </div>
         <div className="bg-white rounded-xl border border-gray-200 p-3.5">
@@ -1375,6 +1381,38 @@ export default function AutomationControlPanel({
                 <option value="auto_send">Auto-Send Automatically</option>
               </select>
             </div>
+          </div>
+          {/* Abandoned Escrow Rescue & Unanswered Buyer Request 24h Escalation */}
+          <div className="py-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="flex items-start gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={cfg.abandonedEscrowRescueEnabled !== false}
+                onChange={(e) => patchCfg("abandonedEscrowRescueEnabled", e.target.checked)}
+                className="w-4 h-4 mt-0.5 accent-brand-orange"
+              />
+              <div>
+                <p className="text-xs font-black text-gray-900">Abandoned JI Trust Checkout Rescue</p>
+                <p className="text-[11px] text-gray-500">
+                  Send 1 helpful reminder after 30 mins when a buyer starts JI Trust checkout but doesn&apos;t finish payment.
+                </p>
+              </div>
+            </label>
+
+            <label className="flex items-start gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={cfg.unansweredBuyerRequestRescueEnabled !== false}
+                onChange={(e) => patchCfg("unansweredBuyerRequestRescueEnabled", e.target.checked)}
+                className="w-4 h-4 mt-0.5 accent-brand-orange"
+              />
+              <div>
+                <p className="text-xs font-black text-gray-900">Unanswered Buyer Request 24h Rescue</p>
+                <p className="text-[11px] text-gray-500">
+                  Re-nudge verified sellers &amp; ping Admin Telegram if a Buyer Request has 0 quotes after 24 hours.
+                </p>
+              </div>
+            </label>
           </div>
         </div>
       </div>
