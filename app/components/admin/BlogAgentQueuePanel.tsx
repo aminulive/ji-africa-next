@@ -444,7 +444,7 @@ export default function BlogAgentQueuePanel({
             )}
           </div>
           <p className="text-xs text-gray-600 dark:text-zinc-400">
-            Drop any Title &amp; Slug below and click <strong>⚡ Run Now</strong> to process it immediately (or let the scheduled Tuesday &amp; Friday 9:00 AM WAT agent pick it up first). Every article is saved strictly as a <strong>Draft</strong>.
+            Drop any Title &amp; Slug below and click <strong>⚡ Run Now</strong> to process it immediately (or let the daily 9:00 AM WAT cloud agent pick it up first). Every article is saved strictly as a <strong>Draft</strong>.
           </p>
         </div>
 
@@ -659,7 +659,7 @@ export default function BlogAgentQueuePanel({
           </div>
         ) : items.length === 0 ? (
           <div className="p-5 text-xs text-gray-500 dark:text-zinc-400">
-            No custom topics queued right now. Add any Title + Slug above whenever you want the agent to research and draft a specific topic immediately — otherwise it automatically picks trending low-competition Nigeria marketplace topics every Tuesday &amp; Friday at 9:00 AM WAT.
+            No custom topics queued right now. Add any Title + Slug above whenever you want the agent to research and draft a specific topic immediately — otherwise the cloud agent automatically picks a fresh, trending low-competition Nigeria marketplace topic every day at 9:00 AM WAT.
           </div>
         ) : (
           items.map((item) => {
